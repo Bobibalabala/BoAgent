@@ -46,7 +46,7 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 
 ## SDD（`/opsx`）
 
-本项目用 OpenSpec 驱动。用命令前先读对应 skill。
+本项目用 OpenSpec 驱动。用命令前先读对应 skill。所有提案和 OpenSpec 产物只放在仓库根目录的 `openspec/`（提案为 `openspec/changes/<name>/`），不要写到 `backend/`、`docs/` 或其它路径。
 
 | 命令 | 何时用 |
 |------|--------|

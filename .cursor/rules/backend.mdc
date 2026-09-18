@@ -16,6 +16,7 @@ alwaysApply: false
 - 模块文件头：一句话职责。
 - 自明的小函数、纯 dataclass：不写。
 - 风格：精简 reST，字段只允许 `:param` / `:return:`。类型只写在 type hint 里。首行动词概述，句号结尾。
+- `:param` / `:return:` 只写在拥有这些参数或返回值的函数上。类构造参数写在 `__init__`，不要写在类 docstring。类 docstring 只写类型职责与行为。
 
 ```python
 def resolve_path(
@@ -28,6 +29,21 @@ def resolve_path(
     :param must_exist: True 时路径不存在则抛错。
     :return: 展开符号链接后的绝对路径。
     """
+
+
+class AppError(Exception):
+    """Business or protocol error mapped to the HTTP envelope."""
+
+    def __init__(
+        self,
+        status: int,
+        code: int,
+        message: str,
+    ) -> None:
+        """Bind HTTP status, envelope code, and client-facing message.
+
+        :param status: HTTP status written on the response.
+        """
 ```
 
 ## 类型

@@ -1,0 +1,82 @@
+---
+description: 后端 Python 代码规范
+globs: "**/*.py"
+alwaysApply: false
+---
+
+# 后端代码规范
+
+适用范围：仓库内所有 Python。语言固定 3.12。协议与选型见 `docs/stack.md`。
+
+## 注释
+
+解释为什么、约束、副作用，不复述签名。删掉注释代码含义不变就不写。
+
+- 公开 API、有行为的类、非显然逻辑：写 docstring。
+- 模块文件头：一句话职责。
+- 自明的小函数、纯 dataclass：不写。
+- 风格：精简 reST，字段只允许 `:param` / `:return:`。类型只写在 type hint 里。首行动词概述，句号结尾。
+
+```python
+def resolve_path(
+    path: str,
+    base_dir: str,
+    must_exist: bool = False
+) -> str:
+    """Resolve a user path against a base directory.
+
+    :param must_exist: True 时路径不存在则抛错。
+    :return: 展开符号链接后的绝对路径。
+    """
+```
+
+## 类型
+
+公开函数必须标注参数和返回值。用 3.12 写法：`list[str]`、`dict[str, int]`、`str | None`，不用 `List` / `Optional`。
+
+## 类与函数
+
+有状态、或一组操作共享同一份依赖，写成类，不要拆成一堆靠参数传来传去的顶层函数。
+
+**写成类：** 仓储（握着 Session）、UoW、中间件、Settings、service（同一模块里一组用例共享 repo / 客户端）。模块的 `application/service.py` / `infrastructure/repo.py` 用类，方法是动词。跨模块端口用 `Public<模块名>Capability`，能力写成类方法。
+
+**写成函数：** 无状态算法（哈希、签 JWT、加解密）、Depends、响应包装、`get_redis` 这类取单例。不要为两个纯函数再包一个 `XxxHelper` 类。
+
+不要把一个模块的逻辑拆成 `create_foo` / `update_foo` / `get_foo` 散落在多个工具文件里；同一聚合放进该模块的 service / repo。新文件只在现有文件职责已经不是同一件事时才建。
+
+## 命名
+
+模块、函数、变量 `snake_case`；类 `PascalCase`；常量 `UPPER_SNAKE_CASE`；私有前导 `_`。布尔用 `is_` / `has_` / `can_`。
+
+## 路由
+
+能列表、存下来的用 REST（`GET/POST/PATCH/DELETE /resources/{id}`）。有副作用的动作用挂在资源下的 `POST /resources/{id}/{action}`（如 publish、test、cancel）。流式聊天用 WebSocket。不要把命令写成改两个字段的 PATCH，也不要整站纯 RPC。
+
+## 复用
+
+先找现成实现再动手，能调用就不要再写一套。不要为了「抽公共」去改已经能工作的旧代码，以免带出隐藏问题。没有现成可用的，只在新代码里写；不要顺手重构调用方。
+
+## 格式
+
+- import 写在文件开头。一行只 import 一个模块或一个名字，不要 `from x import A, B`。分组：标准库 → 第三方 → 本地，组间空行；组内按字母排序。只有循环依赖等不得已时才在函数内 import。
+- 行宽 100；缩进 4 空格。
+- 两个及以上参数时，定义和调用都要每个参数单独一行，即使还不满一行。闭括号独占一行再写 `->`。不要把一串参数挤在 `def f(a, b, c)` 里。
+- 顶层类/函数之间空两行，方法之间空一行。
+- 普通字符串单引号；docstring 三双引号。
+- 直接判真值：`if items:`，不要 `== True`、`len(x) == 0`。
+- 捕获具体异常，不用裸 `except:`。
+- 多行字面量保留尾随逗号。
+
+## 测试
+
+**要写：** 新/改 API、有分支的业务逻辑、会改行为的 Bug（先写复现再修）、发布 Agent / 一轮执行 / 记忆提取这类跨块路径。
+
+**不必写：** 改注释或约定、无逻辑的改名、纯类型摆设、一对一透传到框架的代码。
+
+**写到什么程度：**
+
+- 不追覆盖率。一条测试只验证一件事，名字能看出预期行为。
+- API：成功一条 + 失败一条（如 404、校验失败）。
+- 逻辑：正常路径 + 会出错的边界（空输入、重复、无权限、下游失败）。
+- 快、可重复；用 SQLite。外部系统（模型、MinIO、Milvus、真 Redis）只在边界 mock，不要为了测自己而 mock 光内部。
+- 放在靠近被测代码、能被 pytest 发现的位置，和功能同一份提交。

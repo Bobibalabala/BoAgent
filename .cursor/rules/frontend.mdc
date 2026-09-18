@@ -1,0 +1,46 @@
+---
+description: 前端 React/TypeScript 代码规范
+globs: "**/*.ts, **/*.tsx"
+alwaysApply: false
+---
+
+# 前端代码规范
+
+适用范围：`.ts` / `.tsx`。选型见 `docs/stack.md`。改界面先读 `ui-ux-pro-max` skill。
+
+## 技术边界
+
+用 shadcn/ui + Tailwind，图标 lucide-react，状态 Zustand，请求 axios。表单：受控组件 + shadcn Input / Select / Dialog。
+
+禁止 Ant Design 及其它组件库。禁止 CSS Modules / styled-components。除动态值外不要内联 `style={{}}`。类名用 `cn()` 合并。
+
+## 注释
+
+解释为什么、约束、副作用。删掉注释含义不变就不写。
+
+- 复杂逻辑、导出的 hook / 工具、store action：写。
+- 纯 UI 组件、自明 Props：不写。
+- hook 用 JSDoc；复杂逻辑用上方 `//`，不用行尾注释。
+- `components/ui/` 里 shadcn 生成代码不要改注释风格。
+
+## 命名
+
+组件文件与组件名 `PascalCase`；模块 `camelCase`；hook `use` 前缀；事件 `handle` 前缀；布尔 `is` / `has` / `can`。组件用 `function` 声明，不用 `React.FC`。
+
+## 复用
+
+先用现成组件、hook、services，能调用就不要再写一套。请求走 services，优先 `@/components/ui/`。不要为了抽公共去改已经能工作的旧代码。
+
+## 状态与类型
+
+全局 Zustand，局部 `useState`。`useEffect` 依赖写全，清理订阅。禁止 `any`，未知用 `unknown` 再收窄。Props 用 `interface`。API 先定类型再 `axios` 泛型。
+
+## 格式
+
+业务代码单引号、无行尾分号。shadcn 生成文件保持双引号。import 写在文件开头，一行只引进一个绑定；分组：第三方 → `@/` → 相对路径，组间空行，组内按字母排序。缩进 2 空格。
+
+## 测试
+
+**要写：** 新页面/组件的核心交互、API 封装的请求构造与响应处理、会改行为的 Bug（先复现）。
+**不必写：** 纯样式、shadcn 生成文件、无逻辑改名。
+一条测试只验一件事。不追覆盖率。

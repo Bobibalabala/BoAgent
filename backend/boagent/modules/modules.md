@@ -118,7 +118,7 @@ endpoint        → 本模块 application/service
 `application/service.py` 一个类一组用例，方法是动词。
 
 - 本模块数据：直接用 `domain/`、`repo`，或调本模块 `PublicXxxCapability`。不是只能走 `public`。
-- 其它模块：只 `from app.modules.shared import PublicToolsCapability`。
+- 其它模块：只 `from boagent.modules.shared import PublicToolsCapability`。
 - 只在本模块用的创建、更新、删除、编排：留在 service，不要塞进 `public`。
 - 两边都会用的查询：只写在 Capability 里，service 调它，不要 service 一套、public 再一套。
 
@@ -151,16 +151,16 @@ class PublicToolsCapability:
 `shared.py` 只导出类：
 
 ```python
-from app.modules.tools.public import PublicToolsCapability
+from boagent.modules.tools.public import PublicToolsCapability
 
 __all__ = [
     'PublicToolsCapability',
 ]
 ```
 
-外模块：`from app.modules.shared import PublicToolsCapability`。  
-本模块 application：可 `from app.modules.tools.public import PublicToolsCapability`。  
-外模块禁止 `from app.modules.tools.public import ...`。
+外模块：`from boagent.modules.shared import PublicToolsCapability`。  
+本模块 application：可 `from boagent.modules.tools.public import PublicToolsCapability`。  
+外模块禁止 `from boagent.modules.tools.public import ...`。
 
 `public` 只针对本模块功能，不会出现 `ToolService` 这类 application 类型，也不会去问别的模块。跨模块问人的是 **A 的 application**，问到的是 **B 的 Capability → B 的下层**。
 

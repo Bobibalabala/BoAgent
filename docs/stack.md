@@ -30,7 +30,7 @@
 | 主题 | `dark` class 亮/暗 | |
 | 设计 | `ui-ux-pro-max` skill | 改界面先读 skill |
 
-API 前缀 `/api/v1`。统一响应 `{ code, message, request_id, data, timestamp }`；`timestamp` 为 ISO 时间。领域时间用毫秒整数。ID 为 `{prefix}.{random_chars}`。密钥加密存储，不进明文日志。
+API 前缀 `/api/v1`。统一响应 `{ code, message, request_id, data, timestamp }`；`timestamp` 为 ISO 时间。领域时间用毫秒整数。ID 用 `boagent.core.common.ids.new_id` 生成：默认完整 UUID4，可加前缀、关掉中横杠，或用 `length` 指定含前缀的总长度（短码为 hex）。密钥加密存储，不进明文日志。
 
 表单用受控组件 + shadcn Input / Select / Dialog。
 

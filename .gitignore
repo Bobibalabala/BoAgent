@@ -11,6 +11,7 @@ __pycache__/
 *.db
 node_modules/
 dist/
+*.egg-info/
 .DS_Store
 .idea/
 .vscode/

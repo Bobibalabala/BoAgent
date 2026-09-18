@@ -8,7 +8,7 @@
 - 实现 `core/http/responses.py`：信封模型、`ok()`、`page()`。
 - 实现 `core/http/handlers.py`：处理 `AppError`、校验失败、未捕获异常，一律收成同一信封。
 - `main.py` 注册上述处理器；增加不鉴权的 `GET /health` 便于看成功信封。
-- 更新 `backend/app/core/http/http.md` 与实现一致。
+- 更新 `backend/boagent/core/http/http.md` 与实现一致。
 - **不做** `deps.py` / JWT / middleware。
 
 ## Capabilities
@@ -23,7 +23,7 @@
 
 ## Impact
 
-- 代码：`backend/app/core/http/{exceptions,handlers,responses}.py`，`backend/app/main.py`。
-- 文档：`backend/app/core/http/http.md`。
+- 代码：`backend/boagent/core/http/{exceptions,handlers,responses}.py`，`backend/boagent/main.py`。
+- 文档：`backend/boagent/core/http/http.md`。
 - 测试：`backend/tests/` 下针对信封与 handler 的用例。
 - 后续模块自定义异常继承 `AppError`，handlers 不必每加一种就改。

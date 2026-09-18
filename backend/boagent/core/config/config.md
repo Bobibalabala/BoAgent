@@ -41,7 +41,7 @@ class Settings(BaseSettings):
 settings = Settings()
 ```
 
-字段名对应环境变量大写形式：`database_url` ← `DATABASE_URL`。缺必填项则进程起不来。各处只 `from app.core.config.settings import settings`，不要 `os.getenv`。
+字段名对应环境变量大写形式：`database_url` ← `DATABASE_URL`。缺必填项则进程起不来。各处只 `from boagent.core.config.settings import settings`，不要 `os.getenv`。
 
 ## .env 怎么被用
 

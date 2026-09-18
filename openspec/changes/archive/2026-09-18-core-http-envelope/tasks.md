@@ -12,4 +12,4 @@
 ## 3. Tests and docs
 
 - [x] 3.1 Tests: health success, NotFound/Conflict envelopes, validation 422 envelope, uncaught 500 without stack
-- [x] 3.2 Align `backend/app/core/http/http.md` with this change
+- [x] 3.2 Align `backend/boagent/core/http/http.md` with this change

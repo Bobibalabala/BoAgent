@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 # 有模块提供 public 时在此导出，例如：
-# from app.modules.tools.public import PublicToolsCapability
+# from boagent.modules.tools.public import PublicToolsCapability
 #
 # __all__ = [
 #     'PublicToolsCapability',

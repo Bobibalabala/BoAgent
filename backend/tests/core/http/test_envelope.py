@@ -9,12 +9,12 @@ from pydantic import BaseModel
 from pydantic import Field
 import pytest
 
-from app.core.http.exceptions import ConflictError
-from app.core.http.exceptions import NotFoundError
-from app.core.http.responses import Envelope
-from app.core.http.responses import ok
-from app.core.http.responses import page
-from app.main import create_app
+from boagent.core.http.exceptions import ConflictError
+from boagent.core.http.exceptions import NotFoundError
+from boagent.core.http.responses import Envelope
+from boagent.core.http.responses import ok
+from boagent.core.http.responses import page
+from boagent.main import create_app
 
 
 class AgentNotFoundError(NotFoundError):

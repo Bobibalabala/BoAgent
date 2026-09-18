@@ -3,9 +3,9 @@
 from fastapi import FastAPI
 from fastapi import Request
 
-from app.core.http.handlers import register_exception_handlers
-from app.core.http.responses import Envelope
-from app.core.http.responses import ok
+from boagent.core.http.handlers import register_exception_handlers
+from boagent.core.http.responses import Envelope
+from boagent.core.http.responses import ok
 
 
 def create_app() -> FastAPI:

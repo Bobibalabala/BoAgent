@@ -7,9 +7,9 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.core.http.exceptions import AppError
-from app.core.http.responses import Envelope
-from app.core.http.responses import error_envelope
+from boagent.core.http.exceptions import AppError
+from boagent.core.http.responses import Envelope
+from boagent.core.http.responses import error_envelope
 
 logger = logging.getLogger(__name__)
 

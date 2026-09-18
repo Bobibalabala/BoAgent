@@ -18,12 +18,16 @@ BoAgent/
 │   │   ├── alembic.md
 │   │   └── versions/
 │   ├── pyproject.toml
-│   ├── app/
+│   ├── boagent/
 │   │   ├── main.py
 │   │   ├── core/
 │   │   │   ├── config/
 │   │   │   │   ├── config.md
 │   │   │   │   └── settings.py
+│   │   │   ├── common/
+│   │   │   │   ├── common.md
+│   │   │   │   ├── clock.py
+│   │   │   │   └── ids.py
 │   │   │   ├── http/
 │   │   │   │   ├── http.md
 │   │   │   │   ├── deps.py
@@ -107,7 +111,7 @@ BoAgent/
         └── boagent.mdc
 ```
 
-模块怎么切、怎么写见 [modules.md](../backend/app/modules/modules.md)。每个模块按整洁架构分表现 / 应用 / 领域 / 基础设施；空层不建。跨模块只经 `shared.py` 用对方的 `Public<名>Capability`。本模块在 `presentation/deps.py` 装配；模块中间层写在 `presentation/middleware.py`。
+模块怎么切、怎么写见 [modules.md](../backend/boagent/modules/modules.md)。每个模块按整洁架构分表现 / 应用 / 领域 / 基础设施；空层不建。跨模块只经 `shared.py` 用对方的 `Public<名>Capability`。本模块在 `presentation/deps.py` 装配；模块中间层写在 `presentation/middleware.py`。
 
 前端全部在 `frontend/`，与 `backend/` 并列；不要把 `apps/`、`packages/` 放到仓库根。`frontend/` 是 pnpm workspace：`apps/*` 是可部署的前端面，`packages/*` 只给这些应用用，后端不引用。现在只建 `apps/web`。管理面先放 `features/admin`，不要预建空的 `apps/admin`、`apps/embed`。`pages/` 只挂路由；业务在 `features/`，与后端 `modules/<name>/`、`docs/modules/<name>/` 对齐。跨应用 UI 和 API 客户端放 `packages/ui`、`packages/api-client`。应用可依赖 `packages/*`，`packages/*` 不许依赖 `apps/*`。
 
@@ -117,15 +121,24 @@ BoAgent/
 
 ### config/
 
-环境变量和进程配置。实现计划见 [config.md](../backend/app/core/config/config.md)。
+环境变量和进程配置。实现计划见 [config.md](../backend/boagent/core/config/config.md)。
 
 | 文件 | 作用 |
 |------|------|
 | `settings.py` | 读取环境、暴露 Settings；各处只从这里取配置 |
 
+### common/
+
+全站通用工具：一类一个文件。实现见 [common.md](../backend/boagent/core/common/common.md)。
+
+| 文件 | 作用 |
+|------|------|
+| `ids.py` | `new_id`：UUID4 熵，可选前缀 / 中横杠 / 总长度 |
+| `clock.py` | UTC：`current_date` / `current_time` / `now_iso` / `now_ms` / `now_ns` |
+
 ### http/
 
-HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.py` 注册处理器。实现计划见 [http.md](../backend/app/core/http/http.md)。
+HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.py` 注册处理器。实现计划见 [http.md](../backend/boagent/core/http/http.md)。
 
 | 文件 | 作用 |
 |------|------|
@@ -136,7 +149,7 @@ HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.p
 
 ### security/
 
-密码、令牌、字段加密。不管路由能不能进（那是 `http/deps.py`）。实现计划见 [security.md](../backend/app/core/security/security.md)。
+密码、令牌、字段加密。不管路由能不能进（那是 `http/deps.py`）。实现计划见 [security.md](../backend/boagent/core/security/security.md)。
 
 | 文件 | 作用 |
 |------|------|
@@ -146,7 +159,7 @@ HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.p
 
 ### db/
 
-关系库连接和事务边界。各模块 ORM / repo 不放这里。实现计划见 [db.md](../backend/app/core/db/db.md)。
+关系库连接和事务边界。各模块 ORM / repo 不放这里。实现计划见 [db.md](../backend/boagent/core/db/db.md)。
 
 | 文件 | 作用 |
 |------|------|
@@ -155,7 +168,7 @@ HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.p
 
 ### middleware/
 
-Starlette 全站中间件：必须包住整段请求、且不认路由。模块审计/限流不要写在这里。实现计划见 [middleware.md](../backend/app/core/middleware/middleware.md)。
+Starlette 全站中间件：必须包住整段请求、且不认路由。模块审计/限流不要写在这里。实现计划见 [middleware.md](../backend/boagent/core/middleware/middleware.md)。
 
 | 文件 | 作用 |
 |------|------|
@@ -165,7 +178,7 @@ Starlette 全站中间件：必须包住整段请求、且不认路由。模块�
 
 ### logging/
 
-结构化日志。实现计划见 [logging.md](../backend/app/core/logging/logging.md)。
+结构化日志。实现计划见 [logging.md](../backend/boagent/core/logging/logging.md)。
 
 | 文件 | 作用 |
 |------|------|
@@ -173,7 +186,7 @@ Starlette 全站中间件：必须包住整段请求、且不认路由。模块�
 
 ### clients/
 
-进程共享的出站客户端。Milvus、模型 SDK 不放这里。实现计划见 [clients.md](../backend/app/core/clients/clients.md)。
+进程共享的出站客户端。Milvus、模型 SDK 不放这里。实现计划见 [clients.md](../backend/boagent/core/clients/clients.md)。
 
 | 文件 | 作用 |
 |------|------|

@@ -1,0 +1,108 @@
+"""ID 与时钟工具。"""
+
+from datetime import datetime
+import re
+import uuid
+
+from fastapi.testclient import TestClient
+import pytest
+
+from boagent.core.common.clock import current_date
+from boagent.core.common.clock import current_time
+from boagent.core.common.clock import now_iso
+from boagent.core.common.clock import now_ms
+from boagent.core.common.clock import now_ns
+from boagent.core.common.ids import new_id
+from boagent.main import create_app
+
+
+_HEX = re.compile(r'^[0-9a-f]+$')
+_TIME_MS = re.compile(r'^\d{2}:\d{2}:\d{2}\.\d{3}$')
+
+
+def test_new_id_default_is_hyphenated_uuid4() -> None:
+    value = new_id()
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+    assert '-' in value
+    assert '.' not in value
+
+
+def test_new_id_prefix_then_hyphenated_uuid4() -> None:
+    value = new_id('agt')
+    assert value.startswith('agt.')
+    parsed = uuid.UUID(value.removeprefix('agt.'))
+    assert parsed.version == 4
+
+
+def test_new_id_without_hyphens() -> None:
+    value = new_id(hyphenated=False)
+    assert '-' not in value
+    assert len(value) == 32
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+
+
+def test_new_id_rejects_invalid_prefix() -> None:
+    with pytest.raises(ValueError):
+        new_id('')
+    with pytest.raises(ValueError):
+        new_id('a.b')
+
+
+def test_new_id_length_12() -> None:
+    value = new_id(length=12)
+    assert len(value) == 12
+    assert _HEX.match(value)
+
+
+def test_new_id_length_24_with_prefix() -> None:
+    value = new_id(
+        'agt',
+        length=24,
+    )
+    assert len(value) == 24
+    assert value.startswith('agt.')
+    assert _HEX.match(value.removeprefix('agt.'))
+
+
+def test_new_id_length_too_small_for_prefix() -> None:
+    with pytest.raises(ValueError):
+        new_id(
+            'agt',
+            length=4,
+        )
+
+
+def test_current_date_is_iso_day() -> None:
+    value = current_date()
+    datetime.strptime(value, '%Y-%m-%d')
+
+
+def test_current_time_has_milliseconds() -> None:
+    assert _TIME_MS.match(current_time())
+
+
+def test_now_iso_is_utc() -> None:
+    parsed = datetime.fromisoformat(now_iso())
+    assert parsed.tzinfo is not None
+    assert parsed.utcoffset() is not None
+    assert parsed.utcoffset().total_seconds() == 0
+
+
+def test_now_ms_is_int_epoch() -> None:
+    value = now_ms()
+    assert isinstance(value, int)
+    assert value > 1_000_000_000_000
+
+
+def test_now_ns_is_int_epoch() -> None:
+    value = now_ns()
+    assert isinstance(value, int)
+    assert value > now_ms()
+
+
+def test_health_timestamp_still_iso() -> None:
+    client = TestClient(create_app())
+    body = client.get('/health').json()
+    datetime.fromisoformat(body['timestamp'])

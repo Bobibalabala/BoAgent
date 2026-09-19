@@ -15,6 +15,16 @@ class Settings(BaseSettings):
     api_host: str = '0.0.0.0'
     api_port: int = 7778
 
+    # 日志配置：是否启用颜色输出（默认跟随 app_env）
+    log_color: bool | None = None
+
+    @property
+    def _log_color_resolved(self) -> bool:
+        """解析 log_color 的实际值：None 时跟随 app_env。"""
+        if self.log_color is None:
+            return self.app_env == 'dev'
+        return self.log_color
+
     database_url: str
     redis_url: str
     jwt_secret: str

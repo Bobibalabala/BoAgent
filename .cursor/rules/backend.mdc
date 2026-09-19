@@ -75,6 +75,7 @@ class AppError(Exception):
 ## 格式
 
 - import 写在文件开头。一行只 import 一个模块或一个名字，不要 `from x import A, B`。分组：标准库 → 第三方 → 本地，组间空行；组内按字母排序。只有循环依赖等不得已时才在函数内 import。
+- **禁止相对导入**：使用绝对导入 `from boagent.core.middleware.base import ModuleMiddlewareBase`，不使用相对导入 `from .base import ModuleMiddlewareBase`。相对导入在重构时容易出错且降低可读性。
 - 行宽 100；缩进 4 空格。
 - 两个及以上参数时，定义和调用都要每个参数单独一行，即使还不满一行。闭括号独占一行再写 `->`。不要把一串参数挤在 `def f(a, b, c)` 里。
 - 顶层类/函数之间空两行，方法之间空一行。

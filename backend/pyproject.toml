@@ -7,6 +7,7 @@ dependencies = [
     "cryptography",
     "fastapi",
     "pydantic-settings",
+    "pyjwt",
     "python-jose[cryptography]",
     "sqlalchemy",
     "uvicorn[standard]",

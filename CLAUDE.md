@@ -59,7 +59,15 @@ python3 scripts/check_imports.py
 
 ## SDD（`/opsx`）
 
-本项目用 OpenSpec 驱动。用命令前先读对应 skill。所有提案和 OpenSpec 产物只放在仓库根目录的 `openspec/`（提案为 `openspec/changes/<name>/`），不要写到 `backend/`、`docs/` 或其它路径。
+本项目用 OpenSpec 驱动。用命令前先读对应 skill。
+
+**OpenSpec 提案位置规则（严格遵守）：**
+
+- 所有提案和 OpenSpec 产物**必须且只能**放在项目根目录的 `openspec/` 下
+- 提案放在 `openspec/changes/<name>/`
+- 归档提案放在 `openspec/changes/archive/<name>/`
+- **禁止**在 `backend/`、`docs/` 或其它任何子目录创建 openspec 目录
+- 使用 `/opsx:init`、`/opsx:propose` 等命令时，必须在项目根目录执行
 
 | 命令 | 何时用 |
 |------|--------|

@@ -28,3 +28,13 @@ def now_ms() -> int:
 def now_ns() -> int:
     """Return Unix epoch nanoseconds."""
     return time.time_ns()
+
+
+def now() -> datetime:
+    """返回当前 UTC datetime 对象。"""
+    return datetime.now(timezone.utc)
+
+
+def now_s() -> int:
+    """返回 Unix 秒时间戳（JWT 标准）。"""
+    return int(datetime.now(timezone.utc).timestamp())

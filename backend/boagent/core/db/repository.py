@@ -170,13 +170,18 @@ class BaseRepository(Generic[T]):
         """删除所有对象（同步）。
 
         ⚠️ 危险操作，通常只在测试中使用。
+        ⚠️ 实现已注释，避免意外删除。需要使用时请取消注释。
 
         Returns:
             删除的对象数量
         """
-        stmt = delete(self.model)
-        result = self.session.execute(stmt)
-        return result.rowcount
+        raise NotImplementedError(
+            "delete_all() 已禁用以防止意外删除。"
+            "如需使用，请在 repository.py 中取消注释实现代码。"
+        )
+        # stmt = delete(self.model)
+        # result = self.session.execute(stmt)
+        # return result.rowcount
 
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     # 单对象操作（异步）
@@ -289,10 +294,15 @@ class BaseRepository(Generic[T]):
         """删除所有对象（异步）。
 
         ⚠️ 危险操作，通常只在测试中使用。
+        ⚠️ 实现已注释，避免意外删除。需要使用时请取消注释。
 
         Returns:
             删除的对象数量
         """
-        stmt = delete(self.model)
-        result = await self.session.execute(stmt)
-        return result.rowcount
+        raise NotImplementedError(
+            "adelete_all() 已禁用以防止意外删除。"
+            "如需使用，请在 repository.py 中取消注释实现代码。"
+        )
+        # stmt = delete(self.model)
+        # result = await self.session.execute(stmt)
+        # return result.rowcount

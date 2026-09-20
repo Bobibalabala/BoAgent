@@ -33,6 +33,16 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 - 后端：[`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc)
 - 前端：[`.cursor/rules/frontend.mdc`](.cursor/rules/frontend.mdc)
 
+### 后端代码检查
+
+**完成后端代码开发后，必须运行导入检查：**
+
+```bash
+python3 scripts/check_imports.py
+```
+
+该脚本检查模块路径、导入名称、已知错误模式和语法错误。预期退出码 0（通过）。配置验证警告可忽略；只修复 ❌ 错误。详见 [`docs/development.md`](docs/development.md)。
+
 ## 前端配置检查
 
 操作前端代码（修改 CSS、组件、配置文件）前，必须先读：

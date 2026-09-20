@@ -1,0 +1,34 @@
+#!/bin/bash
+# Pre-commit hook: 检查后端代码导入错误
+# 只在提交包含 backend/ 目录下的 Python 文件时运行
+
+# 获取暂存的 Python 文件
+STAGED_PY_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep '^backend/.*\.py$')
+
+# 如果没有后端 Python 文件被修改，跳过检查
+if [ -z "$STAGED_PY_FILES" ]; then
+    exit 0
+fi
+
+echo "🔍 检测到后端 Python 文件修改，运行导入检查..."
+
+# 运行导入检查脚本
+python3 scripts/check_imports.py
+
+# 获取检查结果
+CHECK_RESULT=$?
+
+if [ $CHECK_RESULT -ne 0 ]; then
+    echo ""
+    echo "❌ 导入检查失败！"
+    echo ""
+    echo "请修复上述错误后再提交。"
+    echo ""
+    echo "如果需要跳过检查（不推荐），使用："
+    echo "  git commit --no-verify"
+    echo ""
+    exit 1
+fi
+
+echo "✅ 导入检查通过"
+exit 0

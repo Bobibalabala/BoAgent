@@ -133,8 +133,8 @@ class AuditMiddlewareBase(ModuleMiddlewareBase, ABC):
         audit_data = await self.collect_audit_data(request, response)
         # TODO: 调用审计服务持久化审计数据
         # 当前只记录到日志
-        from boagent.core.logging import get_logger
-        logger = get_logger(__name__)
+        import logging
+        logger = logging.getLogger(__name__)
         logger.info('Audit', extra={'audit_data': audit_data})
 
 
@@ -162,8 +162,8 @@ class PermissionMiddlewareBase(ModuleMiddlewareBase, ABC):
         """执行权限检查。"""
         has_permission = await self.check_permission(request)
         if not has_permission:
-            from boagent.core.http.errors import AppError
-            raise AppError(code=403, message='Permission denied')
+            from boagent.core.http.exceptions import AppError
+            raise AppError(status=403, code=40300, message='Permission denied')
 
 
 class RateLimitMiddlewareBase(ModuleMiddlewareBase, ABC):
@@ -223,8 +223,8 @@ class RateLimitMiddlewareBase(ModuleMiddlewareBase, ABC):
         """执行限流检查。"""
         is_allowed = await self.check_rate_limit(request)
         if not is_allowed:
-            from boagent.core.http.errors import AppError
-            raise AppError(code=429, message='Too many requests')
+            from boagent.core.http.exceptions import AppError
+            raise AppError(status=429, code=42900, message='Too many requests')
 
 
 class MetricsMiddlewareBase(ModuleMiddlewareBase, ABC):
@@ -259,8 +259,8 @@ class MetricsMiddlewareBase(ModuleMiddlewareBase, ABC):
 
         # TODO: 调用监控服务上报指标
         # 当前只记录到日志
-        from boagent.core.logging import get_logger
-        logger = get_logger(__name__)
+        import logging
+        logger = logging.getLogger(__name__)
         logger.info('Metrics', extra={
             'duration_seconds': duration,
             'tags': tags,

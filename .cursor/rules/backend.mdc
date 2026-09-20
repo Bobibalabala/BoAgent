@@ -64,6 +64,45 @@ class AppError(Exception):
 
 模块、函数、变量 `snake_case`；类 `PascalCase`；常量 `UPPER_SNAKE_CASE`；私有前导 `_`。布尔用 `is_` / `has_` / `can_`。
 
+**同步/异步方法命名规范：**
+
+当一个类同时提供同步和异步版本的方法时，异步方法以 `a` 开头命名：
+
+- 同步：`startup()`, `get_by_id()`, `save()`, `commit()`
+- 异步：`astartup()`, `aget_by_id()`, `asave()`, `acommit()`
+
+示例：
+
+```python
+class DatabaseManager:
+    """同时支持同步和异步的数据库管理器。"""
+
+    def startup(self) -> None:
+        """初始化（同步）。"""
+        self._engine = create_engine(url)
+
+    async def astartup(self) -> None:
+        """初始化（异步）。"""
+        self._async_engine = create_async_engine(url)
+
+class BaseRepository(Generic[T]):
+    """同时支持同步和异步的仓储基类。"""
+
+    def get_by_id(self, id: str) -> T | None:
+        """根据 ID 获取（同步）。"""
+        return self.session.get(self.model, id)
+
+    async def aget_by_id(self, id: str) -> T | None:
+        """根据 ID 获取（异步）。"""
+        return await self.session.get(self.model, id)
+```
+
+这种命名方式的优势：
+- 清晰区分同步和异步版本
+- 避免创建大量独立的 `Async*` 类
+- 统一的 API 设计，降低学习成本
+- IDE 自动补全友好，输入 `a` 即可看到所有异步方法
+
 ## 路由
 
 能列表、存下来的用 REST（`GET/POST/PATCH/DELETE /resources/{id}`）。有副作用的动作用挂在资源下的 `POST /resources/{id}/{action}`（如 publish、test、cancel）。流式聊天用 WebSocket。不要把命令写成改两个字段的 PATCH，也不要整站纯 RPC。
@@ -97,3 +136,199 @@ class AppError(Exception):
 - 逻辑：正常路径 + 会出错的边界（空输入、重复、无权限、下游失败）。
 - 快、可重复；用 SQLite。外部系统（模型、MinIO、Milvus、真 Redis）只在边界 mock，不要为了测自己而 mock 光内部。
 - 放在靠近被测代码、能被 pytest 发现的位置，和功能同一份提交。
+
+## 数据库操作
+
+### BaseRepository 使用
+
+所有模块的仓储实现应继承 `boagent.core.db.BaseRepository`，获得标准 CRUD 方法。仓储负责单表的数据访问，不包含业务逻辑。
+
+**BaseRepository 同时支持同步和异步操作，异步方法以 'a' 开头命名。推荐在 FastAPI 中使用异步方法**，避免阻塞事件循环。
+
+```python
+from boagent.core.db import BaseRepository
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+class UserRepository(BaseRepository[UserORM]):
+    """用户仓储（异步）。"""
+
+    def __init__(self, session: AsyncSession):
+        super().__init__(session, UserORM)
+
+    async def aget_by_email(self, email: str) -> UserORM | None:
+        """根据邮箱获取用户（自定义查询）。"""
+        stmt = select(UserORM).where(UserORM.email == email)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+```
+
+**同步版本**（适合测试脚本）：
+
+```python
+from boagent.core.db import BaseRepository
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+class UserRepository(BaseRepository[UserORM]):
+    """用户仓储（同步）。"""
+
+    def __init__(self, session: Session):
+        super().__init__(session, UserORM)
+
+    def get_by_email(self, email: str) -> UserORM | None:
+        """根据邮箱获取用户（自定义查询）。"""
+        stmt = select(UserORM).where(UserORM.email == email)
+        return self.session.scalar(stmt)
+```
+
+### 允许的操作
+
+**继承的标准方法（同步和异步）：**
+
+同步方法：
+- `get_by_id(id)` - 根据 ID 获取
+- `save(entity)` - 保存（新增或更新）
+- `delete(entity)` - 删除
+- `delete_by_id(id)` - 根据 ID 删除
+- `exists(id)` - 检查是否存在
+- `list_by_ids(ids)` - 批量获取
+- `list_all(limit)` - 获取全部
+- `count()` - 统计数量
+- `delete_all()` - 删除全部（⚠️ 危险操作）
+
+异步方法（以 'a' 开头）：
+- `aget_by_id(id)` - 根据 ID 获取
+- `asave(entity)` - 保存（新增或更新）
+- `adelete(entity)` - 删除
+- `adelete_by_id(id)` - 根据 ID 删除
+- `aexists(id)` - 检查是否存在
+- `alist_by_ids(ids)` - 批量获取
+- `alist_all(limit)` - 获取全部
+- `acount()` - 统计数量
+- `adelete_all()` - 删除全部（⚠️ 危险操作）
+
+**自定义查询：**
+- 使用 `select(Model).where(...)` 构造查询
+- 异步：`result = await self.session.execute(stmt)` 然后 `result.scalar_one_or_none()` 或 `result.scalars().all()`
+- 同步：`self.session.scalar(stmt)` 或 `list(self.session.scalars(stmt).all())`
+- 只查询本表，不 JOIN 其它表
+
+### 禁止的操作
+
+❌ **原生 SQL 字符串**：`session.execute(text("SELECT * FROM users"))` - 绕过 ORM，难以维护
+
+❌ **写操作中跨表 JOIN**：仓储内不 JOIN 其它表 - 破坏单一职责原则
+
+❌ **调用 commit/rollback**：`session.commit()` - 破坏事务边界，由 UnitOfWork 管理
+
+❌ **调用其它仓储**：repo 内调用另一个 repo - 破坏分层，应在 Service 层组合
+
+❌ **包含业务逻辑**：复杂计算、状态机、规则判断 - 应该在领域层或 Service 层
+
+### 多表操作策略
+
+**Service 层组合多个仓储**（推荐）：
+
+```python
+class AgentService:
+    """Agent 应用服务（异步）。"""
+
+    def __init__(
+        self,
+        agent_repo: AgentRepository,
+        config_repo: AgentConfigRepository,
+    ):
+        self.agent_repo = agent_repo
+        self.config_repo = config_repo
+
+    async def create_agent_with_config(
+        self,
+        agent_data: CreateAgentDTO,
+        config_data: AgentConfigDTO,
+    ) -> AgentDetailDTO:
+        """创建 Agent 和配置（多表操作）。
+
+        两个仓储操作在同一 AsyncUoW 内，保证原子性。
+        """
+        # 1. 创建 Agent
+        agent = Agent(id=new_id("agent_"), name=agent_data.name)
+        agent = await self.agent_repo.asave(agent)
+
+        # 2. 创建配置（依赖 agent.id）
+        config = AgentConfig(
+            id=new_id("cfg_"),
+            agent_id=agent.id,
+            model=config_data.model,
+        )
+        config = await self.config_repo.asave(config)
+
+        # 3. 不调用 commit，由 UoW 管理
+        return AgentDetailDTO.from_entities(agent, config)
+```
+
+**使用（在 Endpoint）：**
+
+```python
+from boagent.core.db import UnitOfWork
+
+@router.post("/agents")
+async def create_agent(data: CreateAgentRequest):
+    async with UnitOfWork() as uow:  # 事务开始
+        agent_repo = AgentRepository(uow.session)
+        config_repo = AgentConfigRepository(uow.session)
+
+        service = AgentService(agent_repo, config_repo)
+        result = await service.create_agent_with_config(
+            agent_data=data.agent,
+            config_data=data.config,
+        )
+        # 退出 async with 块时自动 commit
+
+    return success_response(result)
+```
+
+### 仓储职责边界
+
+**仓储的职责：**
+- 把领域对象和数据表之间做转换
+- 封装单表的查询逻辑
+- 不包含业务规则判断
+
+**仓储不做的事：**
+- 不调用 `session.commit()` / `session.rollback()` - 由 UoW 管理
+- 不调用其它仓储 - Service 层组合
+- 不跨表查询（写操作）- Service 层组合
+- 不包含业务逻辑 - 领域层或 Service 层
+
+### CQRS 模式
+
+**命令（写操作）**：必须通过仓储，遵守单表原则
+
+**查询（读操作）**：可以跨表 JOIN 优化，不受仓储限制
+
+```python
+from sqlalchemy.ext.asyncio import AsyncSession
+
+class AgentQueryService:
+    """查询服务（异步） - 只读操作可以跨表优化。"""
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def list_agents_with_configs(self, user_id: str):
+        """查询用户的 Agent 列表（含配置）- 直接 JOIN。"""
+        stmt = (
+            select(AgentORM.id, AgentORM.name, AgentConfigORM.model)
+            .join(AgentConfigORM)
+            .where(AgentORM.user_id == user_id)
+            .order_by(AgentORM.created_at.desc())
+        )
+        result = await self.session.execute(stmt)
+        rows = result.all()
+        return [AgentListItemDTO.from_row(row) for row in rows]
+```
+
+**关键区分：**
+- 写操作 → 通过 Service + Repository，遵守单表原则，使用 `AsyncUnitOfWork`
+- 读操作 → 可以直接 JOIN，优化性能

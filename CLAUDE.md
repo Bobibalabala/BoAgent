@@ -33,6 +33,17 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 - 后端：[`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc)
 - 前端：[`.cursor/rules/frontend.mdc`](.cursor/rules/frontend.mdc)
 
+**涉及数据库操作时**，必须遵守数据库操作规范。详见：
+- [`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc) - "数据库操作"章节
+- [`backend/boagent/core/db/db.md`](backend/boagent/core/db/db.md) - 设计文档
+
+关键规则：
+- **核心类统一 API**：`DatabaseManager`、`UnitOfWork`、`BaseRepository` 同时支持同步和异步，异步方法以 'a' 开头
+- **推荐使用异步方法**（`astartup()`、`async with UnitOfWork()`、`aget_by_id()`、`asave()` 等），避免阻塞 FastAPI 事件循环
+- 仓储继承 `BaseRepository`，只操作单表，不调用 commit
+- 多表操作在 Service 层组合多个仓储，使用 `async with UnitOfWork()`
+- 只读查询可以跨表 JOIN
+
 ### 后端代码检查
 
 **完成后端代码开发后，必须运行导入检查：**
@@ -94,4 +105,6 @@ python3 scripts/check_imports.py
 
 ## 文档
 
-代码和相关文档同一份提交里改。架构总览只维护 `docs/architecture.md`；后端 core 设计只维护各 `backend/app/core/<能力>/` 下与代码同目录的文档。模块化单体的写法只维护 `backend/app/modules/modules.md`。技术选型只维护 `docs/stack.md`。后端/前端代码规范只维护 `.cursor/rules/backend.mdc` 与 `.cursor/rules/frontend.mdc`。模块的表与 API 设计只维护 `docs/modules/<模块名>/`。不要为 Cursor 再写一份互相打架的说明；只同步 `CLAUDE.md` / `AGENTS.md` / `.cursor/rules/boagent.mdc`。
+代码和相关文档同一份提交里改。架构总览只维护 `docs/architecture.md`；后端 core 设计只维护各 `backend/boagent/core/<能力>/` 下与代码同目录的文档。模块化单体的写法只维护 `backend/boagent/modules/modules.md`。技术选型只维护 `docs/stack.md`。后端/前端代码规范只维护 `.cursor/rules/backend.mdc` 与 `.cursor/rules/frontend.mdc`。模块的表与 API 设计只维护 `docs/modules/<模块名>/`。不要为 Cursor 再写一份互相打架的说明；只同步 `CLAUDE.md` / `AGENTS.md` / `.cursor/rules/boagent.mdc`。
+
+**数据库操作规范**只维护 `backend/boagent/core/db/db.md`。`.cursor/rules/backend.mdc` 与 `CLAUDE.md` 的对应章节需要同步。改一处必须改三处。

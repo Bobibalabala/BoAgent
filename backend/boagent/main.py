@@ -5,12 +5,12 @@ import logging
 from fastapi import FastAPI
 from fastapi import Request
 
+from boagent.core.common.ids import new_id
 from boagent.core.http.handlers import register_exception_handlers
 from boagent.core.http.responses import Envelope
 from boagent.core.http.responses import ok
 from boagent.core.logging import set_trace_id
 from boagent.core.logging import setup_logging
-from boagent.core.logging.context import new_id
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
 
 logger = logging.getLogger(__name__)

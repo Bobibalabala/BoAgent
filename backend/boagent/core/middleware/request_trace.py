@@ -6,11 +6,10 @@
 from fastapi import Request
 from starlette.responses import Response
 
+from boagent.core.common.ids import new_id
 from boagent.core.logging import clear_trace_id
 from boagent.core.logging import set_trace_id
-from boagent.core.logging.context import new_id
-
-from .base import ModuleMiddlewareBase
+from boagent.core.middleware.base import ModuleMiddlewareBase
 
 
 class RequestTraceMiddleware(ModuleMiddlewareBase):

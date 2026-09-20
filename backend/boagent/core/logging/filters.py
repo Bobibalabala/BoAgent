@@ -5,7 +5,8 @@
 
 import logging
 
-from .context import get_trace_id, set_trace_id, new_id
+from boagent.core.common.ids import new_id
+from boagent.core.logging.context import get_trace_id, set_trace_id
 
 
 class TraceIdFilter(logging.Filter):
@@ -28,7 +29,7 @@ class TraceIdFilter(logging.Filter):
 
         # 如果没有 trace_id，生成 anonymous fallback 并设置回 context
         if trace_id is None:
-            trace_id = f'anonymous.{new_id()}'
+            trace_id = f'anonymous.{new_id(hyphenated=False)}'
             set_trace_id(trace_id)
 
         # 将 trace_id 添加到 LogRecord，供 Formatter 使用

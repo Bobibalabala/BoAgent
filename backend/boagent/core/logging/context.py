@@ -3,21 +3,11 @@
 使用 contextvars 提供并发安全的 trace_id 管理。
 """
 
-import uuid
 from contextvars import ContextVar
 from typing import Optional
 
 # 全局 ContextVar，存储当前上下文的 trace_id
 _trace_id_var: ContextVar[Optional[str]] = ContextVar('trace_id', default=None)
-
-
-def new_id() -> str:
-    """生成短 UUID（8 字符）。
-
-    Returns:
-        8 字符的 UUID 字符串
-    """
-    return str(uuid.uuid4())[:8]
 
 
 def set_trace_id(trace_id: str) -> None:

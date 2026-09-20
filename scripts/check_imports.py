@@ -9,9 +9,20 @@
 """
 import ast
 import importlib
+import os
 import sys
 from pathlib import Path
 from typing import List, Tuple
+
+# 设置临时环境变量，避免配置验证警告
+os.environ.setdefault('DATABASE_URL', 'postgresql://dummy:dummy@localhost/dummy')
+os.environ.setdefault('REDIS_URL', 'redis://localhost:6379/0')
+os.environ.setdefault('JWT_SECRET', 'dummy-jwt-secret-for-import-check-only')
+os.environ.setdefault('CRYPTO_KEY', 'dummy-crypto-key-for-import-check-only-32bytes')
+os.environ.setdefault('S3_ENDPOINT', 'http://localhost:9000')
+os.environ.setdefault('S3_ACCESS_KEY', 'dummy-access-key')
+os.environ.setdefault('S3_SECRET_KEY', 'dummy-secret-key')
+os.environ.setdefault('S3_BUCKET', 'dummy-bucket')
 
 
 class ImportChecker:

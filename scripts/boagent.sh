@@ -139,6 +139,25 @@ init_directories() {
 
 # ===== 进程状态管理 =====
 
+# 检查端口是否被占用
+check_port() {
+    local port=$1
+    local service_name=$2
+
+    # 使用 lsof 检查端口占用
+    local pid
+    pid=$(lsof -Pi :$port -sTCP:LISTEN -t 2>/dev/null)
+
+    if [ -n "$pid" ]; then
+        error "端口 $port 已被占用 (PID: $pid)"
+        info "运行以下命令清理："
+        info "  lsof -ti:$port | xargs kill"
+        return 1
+    fi
+
+    return 0
+}
+
 # 检查进程是否运行
 is_process_running() {
     local pid_file=$1
@@ -250,6 +269,11 @@ start_backend() {
         return 1
     fi
 
+    # 检查端口是否可用
+    if ! check_port "$port" "后端"; then
+        return 1
+    fi
+
     info "正在启动后端服务 (端口: $port)..."
 
     cd "$PROJECT_ROOT/backend"
@@ -324,6 +348,11 @@ start_frontend() {
 
     if is_process_running "$FRONTEND_PID_FILE"; then
         warning "前端服务已在运行中 (PID: $(cat "$FRONTEND_PID_FILE"))"
+        return 1
+    fi
+
+    # 检查端口是否可用
+    if ! check_port "$port" "前端"; then
         return 1
     fi
 

@@ -33,6 +33,14 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 - 后端：[`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc)
 - 前端：[`.cursor/rules/frontend.mdc`](.cursor/rules/frontend.mdc)
 
+## 前端配置检查
+
+操作前端代码（修改 CSS、组件、配置文件）前，必须先读：
+- [`docs/frontend-setup.md`](docs/frontend-setup.md) - 环境搭建和依赖说明
+- [`docs/tailwind-v4.md`](docs/tailwind-v4.md) - Tailwind v4 特殊配置和常见问题
+
+这些文档包含关键配置信息（如 PostCSS 配置、CSS 变量使用限制），忽略会导致构建失败。
+
 ## 模块设计
 
 新增、改代码或改跨模块调用等**凡动到 `backend/app/modules/`** 的，必须先读并**严格遵循** [`backend/app/modules/modules.md`](backend/app/modules/modules.md)。不要另写一套分层或 import 关系。

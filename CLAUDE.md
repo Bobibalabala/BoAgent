@@ -33,6 +33,19 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 - 后端：[`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc)
 - 前端：[`.cursor/rules/frontend.mdc`](.cursor/rules/frontend.mdc)
 
+**使用 PyDev 命令**：
+
+```bash
+/pydev:style       # 查看代码风格规范（开发前必读）
+/pydev:arch        # 查看架构约束
+/pydev:resource    # 查找项目资源（数据库、缓存等），避免重复造轮子
+/pydev:check       # 运行代码检查
+/pydev:fix         # 自动修复问题
+/pydev:guide       # 查看开发指南
+```
+
+PyDev 从项目规则文档中提取规范，帮助 AI 遵守开发约定。配置位置：`.pydev/`
+
 **涉及数据库操作时**，必须遵守数据库操作规范。详见：
 - [`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc) - "数据库操作"章节
 - [`backend/boagent/core/infra/database/database.md`](backend/boagent/core/infra/database/database.md) - 设计文档
@@ -50,9 +63,11 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 
 ```bash
 python3 scripts/check_imports.py
+# 或使用 PyDev 命令
+/pydev:check imports
 ```
 
-该脚本检查模块路径、导入名称、相对导入、已知错误模式和语法错误。预期退出码 0（通过）。配置验证警告可忽略；只修复 ❌ 错误。详见 [`docs/development.md`](docs/development.md)。
+该脚本检查模块路径、导入名称、相对导入、模块存在性和语法错误。预期退出码 0（通过）。详见 [`docs/development.md`](docs/development.md) 和 `.pydev/scripts/README.md`。
 
 **导入规则：**
 - **禁止相对导入**：必须使用绝对导入 `from boagent.core.xxx import YYY`

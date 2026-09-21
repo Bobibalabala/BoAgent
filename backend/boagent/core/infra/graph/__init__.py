@@ -7,9 +7,8 @@
 """
 
 from boagent.core.config.settings import settings
-
-from .base import BaseGraphStore
-from .nebula import NebulaClient
+from boagent.core.infra.graph.base import BaseGraphStore
+from boagent.core.infra.graph.nebula import NebulaClient
 
 _graph_store: BaseGraphStore | None = None
 

@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from .base import BaseStorageClient
+from boagent.core.infra.storage.base import BaseStorageClient
 
 
 class LocalStorageClient(BaseStorageClient):

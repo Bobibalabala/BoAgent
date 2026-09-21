@@ -6,7 +6,7 @@
 import logging
 import sys
 
-from .filters import TraceIdFilter
+from boagent.core.logging.filters import TraceIdFilter
 
 
 # ANSI 颜色转义码

@@ -1,11 +1,11 @@
 """Starlette 全站中间件。"""
 
-from .base import AuditMiddlewareBase
-from .base import MetricsMiddlewareBase
-from .base import ModuleMiddlewareBase
-from .base import PermissionMiddlewareBase
-from .base import RateLimitMiddlewareBase
-from .request_trace import RequestTraceMiddleware
+from boagent.core.middleware.base import AuditMiddlewareBase
+from boagent.core.middleware.base import MetricsMiddlewareBase
+from boagent.core.middleware.base import ModuleMiddlewareBase
+from boagent.core.middleware.base import PermissionMiddlewareBase
+from boagent.core.middleware.base import RateLimitMiddlewareBase
+from boagent.core.middleware.request_trace import RequestTraceMiddleware
 
 __all__ = [
     'ModuleMiddlewareBase',
@@ -15,4 +15,3 @@ __all__ = [
     'MetricsMiddlewareBase',
     'RequestTraceMiddleware',
 ]
-

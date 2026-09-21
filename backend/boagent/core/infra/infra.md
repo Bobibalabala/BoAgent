@@ -30,20 +30,24 @@
 
 ### cache/ - 缓存层
 
+**状态**：✅ 已完成
+
 **功能**：
-- KV 存储（get/set/delete/exists）
-- 分布式锁（acquire_lock/release_lock）
-- 原子计数（incr）
+- KV 存储（get/set/delete/exists/expire/ttl）
+- 原子计数（incr/decr）
+- 分布式锁（lock/alock）
+- Hash 操作（hset/hget/hgetall/hdel）
+- 批量操作（mget/mset）
+- Python 对象序列化（use_pickle 参数）
 
 **实现**：
-- RedisClient（生产）
-- MemoryCacheClient（测试/开发）
+- RedisClient（单例，redis-py 封装）
 
 **配置**：
-- `settings.cache_type`: "redis" | "memory"
 - `settings.redis_url`
+- `settings.redis_max_connections`
 
-**工厂**：`get_cache_store()`
+**文档**：[cache.md](cache/cache.md)
 
 ### storage/ - 对象存储
 
@@ -245,12 +249,13 @@ class Settings(BaseSettings):
 ## 后续工作
 
 当前状态：
-- ✅ database: 已迁移，功能完整
-- ✅ cache/storage: 基础框架完成，TODO 具体实现
-- ✅ vector/graph/search: 基础设计完成，TODO 具体实现
+- ✅ database: 已完成，功能完整
+- ✅ cache: 已完成，RedisClient 实现
+- ⏳ storage: 基础框架完成，TODO 具体实现
+- ⏳ vector/graph/search: 基础设计完成，TODO 具体实现
 
 后续开发优先级：
-1. 完成 cache/storage 的 Redis/S3 实现（高优先级）
+1. 完成 storage 的 S3/MinIO 实现（高优先级）
 2. 完成 vector 的 Milvus 实现（用于 Agent 记忆）
 3. 完成 search 的 Elasticsearch 实现（用于技能/工具索引）
 4. 完成 graph 的 NebulaGraph 实现（用于知识图谱）

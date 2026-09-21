@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from .base import BaseGraphStore
+from boagent.core.infra.graph.base import BaseGraphStore
 
 
 class NebulaClient(BaseGraphStore):

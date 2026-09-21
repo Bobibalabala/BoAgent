@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from .base import BaseVectorStore
+from boagent.core.infra.vector.base import BaseVectorStore
 
 
 class MilvusClient(BaseVectorStore):

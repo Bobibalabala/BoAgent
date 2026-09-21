@@ -8,10 +8,9 @@
 """
 
 from boagent.core.config.settings import settings
-
-from .base import BaseVectorStore
-from .memory import InMemoryVectorStore
-from .milvus import MilvusClient
+from boagent.core.infra.vector.base import BaseVectorStore
+from boagent.core.infra.vector.memory import InMemoryVectorStore
+from boagent.core.infra.vector.milvus import MilvusClient
 
 _vector_store: BaseVectorStore | None = None
 

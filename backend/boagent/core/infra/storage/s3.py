@@ -1,6 +1,6 @@
 """S3/MinIO 对象存储客户端。"""
 
-from .base import BaseStorageClient
+from boagent.core.infra.storage.base import BaseStorageClient
 
 
 class S3Client(BaseStorageClient):

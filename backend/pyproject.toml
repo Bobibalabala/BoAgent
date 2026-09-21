@@ -9,6 +9,7 @@ dependencies = [
     "pydantic-settings",
     "pyjwt",
     "python-jose[cryptography]",
+    "redis>=5.0.0",
     "sqlalchemy",
     "uvicorn[standard]",
 ]
@@ -19,8 +20,10 @@ build-backend = "setuptools.build_meta"
 
 [project.optional-dependencies]
 test = [
+    "fakeredis>=2.20.0",
     "httpx",
     "pytest",
+    "pytest-asyncio",
 ]
 
 [tool.setuptools.packages.find]

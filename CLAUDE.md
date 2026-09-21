@@ -52,7 +52,12 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 python3 scripts/check_imports.py
 ```
 
-该脚本检查模块路径、导入名称、已知错误模式和语法错误。预期退出码 0（通过）。配置验证警告可忽略；只修复 ❌ 错误。详见 [`docs/development.md`](docs/development.md)。
+该脚本检查模块路径、导入名称、相对导入、已知错误模式和语法错误。预期退出码 0（通过）。配置验证警告可忽略；只修复 ❌ 错误。详见 [`docs/development.md`](docs/development.md)。
+
+**导入规则：**
+- **禁止相对导入**：必须使用绝对导入 `from boagent.core.xxx import YYY`
+- **不要使用相对导入**：如 `from . import xxx` 或 `from ..module import yyy`
+- 相对导入在重构时容易出错且降低可读性，`check_imports.py` 会自动检测并报错
 
 ## 前端配置检查
 
@@ -101,7 +106,55 @@ python3 scripts/check_imports.py
 
 ## 测试
 
-何时写、写到什么程度见后端/前端代码规范，不要在本文件再展开。
+### 测试编写规则
+
+**所有功能开发必须编写测试用例。** 测试与代码同一份提交。
+
+#### 何时写测试
+
+- **必须写**：新功能、Bug 修复、重构、核心逻辑变更
+- **可选**：纯文档、配置调整、日志输出
+
+#### 测试规范位置
+
+使用 OpenSpec 开发时：
+- 在 `openspec/changes/<name>/specs/<capability>/tests.md` 中编写测试规范
+- 包含：测试策略、测试用例（含代码示例）、测试配置
+- 参考模板：`openspec/changes/implement-redis-cache/specs/redis-cache/tests.md`
+
+#### 测试用例要求
+
+每个测试用例包含：
+1. **测试名称**：清晰描述测试目标
+2. **测试代码**：完整的可运行代码
+3. **断言**：明确的预期结果
+
+示例：
+```python
+def test_set_and_get_string():
+    """测试基础 KV 操作：设置和获取字符串。"""
+    cache = RedisClient()
+    
+    cache.set("test_key", "test_value")
+    value = cache.get("test_key")
+    
+    assert value == "test_value"
+```
+
+#### 测试覆盖范围
+
+- **功能测试**：所有公共方法、主要功能路径
+- **边界测试**：空值、最大值、不存在的数据
+- **错误场景**：异常输入、超时、并发冲突
+- **异步测试**：异步方法必须有对应的异步测试
+
+#### 后端测试
+
+详见 [`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc) 测试章节。
+
+#### 前端测试
+
+详见 [`.cursor/rules/frontend.mdc`](.cursor/rules/frontend.mdc) 测试章节。
 
 ## 文档
 

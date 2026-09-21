@@ -7,10 +7,10 @@
 - clear_trace_id: 清理当前 trace_id
 """
 
-from .context import clear_trace_id
-from .context import get_trace_id
-from .context import set_trace_id
-from .setup import setup_logging
+from boagent.core.logging.context import clear_trace_id
+from boagent.core.logging.context import get_trace_id
+from boagent.core.logging.context import set_trace_id
+from boagent.core.logging.setup import setup_logging
 
 __all__ = [
     'setup_logging',

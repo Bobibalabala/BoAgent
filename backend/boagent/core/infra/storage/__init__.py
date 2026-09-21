@@ -8,10 +8,9 @@
 """
 
 from boagent.core.config.settings import settings
-
-from .base import BaseStorageClient
-from .local import LocalStorageClient
-from .s3 import S3Client
+from boagent.core.infra.storage.base import BaseStorageClient
+from boagent.core.infra.storage.local import LocalStorageClient
+from boagent.core.infra.storage.s3 import S3Client
 
 _storage_client: BaseStorageClient | None = None
 

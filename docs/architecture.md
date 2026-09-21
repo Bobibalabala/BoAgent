@@ -193,13 +193,12 @@ HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.p
 
 #### cache/
 
-缓存层（Redis/内存）。详见 infra.md。
+Redis 缓存层。详见 [`cache.md`](../backend/boagent/core/infra/cache/cache.md)。
 
 | 文件 | 作用 |
 |------|------|
-| `base.py` | 抽象基类 |
-| `redis.py` | Redis 实现 |
-| `memory.py` | 内存实现（测试用） |
+| `redis.py` | RedisClient 单例，封装 redis-py |
+| `cache.md` | 使用文档 |
 
 #### storage/
 

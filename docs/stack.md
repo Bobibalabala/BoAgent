@@ -17,12 +17,13 @@
 | HTTP / WebSocket | FastAPI + Uvicorn | REST + 实时聊天 |
 | ORM / 迁移 | SQLAlchemy 2、Alembic | 运行连 MySQL，测试可用 SQLite |
 | 认证 | JWT（HS256）Bearer | |
+| 缓存 | Redis | KV 存储、限流、分布式锁 |
 | 任务队列 | Celery + Redis | broker db0，result db1 |
 | 关系库 | MySQL 8 | 测试可用 SQLite |
 | 对象存储 | MinIO（S3 兼容） | 图片、技能包等 |
 | 向量库 | Milvus | 长期记忆；连接配置归记忆业务 |
 | 对话执行 | LangGraph / LangChain 适配器 | 一轮 Agent 循环 |
-| 测试 | pytest | 与功能同一提交 |
+| 测试 | pytest、fakeredis | 与功能同一提交 |
 | 前端 | React 18、TypeScript、Vite | SPA |
 | UI | shadcn/ui + Tailwind | 不用 Ant Design |
 | 状态 | Zustand | |

@@ -81,6 +81,19 @@ class ImportChecker:
 
     def _check_import_from(self, file_path: Path, node: ast.ImportFrom) -> None:
         """检查 from ... import ... 语句。"""
+        # 检查相对导入（level > 0 表示使用了 . 或 ..）
+        if node.level and node.level > 0:
+            dots = '.' * node.level
+            module_part = node.module if node.module else ''
+            imported = ', '.join(alias.name for alias in node.names)
+
+            self.errors.append(
+                f"❌ {file_path.relative_to(self.backend_root.parent)}:{node.lineno} - "
+                f"使用了相对导入 'from {dots}{module_part} import {imported}'\n"
+                f"   应该改为: 'from boagent.xxx import {imported}'"
+            )
+            return
+
         if node.module is None:
             return  # 相对导入 from . import ...
 

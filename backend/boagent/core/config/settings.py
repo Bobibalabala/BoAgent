@@ -26,7 +26,11 @@ class Settings(BaseSettings):
         return self.log_color
 
     database_url: str
+
+    # Redis 配置
     redis_url: str
+    redis_max_connections: int = 50
+
     jwt_secret: str
     jwt_expire_minutes: int = 60 * 24
     crypto_key: str

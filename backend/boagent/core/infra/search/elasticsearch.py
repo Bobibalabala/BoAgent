@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from .base import BaseSearchClient
+from boagent.core.infra.search.base import BaseSearchClient
 
 
 class ElasticsearchClient(BaseSearchClient):

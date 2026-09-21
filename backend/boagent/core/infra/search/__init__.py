@@ -7,9 +7,8 @@
 """
 
 from boagent.core.config.settings import settings
-
-from .base import BaseSearchClient
-from .elasticsearch import ElasticsearchClient
+from boagent.core.infra.search.base import BaseSearchClient
+from boagent.core.infra.search.elasticsearch import ElasticsearchClient
 
 _search_client: BaseSearchClient | None = None
 

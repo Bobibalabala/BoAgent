@@ -51,9 +51,8 @@ BoAgent/
 │   │   │   │   │   ├── redis.py
 │   │   │   │   │   └── memory.py
 │   │   │   │   ├── storage/
-│   │   │   │   │   ├── base.py
-│   │   │   │   │   ├── s3.py
-│   │   │   │   │   └── local.py
+│   │   │   │   │   ├── client.py
+│   │   │   │   │   └── README.md
 │   │   │   │   ├── vector/
 │   │   │   │   │   ├── vector.md
 │   │   │   │   │   ├── base.py
@@ -202,13 +201,12 @@ Redis 缓存层。详见 [`cache.md`](../backend/boagent/core/infra/cache/cache.
 
 #### storage/
 
-对象存储（S3/MinIO/本地）。详见 infra.md。
+对象存储（S3/MinIO）。详见 infra.md 和 storage/GUIDE.md。
 
 | 文件 | 作用 |
 |------|------|
-| `base.py` | 抽象基类 |
-| `s3.py` | S3/MinIO 实现 |
-| `local.py` | 本地文件系统实现（测试用） |
+| `s3.py` | S3Client 实现（boto3 + aioboto3） |
+| `GUIDE.md` | 使用文档和 API 说明 |
 
 #### vector/
 

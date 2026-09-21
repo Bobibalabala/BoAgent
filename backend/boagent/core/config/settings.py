@@ -40,10 +40,16 @@ class Settings(BaseSettings):
 
     # 对象存储配置
     storage_type: str = 's3'
-    s3_endpoint: str
-    s3_access_key: str
-    s3_secret_key: str
-    s3_bucket: str
+    s3_endpoint: str = "http://localhost:9000"
+    s3_access_key: str = "boagents"
+    s3_secret_key: str = "boagents123"
+    s3_bucket: str = "boagent"
+    s3_region: str = "us-east-1"
+    s3_use_ssl: bool = False
+    s3_max_retries: int = 3
+    s3_max_pool_connections: int = 50
+    s3_connect_timeout: int = 5
+    s3_read_timeout: int = 60
 
     # 向量数据库配置
     vector_store_type: str = 'milvus'

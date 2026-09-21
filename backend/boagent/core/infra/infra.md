@@ -51,20 +51,36 @@
 
 ### storage/ - 对象存储
 
+**状态**：✅ 已完成
+
 **功能**：
-- 文件上传/下载（put_object/get_object）
-- 删除（delete_object）
+- 文件上传/下载（put/get）
+- 删除（delete）
 - 存在检查（exists）
+- 获取元数据（get_metadata）
+- 列出对象（list）
+- 同步/异步双接口（所有方法支持 async 版本）
+- Key 自动规范化（去除前导斜杠、防止路径穿越）
+- 自动创建 Bucket
+- 内置重试机制（3次，自适应模式）
 
 **实现**：
-- S3Client（S3/MinIO，生产）
-- LocalStorageClient（本地文件系统，测试/开发）
+- S3Client（S3/MinIO，boto3 + aioboto3）
 
 **配置**：
-- `settings.storage_type`: "s3" | "local"
-- `settings.s3_endpoint`, `settings.s3_access_key`, `settings.s3_secret_key`, `settings.s3_bucket`
+- `settings.s3_endpoint`: 默认 "http://localhost:9000"
+- `settings.s3_access_key`: 默认 "boagents"
+- `settings.s3_secret_key`: 默认 "boagents123"
+- `settings.s3_bucket`: 默认 "boagent"
+- `settings.s3_region`: 默认 "us-east-1"
+- `settings.s3_use_ssl`: 默认 false
+- `settings.s3_max_retries`: 默认 3
+- `settings.s3_connect_timeout`: 默认 5
+- `settings.s3_read_timeout`: 默认 60
 
 **工厂**：`get_storage_client()`
+
+**文档**：[storage/GUIDE.md](storage/GUIDE.md)
 
 ### vector/ - 向量数据库
 

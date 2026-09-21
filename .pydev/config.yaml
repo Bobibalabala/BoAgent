@@ -1,0 +1,44 @@
+# PyDev 配置文件
+# 自动生成于 2026-09-21
+
+# 检查白名单：只检查这些目录
+check_paths:
+  - backend/boagent
+  - backend/tests
+
+# 排除目录：即使在白名单内也不检查
+exclude_dirs:
+  - .venv
+  - venv
+  - __pycache__
+  - .git
+  - node_modules
+  - .pytest_cache
+  - dist
+  - build
+  - .tox
+  - .eggs
+  - "*.egg-info"
+
+# 项目信息
+project:
+  name: "BoAgent"
+  type: "fastapi"
+  python_version: "3.12"
+
+# 代码风格检查（从项目规则提取）
+style:
+  no_relative_imports: true
+  import_order: true
+  type_hints: true
+  async_prefix: "a"  # 异步方法以 'a' 开头
+
+# 架构检查（从项目规则提取）
+architecture:
+  pattern: "modular-monolith"
+  module_dependencies: true
+  layering: true
+
+# 检查脚本
+check_scripts:
+  imports: ".pydev/scripts/check_imports.py"  # 导入检查（相对导入、模块存在性、语法错误）

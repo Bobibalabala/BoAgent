@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi import Request
 
 from boagent.core.common.ids import new_id
-from boagent.core.db import DatabaseManager
+from boagent.core.infra.database import DatabaseManager
 from boagent.core.http.handlers import register_exception_handlers
 from boagent.core.http.responses import Envelope
 from boagent.core.http.responses import ok

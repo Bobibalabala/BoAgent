@@ -21,9 +21,9 @@
 异步方法以 'a' 开头命名。
 """
 
-from boagent.core.db.repository import BaseRepository
-from boagent.core.db.session import DatabaseManager
-from boagent.core.db.unit_of_work import UnitOfWork
+from boagent.core.infra.database.repository import BaseRepository
+from boagent.core.infra.database.session import DatabaseManager
+from boagent.core.infra.database.unit_of_work import UnitOfWork
 
 __all__ = [
     "DatabaseManager",

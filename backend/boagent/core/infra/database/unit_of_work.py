@@ -28,7 +28,7 @@ from typing import Self
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from boagent.core.db.session import DatabaseManager
+from boagent.core.infra.database.session import DatabaseManager
 
 
 class UnitOfWork:

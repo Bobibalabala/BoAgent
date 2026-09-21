@@ -39,22 +39,42 @@ BoAgent/
 │   │   │   │   ├── crypto.py
 │   │   │   │   ├── jwt.py
 │   │   │   │   └── password.py
-│   │   │   ├── db/
-│   │   │   │   ├── db.md
-│   │   │   │   ├── session.py
-│   │   │   │   └── unit_of_work.py
+│   │   │   ├── infra/
+│   │   │   │   ├── infra.md
+│   │   │   │   ├── database/
+│   │   │   │   │   ├── database.md
+│   │   │   │   │   ├── session.py
+│   │   │   │   │   ├── unit_of_work.py
+│   │   │   │   │   └── repository.py
+│   │   │   │   ├── cache/
+│   │   │   │   │   ├── base.py
+│   │   │   │   │   ├── redis.py
+│   │   │   │   │   └── memory.py
+│   │   │   │   ├── storage/
+│   │   │   │   │   ├── base.py
+│   │   │   │   │   ├── s3.py
+│   │   │   │   │   └── local.py
+│   │   │   │   ├── vector/
+│   │   │   │   │   ├── vector.md
+│   │   │   │   │   ├── base.py
+│   │   │   │   │   ├── milvus.py
+│   │   │   │   │   └── memory.py
+│   │   │   │   ├── graph/
+│   │   │   │   │   ├── graph.md
+│   │   │   │   │   ├── base.py
+│   │   │   │   │   └── nebula.py
+│   │   │   │   └── search/
+│   │   │   │       ├── search.md
+│   │   │   │       ├── base.py
+│   │   │   │       └── elasticsearch.py
 │   │   │   ├── middleware/
 │   │   │   │   ├── middleware.md
 │   │   │   │   ├── cors.py
 │   │   │   │   ├── request_id.py
 │   │   │   │   └── session.py
-│   │   │   ├── logging/
-│   │   │   │   ├── logging.md
-│   │   │   │   └── setup.py
-│   │   │   └── clients/
-│   │   │       ├── clients.md
-│   │   │       ├── redis.py
-│   │   │       └── s3.py
+│   │   │   └── logging/
+│   │   │       ├── logging.md
+│   │   │       └── setup.py
 │   │   └── modules/
 │   │       ├── modules.md
 │   │       ├── shared.py
@@ -157,14 +177,67 @@ HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.p
 | `jwt.py` | 签发、校验 JWT |
 | `password.py` | 密码哈希与核对 |
 
-### db/
+### infra/
 
-关系库连接和事务边界。各模块 ORM / repo 不放这里。实现计划见 [db.md](../backend/boagent/core/db/db.md)。
+基础设施层：统一管理所有外部数据存储和服务的连接。实现计划见 [infra.md](../backend/boagent/core/infra/infra.md)。
+
+#### database/
+
+关系库连接和事务边界。各模块 ORM / repo 不放这里。详见 [database.md](../backend/boagent/core/infra/database/database.md)。
 
 | 文件 | 作用 |
 |------|------|
 | `session.py` | 引擎、Session 工厂 |
-| `unit_of_work.py` | 请求级工作单元；仓库不自己 `commit` |
+| `unit_of_work.py` | 请求级工作单元；仓储不自己 `commit` |
+| `repository.py` | 仓储基类 |
+
+#### cache/
+
+缓存层（Redis/内存）。详见 infra.md。
+
+| 文件 | 作用 |
+|------|------|
+| `base.py` | 抽象基类 |
+| `redis.py` | Redis 实现 |
+| `memory.py` | 内存实现（测试用） |
+
+#### storage/
+
+对象存储（S3/MinIO/本地）。详见 infra.md。
+
+| 文件 | 作用 |
+|------|------|
+| `base.py` | 抽象基类 |
+| `s3.py` | S3/MinIO 实现 |
+| `local.py` | 本地文件系统实现（测试用） |
+
+#### vector/
+
+向量数据库（Milvus/内存）。详见 [vector.md](../backend/boagent/core/infra/vector/vector.md)。
+
+| 文件 | 作用 |
+|------|------|
+| `base.py` | 抽象基类 |
+| `milvus.py` | Milvus 实现（TODO） |
+| `memory.py` | 内存实现（TODO） |
+
+#### graph/
+
+图数据库（NebulaGraph）。详见 [graph.md](../backend/boagent/core/infra/graph/graph.md)。
+
+| 文件 | 作用 |
+|------|------|
+| `base.py` | 抽象基类 |
+| `nebula.py` | NebulaGraph 实现（TODO） |
+
+#### search/
+
+全文搜索（Elasticsearch）。详见 [search.md](../backend/boagent/core/infra/search/search.md)。
+
+| 文件 | 作用 |
+|------|------|
+| `base.py` | 抽象基类 |
+| `elasticsearch.py` | Elasticsearch 实现（TODO） |
 
 ### middleware/
 
@@ -183,15 +256,6 @@ Starlette 全站中间件：必须包住整段请求、且不认路由。模块�
 | 文件 | 作用 |
 |------|------|
 | `setup.py` | 初始化日志格式；带上 request_id |
-
-### clients/
-
-进程共享的出站客户端。Milvus、模型 SDK 不放这里。实现计划见 [clients.md](../backend/boagent/core/clients/clients.md)。
-
-| 文件 | 作用 |
-|------|------|
-| `redis.py` | Redis 连接（缓存、短锁） |
-| `s3.py` | MinIO / S3 客户端 |
 
 ## 请求拦截
 

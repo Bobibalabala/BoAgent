@@ -31,10 +31,31 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
     crypto_key: str
 
+    # 缓存配置
+    cache_type: str = 'redis'
+
+    # 对象存储配置
+    storage_type: str = 's3'
     s3_endpoint: str
     s3_access_key: str
     s3_secret_key: str
     s3_bucket: str
+
+    # 向量数据库配置
+    vector_store_type: str = 'milvus'
+    milvus_host: str = 'localhost'
+    milvus_port: int = 19530
+
+    # 图数据库配置
+    graph_store_type: str = 'nebula'
+    nebula_host: str = 'localhost'
+    nebula_port: int = 9669
+    nebula_user: str = 'root'
+    nebula_password: str = 'nebula'
+
+    # 全文搜索配置
+    search_client_type: str = 'elasticsearch'
+    elasticsearch_url: str = 'http://localhost:9200'
 
     cors_origins: list[str] = ['http://localhost:7777']
 

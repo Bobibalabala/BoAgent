@@ -40,7 +40,7 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 
 **涉及数据库操作时**，必须遵守数据库操作规范。详见：
 - [`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc) - "数据库操作"章节
-- [`backend/boagent/core/db/db.md`](backend/boagent/core/db/db.md) - 设计文档
+- [`backend/boagent/core/infra/database/database.md`](backend/boagent/core/infra/database/database.md) - 设计文档
 
 关键规则：
 - **核心类统一 API**：`DatabaseManager`、`UnitOfWork`、`BaseRepository` 同时支持同步和异步，异步方法以 'a' 开头

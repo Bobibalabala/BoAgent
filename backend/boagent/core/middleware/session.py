@@ -17,7 +17,7 @@ class SessionMiddleware(ModuleMiddlewareBase):
     - 请求失败（4xx/5xx）或异常：回滚事务
     - 请求结束：关闭 UoW
 
-    TODO: 依赖 `boagent.core.db.UnitOfWork`，需等 UoW 实现后完善。
+    TODO: 依赖 `boagent.core.infra.database.UnitOfWork`，需等 UoW 实现后完善。
     """
 
     async def before_request(self, request: Request) -> None:
@@ -26,7 +26,7 @@ class SessionMiddleware(ModuleMiddlewareBase):
         Args:
             request: 请求对象
         """
-        # TODO: 等 core.db.UnitOfWork 实现后，创建并存储到 request.state.uow
+        # TODO: 等 core.infra.database.UnitOfWork 实现后，创建并存储到 request.state.uow
         pass
 
     async def after_response(self, request: Request, response: Response) -> None:

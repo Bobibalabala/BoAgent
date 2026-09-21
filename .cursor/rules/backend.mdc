@@ -141,12 +141,12 @@ class BaseRepository(Generic[T]):
 
 ### BaseRepository 使用
 
-所有模块的仓储实现应继承 `boagent.core.db.BaseRepository`，获得标准 CRUD 方法。仓储负责单表的数据访问，不包含业务逻辑。
+所有模块的仓储实现应继承 `boagent.core.infra.database.BaseRepository`，获得标准 CRUD 方法。仓储负责单表的数据访问，不包含业务逻辑。
 
 **BaseRepository 同时支持同步和异步操作，异步方法以 'a' 开头命名。推荐在 FastAPI 中使用异步方法**，避免阻塞事件循环。
 
 ```python
-from boagent.core.db import BaseRepository
+from boagent.core.infra.database import BaseRepository
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -166,7 +166,7 @@ class UserRepository(BaseRepository[UserORM]):
 **同步版本**（适合测试脚本）：
 
 ```python
-from boagent.core.db import BaseRepository
+from boagent.core.infra.database import BaseRepository
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -270,7 +270,7 @@ class AgentService:
 **使用（在 Endpoint）：**
 
 ```python
-from boagent.core.db import UnitOfWork
+from boagent.core.infra.database import UnitOfWork
 
 @router.post("/agents")
 async def create_agent(data: CreateAgentRequest):

@@ -1,8 +1,8 @@
-# core/db
+# core/infra/database
 
 关系库连接和事务边界。只造引擎、Session、工作单元。**表、仓储、迁移不放这里。**
 
-本目录。URL 只从 `settings.database_url` 取。运行连 MySQL，测试换 SQLite，见 [stack.md](../../../../docs/stack.md)。
+本目录。URL 只从 `settings.database_url` 取。运行连 MySQL，测试换 SQLite，见 [stack.md](../../../../../docs/stack.md)。
 
 ## 边界
 

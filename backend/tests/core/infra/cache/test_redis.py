@@ -1,10 +1,20 @@
-"""Redis 缓存客户端测试。"""
+"""Redis 缓存客户端测试。
+
+需要先启动 Redis：
+docker run -d -p 6379:6379 redis:7-alpine
+
+或者跳过这些测试：
+pytest -m "not integration"
+"""
 
 from datetime import datetime, timedelta
 
 import pytest
 
 from boagent.core.infra.cache import RedisClient
+
+# 所有 Redis 测试都标记为 integration，需要真实 Redis 服务
+pytestmark = pytest.mark.integration
 
 
 # ==================== 单例模式测试 ====================

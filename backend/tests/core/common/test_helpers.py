@@ -21,22 +21,28 @@ _TIME_MS = re.compile(r'^\d{2}:\d{2}:\d{2}\.\d{3}$')
 
 
 def test_new_id_default_is_hyphenated_uuid4() -> None:
+    """测试默认生成 16 位十六进制 ID（无中横线）。"""
     value = new_id()
-    parsed = uuid.UUID(value)
-    assert parsed.version == 4
-    assert '-' in value
+    assert len(value) == 16
+    assert '-' not in value
     assert '.' not in value
+    # 验证是十六进制字符串
+    assert all(c in '0123456789abcdef' for c in value)
 
 
 def test_new_id_prefix_then_hyphenated_uuid4() -> None:
+    """测试带前缀的 ID 生成（默认 16 位随机部分）。"""
     value = new_id('agt')
     assert value.startswith('agt.')
-    parsed = uuid.UUID(value.removeprefix('agt.'))
-    assert parsed.version == 4
+    random_part = value.removeprefix('agt.')
+    assert len(random_part) == 16
+    # 验证是十六进制字符串
+    assert all(c in '0123456789abcdef' for c in random_part)
 
 
 def test_new_id_without_hyphens() -> None:
-    value = new_id(hyphenated=False)
+    """测试完整 UUID（不带中横线）。"""
+    value = new_id(hyphenated=False, length=None)
     assert '-' not in value
     assert len(value) == 32
     parsed = uuid.UUID(value)

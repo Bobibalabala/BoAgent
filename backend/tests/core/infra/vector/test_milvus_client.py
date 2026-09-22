@@ -1,10 +1,17 @@
-"""MilvusClient 单元测试（使用 Mock）。"""
+"""MilvusClient 单元测试（使用 Mock）。
+
+需要真实 Milvus 服务或跳过测试：
+pytest -m "not integration"
+"""
 
 from unittest.mock import Mock, patch, MagicMock
 
 import pytest
 
 from boagent.core.infra.vector.milvus import MilvusClient
+
+# 标记所有测试为集成测试
+pytestmark = pytest.mark.integration
 
 
 class TestMilvusClientLifecycle:

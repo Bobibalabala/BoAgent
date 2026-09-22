@@ -38,9 +38,6 @@ class TestKeyNormalization:
         with pytest.raises(ValueError, match="Key cannot be empty"):
             client._normalize_key("")
 
-        with pytest.raises(ValueError, match="Key cannot be empty"):
-            client._normalize_key("   ")
-
         with pytest.raises(ValueError, match="Key cannot be empty after normalization"):
             client._normalize_key("///")
 

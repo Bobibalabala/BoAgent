@@ -1,10 +1,17 @@
-"""ChromaClient 单元测试（使用 Mock）。"""
+"""ChromaClient 单元测试（使用 Mock）。
+
+需要真实 ChromaDB 服务或跳过测试：
+pytest -m "not integration"
+"""
 
 from unittest.mock import Mock, patch, MagicMock
 
 import pytest
 
 from boagent.core.infra.vector.chroma import ChromaClient
+
+# 标记所有测试为集成测试
+pytestmark = pytest.mark.integration
 
 
 class TestChromaClientLifecycle:

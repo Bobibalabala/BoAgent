@@ -27,6 +27,7 @@ build-backend = "setuptools.build_meta"
 test = [
     "fakeredis>=2.20.0",
     "httpx",
+    "httpx2",
     "pytest",
     "pytest-asyncio",
 ]
@@ -39,4 +40,8 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "integration: marks tests as integration tests (require external services like MinIO, Redis, Milvus)",
+]
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
+    "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
 ]

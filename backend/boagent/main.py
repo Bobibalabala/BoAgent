@@ -7,8 +7,10 @@ from fastapi import FastAPI
 from fastapi import Request
 
 from boagent.core.common.ids import new_id
+from boagent.core.config import settings
 from boagent.core.infra.cache import RedisClient
 from boagent.core.infra.database import DatabaseManager
+from boagent.core.infra.vector import MilvusClient, ChromaClient
 from boagent.core.http.handlers import register_exception_handlers
 from boagent.core.http.responses import Envelope
 from boagent.core.http.responses import ok
@@ -32,11 +34,26 @@ async def lifespan(app: FastAPI):
 
     cache = RedisClient()
     await cache.startup()
+    logger.info("✓ Redis 缓存已初始化")
+
+    # 根据配置创建向量存储客户端（单例）
+    if settings.vector_store_type == "milvus":
+        vector = MilvusClient()
+    elif settings.vector_store_type == "chroma":
+        vector = ChromaClient()
+    else:
+        raise ValueError(f"Unsupported vector_store_type: {settings.vector_store_type}")
+
+    await vector.astartup()
+    logger.info("✓ 向量存储已初始化")
 
     yield
 
     # Shutdown
+    await vector.ashutdown()
+    logger.info("✓ 向量存储已关闭")
     await cache.shutdown()
+    logger.info("✓ Redis 缓存已关闭")
     await db.ashutdown()
     logger.info("✓ 数据库连接池已关闭")
 

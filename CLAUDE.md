@@ -167,6 +167,14 @@ def test_set_and_get_string():
 
 详见 [`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc) 测试章节。
 
+**完成需求开发后，必须运行测试：**
+
+```bash
+python -m pytest tests/ -m "not integration" -v --tb=short
+```
+
+该命令运行所有非集成测试（跳过标记为 `@pytest.mark.integration` 的测试），输出详细信息，失败时显示简短错误。
+
 #### 前端测试
 
 详见 [`.cursor/rules/frontend.mdc`](.cursor/rules/frontend.mdc) 测试章节。

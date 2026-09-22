@@ -13,7 +13,7 @@ def mock_redis(monkeypatch):
     RedisClient._instance = None
 
     # 创建 fakeredis 客户端
-    fake_client = fakeredis.FakeRedis(decode_responses=True)
+    fake_client = fakeredis.FakeStrictRedis(decode_responses=True)
     fake_async_client = fakeredis.FakeAsyncRedis(decode_responses=True)
 
     # 创建实例并替换客户端

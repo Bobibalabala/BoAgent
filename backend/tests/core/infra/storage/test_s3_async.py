@@ -13,7 +13,7 @@ class TestS3ClientAsync:
     """测试异步方法。"""
 
     @pytest.fixture
-    async def mock_aioboto3_client(self):
+    def mock_aioboto3_client(self):
         """Mock aioboto3 client。"""
         with patch('aioboto3.Session') as mock_session_class:
             mock_session = Mock()

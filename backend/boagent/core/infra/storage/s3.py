@@ -1,5 +1,7 @@
 """S3/MinIO 对象存储客户端。"""
 
+from __future__ import annotations
+
 import logging
 import re
 from contextlib import asynccontextmanager

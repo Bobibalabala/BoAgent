@@ -84,22 +84,30 @@
 
 ### vector/ - 向量数据库
 
-**功能**：
-- 向量插入（insert）
-- 相似度搜索（similarity_search）
-- 集合管理（create_collection）
+**状态**：✅ 已完成
 
-**实现**（TODO）：
-- MilvusClient（Milvus，生产）
-- InMemoryVectorStore（内存，测试）
+**功能**：
+- 向量插入/查询/删除（insert/get_by_id/delete）
+- 相似度搜索（similarity_search）
+- 多集合并发搜索（amulti_collection_search）
+- 集合管理（create_collection/drop_collection/list_collections）
+- 元数据更新（update_metadata）
+- 统一过滤语法（MongoDB 风格，自动转换）
+- 同步/异步双接口（所有方法支持 async 版本）
+
+**实现**：
+- MilvusClient（Milvus，生产环境，支持 Partition）
+- ChromaClient（ChromaDB，本地开发，纯 Python）
 
 **配置**：
-- `settings.vector_store_type`: "milvus" | "memory"
-- `settings.milvus_host`, `settings.milvus_port`
+- `settings.vector_store_type`: "milvus" | "chroma"
+- Milvus: `settings.milvus_host`, `settings.milvus_port`, `settings.milvus_user`, `settings.milvus_password`
+- ChromaDB: `settings.chroma_persist_directory`
+- 通用: `settings.vector_default_metric_type`
 
 **工厂**：`get_vector_store()`
 
-**文档**：[vector.md](vector/vector.md)
+**文档**：[vector/vector.md](vector/vector.md)
 
 **注意**：Embedding 生成由业务层负责，这里只管向量存储。
 
@@ -240,9 +248,21 @@ class Settings(BaseSettings):
     s3_bucket: str
     
     # 向量数据库
-    vector_store_type: str = "milvus"
+    vector_store_type: str = "chroma"  # "milvus" | "chroma"
+    
+    # Milvus 配置
     milvus_host: str = "localhost"
     milvus_port: int = 19530
+    milvus_user: str = ""
+    milvus_password: str = ""
+    milvus_secure: bool = False
+    milvus_timeout: int = 30
+    
+    # ChromaDB 配置
+    chroma_persist_directory: str = ".data/chroma"
+    
+    # 通用向量配置
+    vector_default_metric_type: str = "COSINE"
     
     # 图数据库
     graph_store_type: str = "nebula"
@@ -267,11 +287,11 @@ class Settings(BaseSettings):
 当前状态：
 - ✅ database: 已完成，功能完整
 - ✅ cache: 已完成，RedisClient 实现
-- ⏳ storage: 基础框架完成，TODO 具体实现
-- ⏳ vector/graph/search: 基础设计完成，TODO 具体实现
+- ✅ storage: 已完成，S3/MinIO 实现
+- ✅ vector: 已完成，Milvus + ChromaDB 实现
+- ⏳ graph: 基础设计完成，TODO 具体实现
+- ⏳ search: 基础设计完成，TODO 具体实现
 
 后续开发优先级：
-1. 完成 storage 的 S3/MinIO 实现（高优先级）
-2. 完成 vector 的 Milvus 实现（用于 Agent 记忆）
-3. 完成 search 的 Elasticsearch 实现（用于技能/工具索引）
-4. 完成 graph 的 NebulaGraph 实现（用于知识图谱）
+1. 完成 search 的 Elasticsearch 实现（用于技能/工具索引）
+2. 完成 graph 的 NebulaGraph 实现（用于知识图谱）

@@ -52,9 +52,22 @@ class Settings(BaseSettings):
     s3_read_timeout: int = 60
 
     # 向量数据库配置
-    vector_store_type: str = 'milvus'
+    vector_store_type: str = 'chroma'  # "milvus" | "chroma"
+
+    # Milvus 配置
     milvus_host: str = 'localhost'
     milvus_port: int = 19530
+    milvus_user: str = ''
+    milvus_password: str = ''
+    milvus_secure: bool = False
+    milvus_timeout: int = 30
+    milvus_max_retries: int = 3
+
+    # ChromaDB 配置
+    chroma_persist_directory: str = '.data/chroma'
+
+    # 通用向量配置
+    vector_default_metric_type: str = 'COSINE'  # L2, IP, COSINE
 
     # 图数据库配置
     graph_store_type: str = 'nebula'

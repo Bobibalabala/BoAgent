@@ -133,40 +133,36 @@
 ### search/ - 全文搜索
 
 **功能**：
-- 索引管理（create_index/delete_index）
-- 文档索引（index_document/bulk_index）
+- 生命周期管理（startup/shutdown）
+- 索引管理（create_index/delete_index/exists_index）
+- 文档 CRUD（index/bulk/get/update/delete）
 - 全文搜索（search）
-- 聚合查询（aggregate）
 
-**实现**（TODO）：
-- ElasticsearchClient（Elasticsearch，生产）
+**实现**：
+- ElasticsearchClient（Elasticsearch 8.x，支持同步和异步）
 
 **配置**：
-- `settings.search_client_type`: "elasticsearch" | "none"
 - `settings.elasticsearch_url`
+- `settings.elasticsearch_max_retries`
+- `settings.elasticsearch_timeout`
 
-**工厂**：`get_search_client()`（返回 None 表示未启用）
+**使用**：直接实例化 `ElasticsearchClient()`，默认复用进程内单例；测试时可传入 `singleton=False`。
 
 **文档**：[search.md](search/search.md)
 
 ## 使用模式
 
-### 直接使用工厂函数
+### 直接使用客户端
 
 ```python
-from boagent.core.infra.cache import get_cache_store
-from boagent.core.infra.storage import get_storage_client
-from boagent.core.infra.vector import get_vector_store
+from boagent.core.infra.search import ElasticsearchClient
 
-# 获取客户端（单例）
-cache = get_cache_store()
-storage = get_storage_client()
-vector_store = get_vector_store()
-
-# 使用
-cache.set("key", "value", ttl=60)
-storage.put_object("path/file.txt", b"content", "text/plain")
-vector_store.insert("collection", ["doc1"], [[0.1, 0.2, ...]])
+search = ElasticsearchClient()
+search.startup()
+try:
+    result = search.search("docs", query="Python")
+finally:
+    search.shutdown()
 ```
 
 ### 依赖注入（推荐）
@@ -272,8 +268,9 @@ class Settings(BaseSettings):
     nebula_password: str = "nebula"
     
     # 全文搜索
-    search_client_type: str = "elasticsearch"
     elasticsearch_url: str = "http://localhost:9200"
+    elasticsearch_max_retries: int = 3
+    elasticsearch_timeout: int = 30
 ```
 
 ## 测试策略
@@ -290,7 +287,7 @@ class Settings(BaseSettings):
 - ✅ storage: 已完成，S3/MinIO 实现
 - ✅ vector: 已完成，Milvus + ChromaDB 实现
 - ⏳ graph: 基础设计完成，TODO 具体实现
-- ⏳ search: 基础设计完成，TODO 具体实现
+- ✅ search: ElasticsearchClient 已完成基础实现
 
 后续开发优先级：
 1. 完成 search 的 Elasticsearch 实现（用于技能/工具索引）

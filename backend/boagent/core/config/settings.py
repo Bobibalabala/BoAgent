@@ -77,8 +77,9 @@ class Settings(BaseSettings):
     nebula_password: str = 'nebula'
 
     # 全文搜索配置
-    search_client_type: str = 'elasticsearch'
     elasticsearch_url: str = 'http://localhost:9200'
+    elasticsearch_max_retries: int = 3
+    elasticsearch_timeout: int = 30
 
     cors_origins: list[str] = ['http://localhost:7777']
 

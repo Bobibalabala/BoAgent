@@ -17,6 +17,18 @@ def _thinking_kwargs(config: ModelConfig) -> dict[str, object]:
     return {'reasoning_effort': config.thinking.effort}
 
 
+def _generation_kwargs(config: ModelConfig) -> dict[str, object]:
+    """将通用生成参数映射为 OpenAI 构造参数。"""
+    kwargs: dict[str, object] = {}
+    if config.temperature is not None:
+        kwargs['temperature'] = config.temperature
+    if config.max_tokens is not None:
+        kwargs['max_tokens'] = config.max_tokens
+    if config.top_p is not None:
+        kwargs['top_p'] = config.top_p
+    return kwargs
+
+
 def _common_kwargs(config: ModelConfig) -> dict[str, object]:
     """提取 LangChain OpenAI 模型的通用参数。"""
     kwargs = dict(config.options)
@@ -37,7 +49,9 @@ def build_chat(config: ModelConfig) -> LangChainModel:
     """创建 OpenAI ChatModel。"""
     if config.model_kind != 'chat':
         raise ModelConfigError('openai chat builder requires model_kind=chat')
-    return ChatOpenAI(**_common_kwargs(config))
+    kwargs = _common_kwargs(config)
+    kwargs.update(_generation_kwargs(config))
+    return ChatOpenAI(**kwargs)
 
 
 def build_embedding(config: ModelConfig) -> LangChainModel:

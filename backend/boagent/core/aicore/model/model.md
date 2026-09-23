@@ -13,6 +13,11 @@
 | `thinking` | 由 Builder 转成 Provider 参数，详见下表 |
 | `timeout` | 非空时传为 SDK 的 `timeout` |
 | `retry_policy` | 当前支持 `max_retries`，传为支持该参数的集成的 `max_retries`；Ollama 当前不支持非空策略 |
+| `temperature` | 聊天模型可选默认采样温度；非空时传给各 chat Builder 的 `temperature`；Embedding 不支持 |
+| `max_tokens` | 聊天模型可选输出 token 上限；OpenAI/OpenAI-compatible 传 `max_tokens`（由 ChatOpenAI 映射为 `max_completion_tokens` 请求字段），Anthropic 传 `max_tokens`，Ollama 传 `num_predict`；Embedding 不支持 |
+| `top_p` | 聊天模型可选 nucleus sampling 参数；非空时传给各 chat Builder 的 `top_p`；Embedding 不支持 |
+
+上述生成参数默认为 `None`，表示不覆盖 LangChain/Provider 默认值。生成参数只能用于 `model_kind='chat'`；配置在 Embedding 上会抛出 `ModelConfigError`。当某参数同时通过显式字段和 `options` 同名键设置时，配置会被拒绝。字段取值是否受具体模型支持仍由目标 Provider 服务端决定。
 
 ## Thinking 映射
 

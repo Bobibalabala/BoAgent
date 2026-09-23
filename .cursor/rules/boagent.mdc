@@ -79,7 +79,7 @@ python3 scripts/check_imports.py
 
 ## SDD（`/opsx`）
 
-本项目用 OpenSpec 驱动。用命令前先读对应 skill。所有提案和 OpenSpec 产物只放在仓库根目录的 `openspec/`（提案为 `openspec/changes/<name>/`），不要写到 `backend/`、`docs/` 或其它路径。
+本项目用 OpenSpec 驱动。用命令前先读对应 skill。执行任何 OpenSpec 命令前，必须先切换到项目根目录再运行；不要在 `backend/` 等子目录中执行。所有提案和 OpenSpec 产物只放在仓库根目录的 `openspec/`（提案为 `openspec/changes/<name>/`），不要写到 `backend/`、`docs/` 或其它路径。
 
 | 命令 | 何时用 |
 |------|--------|

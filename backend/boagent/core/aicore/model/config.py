@@ -44,6 +44,9 @@ class ModelConfig:
     thinking: ThinkingConfig | None = None
     timeout: float | None = None
     retry_policy: Mapping[str, Any] = field(default_factory=dict)
+    temperature: float | None = None
+    max_tokens: int | None = None
+    top_p: float | None = None
 
     def __post_init__(self) -> None:
         """校验并冻结模型配置。"""
@@ -59,6 +62,37 @@ class ModelConfig:
             raise ModelConfigError('model_name is required')
         if self.timeout is not None and self.timeout <= 0:
             raise ModelConfigError('timeout must be greater than zero')
+        generation_options = {
+            'temperature': self.temperature,
+            'max_tokens': self.max_tokens,
+            'top_p': self.top_p,
+        }
+        configured_generation_options = {
+            name: value
+            for name, value in generation_options.items()
+            if value is not None
+        }
+        if model_kind == 'embedding' and configured_generation_options:
+            names = ', '.join(sorted(configured_generation_options))
+            raise ModelConfigError(
+                f'chat generation options are not supported for embedding: {names}'
+            )
+        duplicate_options = configured_generation_options.keys() & self.options.keys()
+        if duplicate_options:
+            names = ', '.join(sorted(duplicate_options))
+            raise ModelConfigError(
+                f'generation options cannot be set in both fields and options: {names}'
+            )
+        if self.temperature is not None and self.temperature < 0:
+            raise ModelConfigError('temperature must be non-negative')
+        if self.max_tokens is not None and (
+            not isinstance(self.max_tokens, int)
+            or isinstance(self.max_tokens, bool)
+            or self.max_tokens <= 0
+        ):
+            raise ModelConfigError('max_tokens must be a positive integer')
+        if self.top_p is not None and not 0 <= self.top_p <= 1:
+            raise ModelConfigError('top_p must be between 0 and 1')
         retry_policy = dict(self.retry_policy)
         unknown_retry_keys = retry_policy.keys() - _RETRY_POLICY_KEYS
         if unknown_retry_keys:

@@ -94,7 +94,7 @@ python3 scripts/check_imports.py
 
 ## SDD（`/opsx`）
 
-本项目用 OpenSpec 驱动。用命令前先读对应 skill。
+本项目用 OpenSpec 驱动。用命令前先读对应 skill。执行任何 OpenSpec 命令前，必须先切换到项目根目录再运行；不要在 `backend/` 等子目录中执行。
 
 **OpenSpec 提案位置规则（严格遵守）：**
 

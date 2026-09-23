@@ -9,7 +9,78 @@
 
 `conversations` 是会话资产，不是执行引擎。`admin` 是管理面，不是和核同级的业务。
 
-## 目录
+## Agent 运行时内核与执行装配
+
+配置核保存的是业务配置，运行核使用的是一次发布产生的配置快照。二者之间由 `core/aicore` 提供稳定的 Agent 运行时构造能力：它不读取业务模块，也不持有业务 ORM；`execution` 根据已发布快照决定本次运行需要哪些能力，并调用 `aicore` 将配置转换为运行时实例。
+
+### 三个边界
+
+| 边界 | 职责 | 不负责 |
+|------|------|--------|
+| `modules/*` | 管理模型、工具、MCP、技能、记忆方案和 Agent 定义；处理权限、版本、发布与快照 | 创建 LangChain/LangGraph/DeepAgents 实例，驱动一轮执行 |
+| `core/aicore` | 提供模型、工具、MCP、Skill、Memory、History、Agent 等运行时能力的配置协议、注册表、Builder 和实现 | 查询业务模块、读取业务 ORM、判断用户权限、管理会话或持久化执行结果 |
+| `modules/execution` | 读取已发布配置，按需请求运行时能力，装配 Agent 和 `ExecutionContext`，驱动一轮并处理事件、取消、恢复和结果保存 | 在业务流程中散落具体供应商或 Agent 框架判断 |
+
+`core/aicore` 是独立的 Runtime Construction Kernel。它可以依赖 LangChain、LangGraph、DeepAgents、MCP SDK 和模型供应商 SDK 等技术实现，但禁止依赖 `modules/*`、`modules/execution`、业务 ORM 或业务 Service。`core` 不 import `modules` 的约束继续有效。
+
+### 配置到实例化到装配
+
+```text
+配置期
+  models / tools / mcp / skills / memory
+        │  Agent 只保存引用
+        ▼
+  Agent 发布校验 → 生成不可变的 AgentVersionSnapshot
+        │
+        │  execution 读取已发布快照
+        ▼
+执行期：ExecutionService
+  解析 runtime_type、model_config、tool_configs、mcp_configs、skill_configs
+        │
+        ├── aicore.model_registry.create(model_config)
+        ├── aicore.tool_registry.create(tool_config)
+        ├── aicore.mcp_registry.create(mcp_config)
+        ├── aicore.skill_registry.create(skill_config)
+        ├── aicore.history_registry.create(history_config)
+        └── aicore.memory_registry.create(memory_config)
+        │
+        ▼
+  aicore.agent_registry.get(runtime_type)
+        │  取得 LangGraph ReAct Agent、DeepAgent 等 Agent Builder
+        ▼
+  AgentBuilder.build(
+      model=..., tools=..., mcp=..., skills=..., options=...
+  )
+        │
+        ▼
+  AgentRuntime 实例
+        │
+        ├── execution 按需加载 HistoryRuntime / MemoryRuntime
+        ├── execution 组装 ExecutionContext
+        └── execution 驱动 invoke / stream / pause / resume / cancel
+```
+
+`Config → Registry/Builder → Runtime` 是 `aicore` 各类能力的统一模式。`execution` 可以决定本轮是否需要历史、记忆或工作区，但不实现“如何根据供应商、工具类型或 Agent 类型创建对象”。例如 `runtime_type` 到 LangGraph ReAct Agent 或 DeepAgent 的映射由 `aicore` 注册表维护，不在 execution 中使用 `if/elif` 分支。
+
+Agent 的构造依赖和本次执行上下文必须分开：模型、工具、MCP、技能等是 Agent 的装配依赖；历史消息、检索到的记忆、用户输入、会话、工作区和运行限制属于本次 `ExecutionContext`。执行上下文由 `execution` 按业务需要装配，并传给已经创建的 AgentRuntime。
+
+### 运行时依赖方向
+
+```text
+modules/models, tools, mcp, skills, memory, agents
+                         │ 提供已解析的配置/发布快照
+                         ▼
+                 modules/execution
+                         │ 调用稳定的 aicore API
+                         ▼
+                    core/aicore
+                         │ 技术适配
+                         ▼
+       LangChain / LangGraph / DeepAgents / MCP SDK
+```
+
+运行时事件也由平台定义，再由 `aicore` 适配框架事件；LangGraph 等框架的原始事件不直接成为 WebSocket 或持久化协议。至少需要覆盖 Agent 开始、文本增量、工具调用、审批等待、暂停/恢复、完成、失败和取消等生命周期。
+
 
 ```
 BoAgent/
@@ -39,6 +110,9 @@ BoAgent/
 │   │   │   │   ├── crypto.py
 │   │   │   │   ├── jwt.py
 │   │   │   │   └── password.py
+│   │   │   ├── aicore/
+│   │   │   │   ├── aicore.md
+│   │   │   │   └── __init__.py
 │   │   │   ├── infra/
 │   │   │   │   ├── infra.md
 │   │   │   │   ├── database/
@@ -176,11 +250,13 @@ HTTP 协议层：全站 Depends、统一信封、异常类型与转换。`main.p
 | `jwt.py` | 签发、校验 JWT |
 | `password.py` | 密码哈希与核对 |
 
+### aicore/
+
+Agent 运行时构造内核。设计见 [aicore.md](../backend/boagent/core/aicore/aicore.md)。该目录不属于业务模块，不读取业务配置表；它提供 Config、Registry/Builder、Runtime 等稳定协议和 LangChain/LangGraph/DeepAgents 等技术适配。`modules/execution` 负责用发布快照驱动这些能力的实例化与 Agent 装配。
+
 ### infra/
 
 基础设施层：统一管理所有外部数据存储和服务的连接。实现计划见 [infra.md](../backend/boagent/core/infra/infra.md)。
-
-#### database/
 
 关系库连接和事务边界。各模块 ORM / repo 不放这里。详见 [database.md](../backend/boagent/core/infra/database/database.md)。
 

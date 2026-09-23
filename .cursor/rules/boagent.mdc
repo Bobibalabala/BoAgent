@@ -15,6 +15,10 @@ alwaysApply: true
 
 BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制化 AI Agent。支持多模型、工具、MCP、技能与记忆。主分支是 `main`。
 
+## Python 命令
+
+涉及后端 Python 的命令必须使用 `backend/` 下的虚拟环境解释器，不要使用系统或全局 Python。仓库根目录下使用 `backend/.venv/bin/python`；在 `backend/` 目录下使用 `.venv/bin/python`。例如，导入检查使用 `backend/.venv/bin/python scripts/check_imports.py`，测试使用 `backend/.venv/bin/python -m pytest ...`。
+
 ## Git
 
 - 主线分支：`main`。

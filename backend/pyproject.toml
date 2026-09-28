@@ -13,6 +13,7 @@ dependencies = [
     "fastapi",
     "langchain-anthropic>=1.7.3",
     "langchain-core>=1.6.4",
+    "langchain[mcp]>=1.4.0",
     "langchain-ollama>=1.1.0",
     "langchain-openai>=1.6.4",
     "pydantic-settings",

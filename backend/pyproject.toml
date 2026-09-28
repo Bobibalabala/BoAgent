@@ -11,6 +11,7 @@ dependencies = [
     "cryptography",
     "elasticsearch[async]>=8.0.0,<9.0.0",
     "fastapi",
+    "httpx>=0.28.0",
     "langchain-anthropic>=1.7.3",
     "langchain-core>=1.6.4",
     "langchain[mcp]>=1.4.0",
@@ -32,8 +33,7 @@ build-backend = "setuptools.build_meta"
 [project.optional-dependencies]
 test = [
     "fakeredis>=2.20.0",
-    "httpx",
-    "httpx2",
+    "httpx>=0.28.0",
     "pytest",
     "pytest-asyncio",
 ]

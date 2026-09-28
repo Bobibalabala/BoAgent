@@ -150,7 +150,25 @@
 
 **文档**：[search.md](search/search.md)
 
-## 使用模式
+### http_client/ - 出站 HTTP 客户端
+
+**功能**：
+- 同步和异步 HTTP 请求；
+- 常用 HTTP 方法、查询参数、请求头和认证；
+- JSON、表单、文本和字节请求体；
+- 统一响应模型和网络异常；
+- 超时、代理、TLS/证书、连接池和显式重试配置。
+
+**实现**：
+- `HttpClient`：基于 `httpx` 的同步客户端；
+- `AsyncHttpClient`：基于 `aiohttp` 的异步客户端。
+
+**配置**：
+- `settings.http_*`，从 `.env` 或进程环境变量加载；
+- 当前不限制调用方提供的 URL、域名或 IP 地址。
+
+**文档**：[http_client.md](http_client/http_client.md)
+
 
 ### 直接使用客户端
 

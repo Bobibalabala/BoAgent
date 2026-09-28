@@ -40,11 +40,11 @@ class Settings(BaseSettings):
 
     # 对象存储配置
     storage_type: str = 's3'
-    s3_endpoint: str = "http://localhost:9000"
-    s3_access_key: str = "boagents"
-    s3_secret_key: str = "boagents123"
-    s3_bucket: str = "boagent"
-    s3_region: str = "us-east-1"
+    s3_endpoint: str = 'http://localhost:9000'
+    s3_access_key: str = 'boagents'
+    s3_secret_key: str = 'boagents123'
+    s3_bucket: str = 'boagent'
+    s3_region: str = 'us-east-1'
     s3_use_ssl: bool = False
     s3_max_retries: int = 3
     s3_max_pool_connections: int = 50
@@ -80,6 +80,25 @@ class Settings(BaseSettings):
     elasticsearch_url: str = 'http://localhost:9200'
     elasticsearch_max_retries: int = 3
     elasticsearch_timeout: int = 30
+
+    # 出站 HTTP 客户端配置
+    http_total_timeout: float = 30.0
+    http_connect_timeout: float = 10.0
+    http_read_timeout: float = 30.0
+    http_write_timeout: float = 30.0
+    http_proxy_url: str = ''
+    http_verify_ssl: bool = True
+    http_ca_bundle: str = ''
+    http_client_cert: str = ''
+    http_trust_env: bool = True
+    http_follow_redirects: bool = True
+    http_max_connections: int = 100
+    http_max_keepalive_connections: int = 20
+    http_max_response_size: int = 10 * 1024 * 1024
+    http_max_retries: int = 0
+    http_retry_backoff_factor: float = 0.5
+    http_retry_status_codes: list[int] = [429, 500, 502, 503, 504]
+    http_retry_non_idempotent: bool = False
 
     cors_origins: list[str] = ['http://localhost:7777']
 

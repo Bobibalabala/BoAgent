@@ -17,6 +17,8 @@ from boagent.core.http.responses import ok
 from boagent.core.logging import set_trace_id
 from boagent.core.logging import setup_logging
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
+from boagent.core.middleware.session import SessionMiddleware
+from boagent.modules.users.presentation.router import router as users_router
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +64,12 @@ def create_app() -> FastAPI:
     """Assemble middleware, exception handlers, and routers."""
     app = FastAPI(title='BoAgent', lifespan=lifespan)
 
-    # 注册请求追踪中间件
+    # 请求级事务中间件放在请求追踪内层，保证错误响应与日志具有 request_id。
+    app.add_middleware(SessionMiddleware)
     app.add_middleware(RequestTraceMiddleware)
 
     register_exception_handlers(app)
+    app.include_router(users_router)
 
     @app.get('/health')
     def health(request: Request) -> Envelope:

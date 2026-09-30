@@ -12,6 +12,8 @@
 | 请求级（或任务级）UoW | Alembic 版本（在 `backend/alembic/`） |
 | 提交 / 回滚的唯一出口 | 业务「什么时候算成功」的语义 |
 
+SQLAlchemy Declarative Base 仅提供共享 metadata 根，不包含业务表；业务 ORM 仍由各模块的 `infrastructure/orm.py` 定义。Alembic 环境显式导入迁移所需 ORM，使 metadata 可见；core 常驻代码不得 import modules。
+
 仓库只读写，不 `commit` / `rollback` / `close`。一次请求一个 Session，中间件收尾。
 
 ## session.py
@@ -278,10 +280,10 @@ async with UnitOfWork() as uow:
 中间件 session     打开 UoW / Session
 endpoint / service 调本模块 repo
 repo               只用 uow.session，不 commit
-中间件出口         无异常 commit，有异常 rollback
+中间件出口         响应 < 400 commit，否则 rollback
 ```
 
-未捕获异常先回滚，再交给 `http/handlers` 包信封。不要在 handler 里补 `commit`。
+中间件按**响应状态码**收尾，不是按异常。业务失败抛的是 `AppError`，在到达 Session 中间件前已被 `http/handlers` 转成 4xx/5xx 响应，异常分支看不到；所以判据取 `http.response.start` 的状态码。真出现 handler 也没接住的异常时，兜底回滚后再交给 `http/handlers` 包信封。不要在 handler 里补 `commit`。实现见 [middleware.md](../../middleware/middleware.md)。
 
 一个请求里多个模块写库，共用这一份 UoW，要一起成功或一起失败。不要为「这个模块单独提交」再开 Session。
 

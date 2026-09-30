@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     app_env: str = 'dev'
     api_host: str = '0.0.0.0'
     api_port: int = 7778
+    debug: bool = False
 
     # 日志配置：是否启用颜色输出（默认跟随 app_env）
     log_color: bool | None = None

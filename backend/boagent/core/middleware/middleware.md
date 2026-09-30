@@ -50,26 +50,49 @@ trace_id 在最外，后面的日志和信封都能用到号。Session 在最内
 
 ## session.py
 
-一次 HTTP 请求绑定一个 UoW / Session，实现见 [db.md](../db/db.md)。
+一次 HTTP 请求绑定一个 UoW / Session，实现见 [database.md](../infra/database/database.md)。
+
+它是**纯 ASGI 中间件**，不是 `BaseHTTPMiddleware`：异步 `AsyncSession` 不能跨 Starlette 的 portal 边界，用 `BaseHTTPMiddleware` 会在 `call_next` 后拿到失效的 Session。
 
 ```python
-async def dispatch(self, request, call_next):
-    with UnitOfWork() as uow:
+class SessionMiddleware:
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive=receive)
+        uow = UnitOfWork()
+        await uow.__aenter__()
         request.state.uow = uow
+        status: int | None = None
+
+        async def send_with_status(message):
+            nonlocal status
+            if message['type'] == 'http.response.start':
+                status = message['status']
+            await send(message)
+
         try:
-            response = await call_next(request)
-            uow.commit()
-            return response
+            await self.app(scope, receive, send_with_status)
+            if status is not None and status < 400:
+                await uow.acommit()
+            else:
+                await uow.arollback()
         except Exception:
-            uow.rollback()
+            await uow.arollback()
             raise
+        finally:
+            await uow.session.close()
 ```
 
-后续 repo 从 `request.state.uow.session` 取 Session，不要再开一个。`call_next` 正常返回 → `commit`；里面抛未捕获异常 → `rollback`，再交给 `http/handlers`。中间件不拼 JSON。
+**提交判据是响应状态码，不是异常。** 业务失败走 `AppError`，由 `http/handlers` 转成 4xx/5xx 信封——异常在到达本中间件之前就被 handler 消化掉了，`except` 分支根本看不到。所以按「`http.response.start` 的状态 < 400 则 commit，否则 rollback」判断，才能让冲突、校验失败、未授权这类请求正确回滚。真出现未捕获异常（handler 也没接住）时，`except` 分支兜底回滚后再向上抛。
+
+中间件不拼 JSON，也不吞异常。后续 repo 从 `request.state.uow.session` 取 Session，不要再开一个。
 
 登录/注册也走这层：它们可能写用户表，需要同一套事务。鉴权跳过的是 Depends，不是 Session。
 
 非 HTTP 入口没有 `request.state`，以后若有队列任务，自己 `with UnitOfWork()`。
+
 
 ## base.py
 

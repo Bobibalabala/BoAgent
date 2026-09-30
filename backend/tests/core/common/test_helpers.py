@@ -1,9 +1,11 @@
 """ID 与时钟工具。"""
 
+from contextlib import asynccontextmanager
 from datetime import datetime
 import re
 import uuid
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
@@ -13,6 +15,7 @@ from boagent.core.common.clock import now_iso
 from boagent.core.common.clock import now_ms
 from boagent.core.common.clock import now_ns
 from boagent.core.common.ids import new_id
+from boagent.core.infra.database import DatabaseManager
 from boagent.main import create_app
 
 
@@ -113,7 +116,21 @@ def test_now_ns_is_int_epoch() -> None:
     assert value > now_ms()
 
 
-def test_health_timestamp_still_iso() -> None:
-    client = TestClient(create_app())
-    body = client.get('/health').json()
-    datetime.fromisoformat(body['timestamp'])
+def test_health_timestamp_still_iso(monkeypatch: pytest.MonkeyPatch) -> None:
+    db = DatabaseManager(database_url='sqlite:///:memory:')
+    db.startup()
+    monkeypatch.setattr(DatabaseManager, '_instance', db)
+    app = create_app()
+
+    @asynccontextmanager
+    async def test_lifespan(test_app: FastAPI):
+        await db.astartup()
+        try:
+            yield
+        finally:
+            await db.ashutdown()
+
+    app.router.lifespan_context = test_lifespan
+    with TestClient(app) as client:
+        body = client.get('/health').json()
+        datetime.fromisoformat(body['timestamp'])

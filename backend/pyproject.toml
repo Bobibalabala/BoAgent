@@ -24,6 +24,9 @@ dependencies = [
     "redis>=5.0.0",
     "sqlalchemy",
     "uvicorn[standard]",
+    "alembic>=1.20.0",
+    "aiomysql>=0.3.2",
+    "greenlet>=3.5.6",
 ]
 
 [build-system]
@@ -50,4 +53,9 @@ markers = [
 filterwarnings = [
     "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
     "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
+]
+
+[dependency-groups]
+test = [
+    "aiosqlite>=0.22.1",
 ]

@@ -21,11 +21,13 @@
 异步方法以 'a' 开头命名。
 """
 
+from boagent.core.infra.database.base import Base
 from boagent.core.infra.database.repository import BaseRepository
 from boagent.core.infra.database.session import DatabaseManager
 from boagent.core.infra.database.unit_of_work import UnitOfWork
 
 __all__ = [
+    'Base',
     "DatabaseManager",
     "UnitOfWork",
     "BaseRepository",

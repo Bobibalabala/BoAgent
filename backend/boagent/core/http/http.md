@@ -61,13 +61,13 @@ api = APIRouter(
 
 | 情况 | `status` | `code` | 默认 `message` | 类型 |
 |------|----------|--------|----------------|------|
-| 成功 | 200 | `0` | `ok` | `ok()` / `page()` |
-| 未找到 | 404 | `40400` | `not found` | `NotFoundError` |
-| 冲突 | 409 | `40900` | `conflict` | `ConflictError` |
-| 校验失败 | 422 | `42200` | `validation failed` | `RequestValidationError` → handler |
-| 未捕获 | 500 | `50000` | `internal error` | 兜底 handler |
-| 未登录（以后） | 401 | `40100` | | 随鉴权一起做 |
-| 无权限（以后） | 403 | `40300` | | 随鉴权一起做 |
+| 成功 | `200` | `0` | `ok` | `ok()` / `page()` |
+| 未找到 | `404` | `40400` | `not found` | `NotFoundError` |
+| 冲突 | `409` | `40900` | `conflict` | `ConflictError` |
+| 未登录或凭证无效 | `401` | `40100` | `unauthorized` | `UnauthorizedError` |
+| 已认证但无权访问 | `403` | `40300` | `forbidden` | `ForbiddenError` |
+| 校验失败 | `422` | `42200` | `validation failed` | `RequestValidationError` → handler |
+| 未捕获 | `500` | `50000` | `internal error` | 兜底 handler |
 
 ```json
 {

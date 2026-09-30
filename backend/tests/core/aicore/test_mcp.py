@@ -142,7 +142,7 @@ def test_factory_builds_client_from_sse_config(monkeypatch: pytest.MonkeyPatch) 
     transport = captured['transport']
     assert transport.url == 'https://example.com/mcp'
     assert transport.headers['X-Tenant'] == 'tenant-a'
-    assert transport.auth == 'token'
+    assert transport.auth.token.get_secret_value() == 'token'
     assert captured['name'] == 'docs'
 
 

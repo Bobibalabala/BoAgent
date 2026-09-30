@@ -113,7 +113,10 @@ class DatabaseManager:
 
         # 转换为异步驱动 URL
         if url.startswith("sqlite"):
-            async_url = url.replace("sqlite://", "sqlite+aiosqlite://", 1)
+            if url.startswith('sqlite+aiosqlite://'):
+                async_url = url
+            else:
+                async_url = url.replace('sqlite://', 'sqlite+aiosqlite://', 1)
             # SQLite：禁用连接池
             self._async_engine = create_async_engine(
                 async_url,
@@ -121,8 +124,13 @@ class DatabaseManager:
                 poolclass=None,
                 echo=settings.debug,
             )
-        elif url.startswith("mysql"):
-            async_url = url.replace("mysql://", "mysql+aiomysql://", 1)
+        elif url.startswith('mysql'):
+            if url.startswith('mysql+aiomysql://'):
+                async_url = url
+            elif url.startswith('mysql+pymysql://'):
+                async_url = url.replace('mysql+pymysql://', 'mysql+aiomysql://', 1)
+            else:
+                async_url = url.replace('mysql://', 'mysql+aiomysql://', 1)
             self._async_engine = create_async_engine(
                 async_url,
                 pool_size=5,
@@ -132,8 +140,11 @@ class DatabaseManager:
                 pool_pre_ping=True,
                 echo=settings.debug,
             )
-        elif url.startswith("postgresql"):
-            async_url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        elif url.startswith('postgresql'):
+            if url.startswith('postgresql+asyncpg://'):
+                async_url = url
+            else:
+                async_url = url.replace('postgresql://', 'postgresql+asyncpg://', 1)
             self._async_engine = create_async_engine(
                 async_url,
                 pool_size=5,

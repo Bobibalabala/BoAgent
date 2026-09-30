@@ -2,6 +2,10 @@
 
 脚本放 `versions/`。运行连 MySQL，测试可用 SQLite，见 [stack.md](../../docs/stack.md)。表结构仍写在 `docs/modules/<模块名>/tables.md`，和迁移同一份提交。
 
+## 表命名
+
+所有业务表名**必须**以 `boagent` 前缀开头，用下划线连接，例如 `boagent_users`、`boagent_agents`。Alembic 自带的 `alembic_version` 是工具表，不在其列。ORM 与迁移中的表名、约束名、索引名都要遵循同一条前缀规则（如 `pk_boagent_users`、`uq_boagent_users_username`）。
+
 ## 文件名
 
 前缀是**生成当天**的年月日 `YYYYMMDD`，后面短横线加简短英文说明（slug）。同一天有多份迁移，**前缀仍是这一天**，靠说明区分，不要改成第二天、也不要加 `01` / `02`。

@@ -25,6 +25,38 @@ class AppError(Exception):
         self.message = message
 
 
+class UnauthorizedError(AppError):
+    """Authentication is missing or invalid. Default code 40100."""
+
+    def __init__(
+        self,
+        message: str = 'unauthorized',
+        *,
+        code: int = 40100,
+    ) -> None:
+        super().__init__(
+            status=401,
+            code=code,
+            message=message,
+        )
+
+
+class ForbiddenError(AppError):
+    """Authenticated user is not allowed to perform the action. Default code 40300."""
+
+    def __init__(
+        self,
+        message: str = 'forbidden',
+        *,
+        code: int = 40300,
+    ) -> None:
+        super().__init__(
+            status=403,
+            code=code,
+            message=message,
+        )
+
+
 class NotFoundError(AppError):
     """Resource does not exist. Default code 40400; modules pass 40401–40499."""
 

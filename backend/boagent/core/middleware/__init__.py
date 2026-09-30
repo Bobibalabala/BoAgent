@@ -6,6 +6,7 @@ from boagent.core.middleware.base import ModuleMiddlewareBase
 from boagent.core.middleware.base import PermissionMiddlewareBase
 from boagent.core.middleware.base import RateLimitMiddlewareBase
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
+from boagent.core.middleware.session import SessionMiddleware
 
 __all__ = [
     'ModuleMiddlewareBase',
@@ -14,4 +15,5 @@ __all__ = [
     'RateLimitMiddlewareBase',
     'MetricsMiddlewareBase',
     'RequestTraceMiddleware',
+    'SessionMiddleware',
 ]

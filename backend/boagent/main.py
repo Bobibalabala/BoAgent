@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi import Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from boagent.core.common.ids import new_id
 from boagent.core.config import settings
@@ -66,6 +67,12 @@ def create_app() -> FastAPI:
 
     # 请求级事务中间件放在请求追踪内层，保证错误响应与日志具有 request_id。
     app.add_middleware(SessionMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=['*'],
+        allow_headers=['Authorization', 'Content-Type'],
+    )
     app.add_middleware(RequestTraceMiddleware)
 
     register_exception_handlers(app)

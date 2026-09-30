@@ -10,12 +10,23 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       port,
-      host: true
+      host: true,
+      proxy: {
+        '/api': {
+          target: env.VITE_BACKEND_URL || 'http://localhost:8888',
+          changeOrigin: true,
+        },
+      },
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src')
-      }
-    }
+        '@': path.resolve(__dirname, './src'),
+      },
+    },
+    test: {
+      environment: 'jsdom',
+      setupFiles: './src/test/setup.ts',
+      globals: true,
+    },
   }
 })

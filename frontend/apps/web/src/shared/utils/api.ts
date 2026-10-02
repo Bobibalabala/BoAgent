@@ -20,7 +20,9 @@ interface RequestOptions extends RequestInit {
 
 function getErrorMessage(status: number, code: number, message: string) {
   if (status === 401 || code === 40100) return '用户名或密码错误'
-  if (status === 409 || code === 40900) return '用户名或邮箱已被使用'
+  if (code === 40901) return '模型已禁用或已删除'
+  if (code === 40902) return '模型能力尚未确认'
+  if (status === 409 || code === 40900) return '请求状态冲突，请检查后重试'
   if (status === 422 || code === 42200) return '请检查输入内容'
   if (status >= 500) return '服务暂时不可用，请稍后重试'
   return message || '请求失败，请稍后重试'
@@ -85,6 +87,13 @@ export const api = {
   put<T>(path: string, data?: unknown, token?: string | null) {
     return request<T>(path, {
       method: 'PUT',
+      body: data === undefined ? undefined : JSON.stringify(data),
+      token,
+    })
+  },
+  patch<T>(path: string, data?: unknown, token?: string | null) {
+    return request<T>(path, {
+      method: 'PATCH',
       body: data === undefined ? undefined : JSON.stringify(data),
       token,
     })

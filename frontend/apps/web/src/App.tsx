@@ -1,12 +1,15 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
+import { AdminRoute } from '@/components/auth/AdminRoute'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { AppHeader } from '@/components/layout/AppHeader'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { LoginPage } from '@/pages/login'
+import { ModelAdminPage } from '@/pages/model-admin'
+import { ModelsPage } from '@/pages/models'
 import { NotFoundPage } from '@/pages/404'
 import { IndexPage } from '@/pages/index'
 import { RegisterPage } from '@/pages/register'
@@ -33,6 +36,28 @@ function App() {
                 <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
                   <IndexPage />
                 </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/models"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <ModelsPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/models"
+            element={
+              <ProtectedRoute>
+                <AdminRoute>
+                  <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                    <ModelAdminPage />
+                  </AppLayout>
+                </AdminRoute>
               </ProtectedRoute>
             }
           />

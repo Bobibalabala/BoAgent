@@ -12,11 +12,16 @@
 BaseRepository 同时支持同步和异步操作，异步方法以 'a' 开头。
 """
 
-from typing import Generic, Sequence, Type, TypeVar
+from collections.abc import Sequence
+from typing import Generic
+from typing import Type
+from typing import TypeVar
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 T = TypeVar("T")
 
@@ -257,11 +262,36 @@ class BaseRepository(Generic[T]):
             ids: ID 列表
 
         Returns:
-            对象列表（顺序可能和输入不一致）
+            对象列表
         """
         if not ids:
             return []
         stmt = select(self.model).where(self.model.id.in_(ids))
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    @staticmethod
+    def keyword_condition(
+        keyword: str | None,
+        fields: Sequence[InstrumentedAttribute[str]],
+    ) -> ColumnElement[bool] | None:
+        """构造跨多个字符串字段的大小写不敏感模糊查询条件。"""
+        normalized = keyword.strip() if keyword else ''
+        if not normalized or not fields:
+            return None
+        pattern = f'%{normalized}%'
+        return or_(*(field.ilike(pattern) for field in fields))
+
+    async def alist_by_keyword(
+        self,
+        keyword: str | None,
+        fields: Sequence[InstrumentedAttribute[str]],
+    ) -> list[T]:
+        """按多个字符串字段执行大小写不敏感模糊查询。"""
+        stmt = select(self.model)
+        condition = self.keyword_condition(keyword, fields)
+        if condition is not None:
+            stmt = stmt.where(condition)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

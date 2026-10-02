@@ -8,7 +8,7 @@ interface AppLayoutProps {
 
 export function AppLayout({ header, sidebar, children }: AppLayoutProps) {
   return (
-    <div className="relative min-h-screen flex flex-col">
+    <div className="relative flex min-h-screen flex-col bg-background">
       {header}
       <div className="flex-1 flex">
         {sidebar}

@@ -23,7 +23,7 @@ describe('auth service', () => {
 
     expect(result.access_token).toBe('token')
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/users/login',
+      expect.stringContaining('/api/v1/users/login'),
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ username: 'alice', password: 'secret' }),

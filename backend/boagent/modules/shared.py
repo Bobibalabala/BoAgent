@@ -13,4 +13,8 @@ from __future__ import annotations
 #     'PublicToolsCapability',
 # ]
 
-__all__: list[str] = []
+from boagent.modules.models.public import PublicModelsCapability
+
+__all__ = [
+    'PublicModelsCapability',
+]

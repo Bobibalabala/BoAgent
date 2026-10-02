@@ -1,0 +1,57 @@
+# 模型模块 API
+
+前缀：`/api/v1/models`。统一响应使用项目标准 envelope。
+
+## 路由
+
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| GET | `/` | 登录用户 | 查询已启用且未软删除模型 |
+| GET | `/admin` | admin | 查询全部未软删除模型及探测摘要 |
+| POST | `/admin` | admin | 创建模型并同步执行文本、视觉探测 |
+| PATCH | `/admin/{model_id}` | admin | 更新模型；提交新连接配置时重新探测 |
+| POST | `/admin/{model_id}/probe` | admin | 手动同步重新探测 |
+| POST | `/admin/{model_id}/confirm` | admin | 确认探测通过的能力 |
+| POST | `/admin/{model_id}/enable` | admin | 启用模型 |
+| POST | `/admin/{model_id}/disable` | admin | 禁用模型 |
+| DELETE | `/admin/{model_id}` | admin | 软删除模型 |
+
+## 创建/更新请求
+
+```json
+{
+  "provider": "openai_compatible",
+  "base_url": "https://api.example.com/v1",
+  "model_name": "vision-model-v2",
+  "model_alias": "Vision Model V2",
+  "description": "企业视觉模型",
+  "api_key": "sk-secret",
+  "tags": ["视觉", "中文"]
+}
+```
+
+更新时 `api_key` 省略表示保留旧密钥，不能通过普通更新清空密钥。启用使用独立动作接口。
+
+## 探测和确认
+
+探测结果中 `supported=true` 表示明确支持，`false` 表示明确不支持，`null` 表示探测异常无法判断。管理员确认只能选择探测明确支持的能力；视觉探测异常不能直接确认。
+
+```json
+{
+  "operations": [
+    {"name": "chat", "input_modalities": ["text", "image"], "output_modalities": ["text"]}
+  ],
+  "confirmation_note": "文本和视觉探测通过"
+}
+```
+
+普通用户响应只包含 `model_id`、provider、model_name、model_alias、description、tags、confirmed_capabilities 和 enabled，不包含 `base_url`、API Key、探测错误或管理员信息。
+
+## 失败语义
+
+- 未登录：`40100`。
+- 非管理员访问管理路由：`40300`。
+- 模型不存在：模块专用 `40401`。
+- 模型已禁用或已删除：`40901`。
+- 能力未探测或未确认：`40902`。
+- base URL、标签或能力 JSON 非法：`42200`。

@@ -16,11 +16,12 @@ export function AppHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-card/85 backdrop-blur supports-[backdrop-filter]:bg-card/70">
       <div className="container flex h-14 items-center">
         <div className="mr-4 flex">
-          <a className="mr-6 flex items-center space-x-2" href="/">
-            <span className="font-bold text-xl">BoAgent</span>
+          <a className="mr-6 flex items-center gap-2.5" href="/">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-sm shadow-primary/20">B</span>
+            <span className="text-xl font-bold tracking-tight text-foreground">BoAgent</span>
           </a>
         </div>
         <div className="flex flex-1 items-center justify-end space-x-2">

@@ -1,0 +1,60 @@
+# 模型模块表结构
+
+## `boagent_models`
+
+模型目录使用单表保存基础信息、加密凭据、最近一次探测结果和管理员确认能力。
+
+| 字段 | 类型 | 约束 | 说明 |
+|------|------|------|------|
+| `model_id` | VARCHAR(32) | PK | 服务端使用 `new_id('model')` 生成 |
+| `provider` | VARCHAR(50) | NOT NULL | `openai`、`openai_compatible`、`anthropic`、`ollama` 或 `custom` |
+| `model_kind` | VARCHAR(20) | NOT NULL DEFAULT `chat` | `chat` 或 `embedding` |
+| `base_url` | VARCHAR(1024) | NOT NULL | 模型服务地址 |
+| `model_name` | VARCHAR(255) | NOT NULL | 请求时使用的真实模型名称 |
+| `model_alias` | VARCHAR(100) | NOT NULL | 前端展示名称 |
+| `description` | VARCHAR(500) | NULL | 管理员描述 |
+| `api_key_ciphertext` | TEXT | NULL | Fernet 加密后的 API Key |
+| `enabled` | SMALLINT | NOT NULL DEFAULT 0 | 是否对普通用户开放 |
+| `tags` | JSON | NOT NULL | 字符串数组 |
+| `probe_status` | VARCHAR(20) | NOT NULL DEFAULT `unknown` | `unknown`、`running`、`succeeded`、`partial`、`failed` |
+| `probe_result` | JSON | NULL | 最近一次文本/视觉探测结果 |
+| `confirmed_capabilities` | JSON | NOT NULL | 管理员确认的最终能力及确认信息 |
+| `last_probe_at` | BIGINT | NULL | 最近探测时间，Unix 毫秒 |
+| `last_probe_error` | VARCHAR(1000) | NULL | 脱敏错误摘要 |
+| `created_at` | BIGINT | NOT NULL | 创建时间 |
+| `updated_at` | BIGINT | NOT NULL | 更新时间 |
+| `deleted_at` | BIGINT | NULL | 软删除时间 |
+
+### JSON 结构
+
+`probe_result` 中每项的 `status` 为 `supported`、`unsupported`、`error` 或 `skipped`。明确不支持时 `supported=false`，异常导致无法判断时 `supported=null`。
+
+```json
+{
+  "text": {"status": "supported", "supported": true, "latency_ms": 420, "error": null},
+  "vision": {"status": "unsupported", "supported": false, "latency_ms": 300, "error": "image input is not supported"}
+}
+```
+
+`confirmed_capabilities` 只保存管理员确认后的能力：
+
+```json
+{
+  "operations": [
+    {"name": "chat", "input_modalities": ["text"], "output_modalities": ["text"]}
+  ],
+  "confirmed_by": "user.admin001",
+  "confirmed_at": 1780000000000,
+  "confirmation_note": "文本探测通过"
+}
+```
+
+### 索引与规则
+
+- 主键：`pk_boagent_models`。
+- 普通用户查询使用 `enabled`、`deleted_at`；建立 `idx_boagent_models_visible(enabled, deleted_at)`。
+- 管理列表按 `provider`、`probe_status` 筛选；建立对应组合索引。
+- API Key 只存密文，响应不得返回明文。
+- 新模型默认禁用；探测不会自动启用或确认能力。
+- 禁用和软删除不解除未来 Agent 的绑定；发布和执行时必须重新校验。
+- 本版本不保留探测历史，不建立供应商、标签或能力子表。

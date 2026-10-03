@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from boagent.core.http.exceptions import ConflictError
+from boagent.core.http.exceptions import NotFoundError
 from boagent.core.security.crypto import decrypt
 from boagent.modules.models.application.service import ModelService
 from boagent.modules.models.infrastructure.orm import ModelORM
@@ -40,6 +41,45 @@ async def test_create_encrypts_api_key_and_defaults_disabled(
     assert model.tags == ['vision']
 
 
+@pytest.mark.asyncio
+async def test_duplicate_reuses_ciphertext_and_resets_lifecycle(
+    async_session_factory: async_sessionmaker,
+) -> None:
+    async with async_session_factory() as session:
+        source = _stored_model()
+        source.enabled = 1
+        session.add(source)
+        await session.commit()
+        duplicate = await ModelService(session).aduplicate(
+            source.model_id,
+            model_name='model-b',
+        )
+        await session.commit()
+
+    assert duplicate.model_id != source.model_id
+    assert duplicate.model_name == 'model-b'
+    assert duplicate.api_key_ciphertext == source.api_key_ciphertext
+    assert duplicate.enabled == 0
+    assert duplicate.probe_status == 'unknown'
+    assert duplicate.probe_result is None
+    assert duplicate.last_probe_at is None
+    assert duplicate.last_probe_error is None
+    assert duplicate.confirmed_capabilities == {'operations': []}
+    assert duplicate.deleted_at is None
+
+
+@pytest.mark.asyncio
+async def test_duplicate_rejects_soft_deleted_source(
+    async_session_factory: async_sessionmaker,
+) -> None:
+    async with async_session_factory() as session:
+        source = _stored_model()
+        source.deleted_at = 10
+        session.add(source)
+        await session.commit()
+        with pytest.raises(NotFoundError) as error:
+            await ModelService(session).aduplicate(source.model_id, model_name='model-b')
+    assert error.value.code == 40401
 @pytest.mark.asyncio
 async def test_update_without_api_key_keeps_ciphertext(
     async_session_factory: async_sessionmaker,

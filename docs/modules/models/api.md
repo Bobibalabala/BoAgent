@@ -9,6 +9,7 @@
 | GET | `/` | 登录用户 | 查询已启用且未软删除模型 |
 | GET | `/admin` | admin | 查询全部未软删除模型及探测摘要 |
 | POST | `/admin` | admin | 创建模型并同步执行文本、视觉探测 |
+| POST | `/admin/{model_id}/duplicate` | admin | 复制模型配置，服务端复用加密凭据并重置验证状态 |
 | PATCH | `/admin/{model_id}` | admin | 更新模型；提交新连接配置时重新探测 |
 | POST | `/admin/{model_id}/probe` | admin | 手动同步重新探测 |
 | POST | `/admin/{model_id}/confirm` | admin | 确认探测通过的能力 |
@@ -27,6 +28,14 @@
   "description": "企业视觉模型",
   "api_key": "sk-secret",
   "tags": ["视觉", "中文"]
+}
+```
+
+复制请求只需提供新的模型名称，其它非敏感配置可选；未提供时沿用源记录。服务端复制 API Key 密文，不接收或返回密钥。副本使用新 ID，默认禁用，探测状态为 `unknown`，探测结果与能力确认重置为空，需要独立探测与确认。
+
+```json
+{
+  "model_name": "vision-model-v3"
 }
 ```
 

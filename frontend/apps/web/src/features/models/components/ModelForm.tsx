@@ -10,6 +10,8 @@ import type { AdminModel, ModelFormValues, ModelKind, ModelProvider } from '../t
 
 interface ModelFormProps {
   model?: AdminModel
+  initialValues?: Partial<ModelFormValues>
+  mode?: 'create' | 'edit' | 'duplicate'
   isSubmitting: boolean
   onSubmit: (values: ModelFormValues) => Promise<void>
   onEnabledChange?: (enabled: boolean) => Promise<void>
@@ -18,16 +20,16 @@ interface ModelFormProps {
 
 const providers: ModelProvider[] = ['openai', 'openai_compatible', 'anthropic', 'ollama', 'custom']
 
-export function ModelForm({ model, isSubmitting, onSubmit, onEnabledChange, onCancel }: ModelFormProps) {
+export function ModelForm({ model, initialValues, mode = model ? 'edit' : 'create', isSubmitting, onSubmit, onEnabledChange, onCancel }: ModelFormProps) {
   const [values, setValues] = useState<ModelFormValues>({
-    provider: (model?.provider as ModelProvider) ?? 'openai_compatible',
-    model_kind: (model?.model_kind as ModelKind) ?? 'chat',
-    base_url: model?.base_url ?? '',
-    model_name: model?.model_name ?? '',
-    model_alias: model?.model_alias ?? '',
-    description: model?.description ?? '',
-    api_key: '',
-    tags: model?.tags ?? [],
+    provider: (initialValues?.provider ?? model?.provider as ModelProvider) ?? 'openai_compatible',
+    model_kind: (initialValues?.model_kind ?? model?.model_kind as ModelKind) ?? 'chat',
+    base_url: initialValues?.base_url ?? model?.base_url ?? '',
+    model_name: initialValues?.model_name ?? model?.model_name ?? '',
+    model_alias: initialValues?.model_alias ?? model?.model_alias ?? '',
+    description: initialValues?.description ?? model?.description ?? '',
+    api_key: initialValues?.api_key ?? '',
+    tags: initialValues?.tags ?? model?.tags ?? [],
   })
   const [tagInput, setTagInput] = useState('')
   const [enabled, setEnabled] = useState(model?.enabled ?? false)
@@ -88,7 +90,13 @@ export function ModelForm({ model, isSubmitting, onSubmit, onEnabledChange, onCa
       </div>
       <label className="block space-y-2 text-sm font-medium">
         API Key {model && <span className="font-normal text-muted-foreground">（留空则保留当前密钥）</span>}
-        <Input autoComplete="new-password" required={!model} type="password" value={values.api_key} onChange={(event) => update('api_key', event.target.value)} />
+        {mode === 'duplicate' ? (
+          <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+            复制时由服务端沿用已配置密钥，无需重新输入。
+          </p>
+        ) : (
+          <Input autoComplete="new-password" required={!model} type="password" value={values.api_key} onChange={(event) => update('api_key', event.target.value)} />
+        )}
       </label>
       <label className="block space-y-2 text-sm font-medium">
         描述
@@ -102,7 +110,12 @@ export function ModelForm({ model, isSubmitting, onSubmit, onEnabledChange, onCa
         </div>
         <div className="flex flex-wrap gap-2">{values.tags.map((tag) => <button key={tag} type="button" className="rounded-md border px-2 py-1 text-xs hover:bg-accent" onClick={() => update('tags', values.tags.filter((item) => item !== tag))}>{tag} ×</button>)}</div>
       </div>
-      {model && (
+      {mode === 'duplicate' && (
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+          副本默认禁用，需要重新探测并确认能力后才能开放。
+        </p>
+      )}
+      {model && mode !== 'duplicate' && (
         <label className="flex items-center justify-between rounded-md border p-3 text-sm">
           <span><span className="block font-medium">对普通用户开放</span><span className="text-xs text-muted-foreground">启用前需要确认文本能力</span></span>
           <Switch

@@ -25,6 +25,70 @@ def test_admin_route_rejects_normal_user(client: TestClient) -> None:
     assert response.status_code == 403
 
 
+def test_duplicate_requires_admin(client: TestClient) -> None:
+    response = client.post(
+        '/api/v1/models/admin/model.saved/duplicate',
+        headers={'Authorization': f'Bearer {_token("user.normal")}'},
+        json={'model_name': 'model-b'},
+    )
+    assert response.status_code == 403
+
+
+def test_duplicate_model_reuses_credential_without_exposing_ciphertext(
+    client: TestClient,
+    db_manager,
+) -> None:
+    from boagent.core.security.crypto import encrypt
+
+    import asyncio
+
+    ciphertext = encrypt('secret')
+
+    async def seed() -> None:
+        async with db_manager.acreate_session() as session:
+            session.add(
+                ModelORM(
+                    model_id='model.source',
+                    provider='openai_compatible',
+                    model_kind='chat',
+                    base_url='https://example.com/v1',
+                    model_name='model-a',
+                    model_alias='Model A',
+                    api_key_ciphertext=ciphertext,
+                    enabled=1,
+                    tags=['vision'],
+                    probe_status='succeeded',
+                    probe_result={'text': {'status': 'supported', 'supported': True}},
+                    confirmed_capabilities={'operations': [{'name': 'chat'}]},
+                    last_probe_at=5,
+                    last_probe_error='old error',
+                    created_at=1,
+                    updated_at=1,
+                )
+            )
+            await session.commit()
+
+    asyncio.run(seed())
+    response = client.post(
+        '/api/v1/models/admin/model.source/duplicate',
+        headers={'Authorization': f'Bearer {_token("user.admin")}'},
+        json={'model_name': 'model-b'},
+    )
+
+    assert response.status_code == 200
+    body = response.json()['data']
+    assert body['model_id'] != 'model.source'
+    assert body['model_name'] == 'model-b'
+    assert body['credential_configured'] is True
+    assert body['enabled'] is False
+    assert body['probe_status'] == 'unknown'
+    assert body['probe_result'] is None
+    assert body['last_probe_error'] is None
+    assert body['confirmed_capabilities']['operations'] == []
+    assert ciphertext not in response.text
+    assert 'secret' not in response.text
+
+
 def test_create_never_returns_api_key(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

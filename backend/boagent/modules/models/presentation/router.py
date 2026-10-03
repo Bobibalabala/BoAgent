@@ -10,6 +10,7 @@ from boagent.modules.models.presentation.deps import admin_only
 from boagent.modules.models.presentation.deps import get_model_service
 from boagent.modules.models.presentation.schemas import ConfirmCapabilitiesRequest
 from boagent.modules.models.presentation.schemas import ModelCreateRequest
+from boagent.modules.models.presentation.schemas import ModelDuplicateRequest
 from boagent.modules.models.presentation.schemas import ModelUpdateRequest
 from boagent.modules.models.presentation.schemas import model_to_admin
 from boagent.modules.models.presentation.schemas import model_to_public
@@ -62,6 +63,17 @@ async def create_model(
     service: ModelService = Depends(get_model_service),
 ):
     model = await service.acreate(**data.model_dump())
+    return ok(request, model_to_admin(model).model_dump())
+
+
+@router.post('/admin/{model_id}/duplicate', dependencies=[admin_only])
+async def duplicate_model(
+    request: Request,
+    model_id: str,
+    data: ModelDuplicateRequest,
+    service: ModelService = Depends(get_model_service),
+):
+    model = await service.aduplicate(model_id, **data.model_dump(exclude_unset=True))
     return ok(request, model_to_admin(model).model_dump())
 
 

@@ -29,6 +29,20 @@ class ModelCreateRequest(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=20)
 
 
+class ModelDuplicateRequest(BaseModel):
+    """复制模型请求；未提交的配置沿用源模型。"""
+
+    model_config = ConfigDict(extra='forbid')
+
+    provider: Provider | None = None
+    model_kind: ModelKind | None = None
+    base_url: str | None = Field(default=None, min_length=1, max_length=1024)
+    model_name: str = Field(min_length=1, max_length=255)
+    model_alias: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    tags: list[str] | None = Field(default=None, max_length=20)
+
+
 class ModelUpdateRequest(BaseModel):
     """更新模型请求。"""
 

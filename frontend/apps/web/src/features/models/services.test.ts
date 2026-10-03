@@ -22,6 +22,16 @@ describe('modelService', () => {
     expect(init?.body).toBe(JSON.stringify({ model_alias: 'Renamed' }))
   })
 
+  it('duplicates a model without sending the api key', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ model_id: 'model.2' }))
+    await modelService.duplicate('model.1', { model_name: 'model-b', api_key: '' }, 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/models/admin/model.1/duplicate')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ model_name: 'model-b' }),
+    }))
+  })
+
   it('uses a separate action endpoint to change enabled state', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ model_id: 'model.1' }))
     await modelService.setEnabled('model.1', true, 'token')

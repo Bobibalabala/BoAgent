@@ -106,6 +106,45 @@ class ModelService:
         await self._models.asave(model)
         return model
 
+    async def aduplicate(
+        self,
+        model_id: str,
+        *,
+        model_name: str,
+        model_kind: str | None = None,
+        model_alias: str | None = None,
+        description: str | None = None,
+        tags: list[str] | None = None,
+        base_url: str | None = None,
+        provider: str | None = None,
+    ) -> ModelORM:
+        """基于已有模型配置创建独立且待重新验证的副本。"""
+        source = await self.aget(model_id)
+        timestamp = now_ms()
+        copied = ModelORM(
+            model_id=new_id('model'),
+            provider=provider or source.provider,
+            model_kind=model_kind or source.model_kind,
+            base_url=(base_url or source.base_url).rstrip('/'),
+            model_name=model_name.strip(),
+            model_alias=(model_alias or source.model_alias).strip(),
+            description=(description if description is not None else source.description),
+            api_key_ciphertext=source.api_key_ciphertext,
+            enabled=0,
+            tags=_normalize_tags(tags if tags is not None else source.tags or []),
+            probe_status='unknown',
+            probe_result=None,
+            confirmed_capabilities={'operations': []},
+            last_probe_at=None,
+            last_probe_error=None,
+            created_at=timestamp,
+            updated_at=timestamp,
+            deleted_at=None,
+        )
+        _validate_base_url(copied.base_url)
+        await self._models.asave(copied)
+        return copied
+
     async def aupdate(self, model_id: str, **changes: Any) -> ModelORM:
         """更新模型，不依赖供应商探测成功与否。"""
         model = await self.aget(model_id)

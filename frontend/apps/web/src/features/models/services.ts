@@ -26,6 +26,11 @@ export const modelService = {
     return api.post<AdminModel>('/models/admin', values, token)
   },
 
+  duplicate(modelId: string, values: Partial<ModelFormValues>, token: string) {
+    const { api_key: _apiKey, ...payload } = values
+    return api.post<AdminModel>(`/models/admin/${modelId}/duplicate`, payload, token)
+  },
+
   update(modelId: string, values: Partial<ModelFormValues>, token: string) {
     const payload = values.api_key ? values : { ...values, api_key: undefined }
     return api.patch<AdminModel>(`/models/admin/${modelId}`, payload, token)

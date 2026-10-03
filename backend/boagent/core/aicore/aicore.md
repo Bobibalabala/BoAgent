@@ -62,7 +62,7 @@ MCPConfig     → MCPFactory      → MCPRuntime
 SkillConfig   → SkillLoader     → SkillRuntime
 MemoryConfig  → MemoryProvider  → MemoryRuntime
 HistoryConfig → HistoryStore    → HistoryRuntime
-AgentConfig   → AgentFactory    → AgentRuntime
+AgentConfig   → AgentRegistry → AgentCreator callable → AgentRuntime
 ```
 
 不同能力是否使用 Registry，取决于是否存在需要独立选择的多种实现；没有真实多态时使用 Factory、Loader 或 Provider，不为形式统一预建 Registry。Model 是当前明确需要 Registry 的能力，其他能力后续按实际实现差异决定。
@@ -75,13 +75,15 @@ AgentConfig   → AgentFactory    → AgentRuntime
 
 ### Registry
 
-当同一类运行时能力存在需要独立选择的多种实现时，Registry 按稳定的类型标识查找 Builder：
+当多种 Agent 行为类型需要不同创建策略时，Agent Registry 按稳定的 `agent_type` 标识查找 Creator：
 
 ```text
 (provider, model_kind) → ModelBuilder
 implementation_type   → ToolBuilder（仅在确有多种工具实现时）
-runtime_type          → AgentBuilder（仅在确有多种 Agent 创建方式时）
+agent_type            → AgentCreator（例如 react、planning）
 ```
+
+`agent_type` 表示平台定义的 Agent 行为类型，不表示 LangGraph、LangChain 或 DeepAgents 等底层框架。框架实现由对应 Creator 内部决定。Registry 返回的是可调用的 Creator；调用方传入模型和工具等运行时依赖后，Creator 才创建 Agent 实例。Registry 不创建或缓存 Agent 实例。
 
 Registry 不是所有能力的必选层。Model 当前使用共用 `ModelRegistry`；其他能力可以直接使用 Factory、Loader 或 Provider，待真实实现差异出现后再引入对应 Registry。注册表只作为 aicore 的扩展点，不让具体供应商和框架分支散落在 `execution` 中。
 
@@ -89,21 +91,20 @@ Registry 不是所有能力的必选层。Model 当前使用共用 `ModelRegistr
 
 Builder 接收已经解析的配置和已经创建的依赖，返回对应 Runtime。Builder 不查询业务模块、不执行跨业务编排，也不负责把结果写入会话或执行记录。
 
-Agent Builder 的概念输入如下：
+### Agent Creator
 
 ```text
-AgentConfig
-  + ModelRuntime
-  + list[ToolRuntime]
-  + list[MCPRuntime]
-  + list[SkillRuntime]
-  + AgentOptions
+agent_type = react | planning
         │
         ▼
-AgentRuntime
+AgentRegistry.get(agent_type) → AgentCreator callable
+        │
+        └── creator(model=..., tools=..., **options) → framework Agent instance
 ```
 
-Builder 负责知道 LangGraph ReAct Agent、DeepAgent 等技术实现需要哪些构造参数；调用方只根据 `runtime_type` 从 AgentRegistry 取得 Builder。
+`react` 默认使用 `langchain.agents.create_agent`；`planning` 使用 DeepAgents 的 `create_deep_agent`。AICore 暴露 Creator callable，不返回空的类型描述对象。后续装配层准备好模型、工具和创建选项后调用该 callable；实际 Agent 实例不由 Registry 缓存。本模块不驱动实例，也不定义 `ExecutionContext`、平台事件、审批、checkpoint 或暂停恢复协议。
+
+
 
 ## 4. 各类运行时能力
 
@@ -192,7 +193,7 @@ Model Registry 不负责查询 `modules/models`、解析业务模型 ID、判断
 
 ### AgentRuntime
 
-AgentRuntime 是已完成技术装配的可执行 Agent。它可以由 LangGraph、DeepAgents 或未来的其他实现产生，但对 `execution` 暴露平台定义的统一生命周期，而不是框架原始对象的业务 API。
+AgentRuntime 是后续完成技术装配后的可执行 Agent。它可以由 LangGraph、DeepAgents 或未来的其他实现产生，但本次类型解析阶段只返回 Builder/创建策略，不创建 AgentRuntime。后续 AgentRuntime 对 `execution` 暴露稳定生命周期，而不是框架原始对象的业务 API。
 
 ## 5. 执行期装配时序
 
@@ -211,10 +212,12 @@ ExecutionService
   ├─ 4. 按需要创建 history / memory runtime
   │      数据源和权限由调用方提供
   │
-  ├─ 5. 从 AgentRegistry 获取 runtime_type 对应 Builder
+  ├─ 5. 根据 agent_type 从 AgentRegistry 获取 AgentCreator callable
+  │      react → langchain.agents.create_agent
+  │      planning → deepagents.create_deep_agent
   │
-  ├─ 6. 把已创建的能力交给 Builder
-  │      得到 AgentRuntime
+  ├─ 6. 装配层向 callable 提供模型、工具和创建选项
+  │      得到可执行 Agent 实例
   │
   ├─ 7. 加载当前会话历史、记忆、工作区和用户输入
   │      组装 ExecutionContext
@@ -231,7 +234,7 @@ ExecutionService
 | 选择本轮需要历史、记忆和工作区 | `modules/execution` |
 | 将 provider 配置变成模型实例 | `core/aicore` |
 | 将工具配置变成 ToolRuntime | `core/aicore` |
-| 将 `runtime_type` 变成 Agent Builder | `core/aicore` |
+| 将 `agent_type` 解析为 AgentCreator callable；由调用方提供运行时依赖创建 Agent | `core/aicore` |
 | 检查租户、用户和 Agent 权限 | 业务模块 / `execution` |
 | 组装 `ExecutionContext` | `modules/execution` |
 | 驱动一轮、流式发送、保存结果 | `modules/execution` |
@@ -298,15 +301,18 @@ Runtime 的生命周期由装配它的执行流程管理：
 
 ## 9. 目录演进策略
 
-当前只建立本目录和设计文档，不预建没有实现内容的 `contracts/`、`registries/`、`builders/`、`implementations/` 等空目录。具体能力开始实现时，再按已有职责创建最小文件：
+当前 Agent 类型模块包含可调用 Creator、Registry 与统一工厂：
 
 ```text
-core/aicore/
+core/aicore/agent/
 ├── __init__.py
-└── aicore.md
+├── errors.py
+├── factory.py
+├── protocol.py
+├── registry.py
+└── types.py
 ```
 
-后续某项能力落地时，可以在不改变稳定边界的前提下增加对应实现，例如模型 Registry/Builder、LangGraph Agent Runtime 或 MCP 适配器。实现必须保持绝对导入，并遵守后端代码规范。
 
 ## 10. 测试边界
 

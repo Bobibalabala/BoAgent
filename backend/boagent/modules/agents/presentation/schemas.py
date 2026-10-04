@@ -1,0 +1,83 @@
+"""Agent 管理请求与响应模型。"""
+
+from typing import Any
+from typing import Literal
+
+from pydantic import BaseModel
+from pydantic import ConfigDict
+from pydantic import Field
+
+AgentStatus = Literal['draft', 'published', 'archived']
+
+
+class AgentCreateRequest(BaseModel):
+    """创建 Agent 请求。"""
+
+    model_config = ConfigDict(extra='forbid', populate_by_name=True)
+
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    model_id: str | None = Field(default=None, min_length=1, max_length=32)
+    model_parameters: dict[str, Any] = Field(default_factory=dict, alias='model_config')
+    agent_config: dict[str, Any] = Field(default_factory=dict)
+    system_prompt: str | None = None
+    tool_ids: list[str] = Field(default_factory=list)
+    mcp_ids: list[str] = Field(default_factory=list)
+    skill_ids: list[str] = Field(default_factory=list)
+
+
+class AgentUpdateRequest(BaseModel):
+    """更新 Agent 请求。"""
+
+    model_config = ConfigDict(extra='forbid', populate_by_name=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    model_id: str | None = Field(default=None, min_length=1, max_length=32)
+    model_parameters: dict[str, Any] | None = Field(default=None, alias='model_config')
+    agent_config: dict[str, Any] | None = None
+    system_prompt: str | None = None
+    tool_ids: list[str] | None = None
+    mcp_ids: list[str] | None = None
+    skill_ids: list[str] | None = None
+
+
+class AgentResponse(BaseModel):
+    """Agent 编辑态响应。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    agent_id: str
+    owner_id: str
+    name: str
+    description: str | None
+    status: AgentStatus
+    model_id: str | None
+    model_parameters: dict[str, Any] = Field(alias='model_config')
+    agent_config: dict[str, Any]
+    system_prompt: str | None
+    tool_ids: list[str]
+    mcp_ids: list[str]
+    skill_ids: list[str]
+    created_at: int
+    updated_at: int
+
+
+def agent_to_response(agent: Any) -> AgentResponse:
+    """将 Agent ORM 转为公开响应。"""
+    return AgentResponse(
+        agent_id=agent.agent_id,
+        owner_id=agent.owner_id,
+        name=agent.name,
+        description=agent.description,
+        status=agent.status,
+        model_id=agent.model_id,
+        model_config=agent.model_config or {},
+        agent_config=agent.agent_config or {},
+        system_prompt=agent.system_prompt,
+        tool_ids=agent.tool_ids or [],
+        mcp_ids=agent.mcp_ids or [],
+        skill_ids=agent.skill_ids or [],
+        created_at=agent.created_at,
+        updated_at=agent.updated_at,
+    )

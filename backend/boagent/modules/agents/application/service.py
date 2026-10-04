@@ -1,0 +1,182 @@
+"""Agent 编辑态管理应用服务。"""
+
+from collections.abc import Mapping
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from boagent.core.common.clock import now_ms
+from boagent.core.common.ids import new_id
+from boagent.core.http.exceptions import NotFoundError
+from boagent.modules.agents.infrastructure.orm import AgentORM
+from boagent.modules.agents.infrastructure.repo import AgentRepository
+
+_AGENT_NOT_FOUND = 40410
+
+
+class AgentService:
+    """编排 Agent 编辑态配置管理用例。"""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._agents = AgentRepository(session)
+
+    async def aget(
+        self,
+        agent_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentORM:
+        """按权限获取未删除 Agent。"""
+        agent = await self._agents.aget_visible(
+            agent_id,
+            owner_id=None if is_admin else actor_id,
+        )
+        if agent is None:
+            raise NotFoundError('agent not found', code=_AGENT_NOT_FOUND)
+        return agent
+
+    async def alist(
+        self,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+        keyword: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[AgentORM], int]:
+        """分页查询当前用户可管理的 Agent。"""
+        return await self._agents.alist_page(
+            owner_id=None if is_admin else actor_id,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
+
+    async def acreate(
+        self,
+        *,
+        actor_id: str,
+        name: str,
+        description: str | None,
+        model_id: str | None,
+        model_config: Mapping[str, Any],
+        agent_config: Mapping[str, Any],
+        system_prompt: str | None,
+        tool_ids: list[str],
+        mcp_ids: list[str],
+        skill_ids: list[str],
+    ) -> AgentORM:
+        """创建当前用户拥有的草稿 Agent。"""
+        timestamp = now_ms()
+        agent = AgentORM(
+            agent_id=new_id('agent'),
+            owner_id=actor_id,
+            name=name.strip(),
+            description=description.strip() if description else None,
+            status='draft',
+            model_id=model_id,
+            model_config=dict(model_config),
+            agent_config=dict(agent_config),
+            system_prompt=system_prompt,
+            tool_ids=list(tool_ids),
+            mcp_ids=list(mcp_ids),
+            skill_ids=list(skill_ids),
+            created_at=timestamp,
+            updated_at=timestamp,
+        )
+        await self._agents.asave(agent)
+        return agent
+
+    async def aupdate(
+        self,
+        agent_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+        changes: Mapping[str, Any],
+    ) -> AgentORM:
+        """更新 Agent 编辑态字段并重置为草稿。"""
+        agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        for field in (
+            'name',
+            'description',
+            'model_id',
+            'model_config',
+            'agent_config',
+            'system_prompt',
+            'tool_ids',
+            'mcp_ids',
+            'skill_ids',
+        ):
+            if field not in changes:
+                continue
+            value = changes[field]
+            if field in {'model_config', 'agent_config'}:
+                value = dict(value)
+            elif field in {'tool_ids', 'mcp_ids', 'skill_ids'}:
+                value = list(value)
+            elif field == 'name':
+                value = value.strip()
+            elif field == 'description' and value:
+                value = value.strip()
+            setattr(agent, field, value)
+        agent.status = 'draft'
+        agent.updated_at = now_ms()
+        return agent
+
+    async def aarchive(
+        self,
+        agent_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentORM:
+        """归档 Agent。"""
+        agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        agent.status = 'archived'
+        agent.updated_at = now_ms()
+        return agent
+
+    async def asoft_delete(
+        self,
+        agent_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentORM:
+        """软删除 Agent。"""
+        agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        timestamp = now_ms()
+        agent.deleted_at = timestamp
+        agent.updated_at = timestamp
+        return agent
+
+    async def aduplicate(
+        self,
+        agent_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentORM:
+        """复制 Agent 编辑态配置为当前用户的草稿。"""
+        source = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        timestamp = now_ms()
+        copied = AgentORM(
+            agent_id=new_id('agent'),
+            owner_id=actor_id,
+            name=f'{source.name}-复制版',
+            description=source.description,
+            status='draft',
+            model_id=source.model_id,
+            model_config=dict(source.model_config or {}),
+            agent_config=dict(source.agent_config or {}),
+            system_prompt=source.system_prompt,
+            tool_ids=list(source.tool_ids or []),
+            mcp_ids=list(source.mcp_ids or []),
+            skill_ids=list(source.skill_ids or []),
+            created_at=timestamp,
+            updated_at=timestamp,
+        )
+        await self._agents.asave(copied)
+        return copied

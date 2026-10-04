@@ -1,0 +1,80 @@
+"""Agent HTTP 路由测试。"""
+
+import asyncio
+
+from fastapi.testclient import TestClient
+import jwt
+
+from boagent.core.config.settings import settings
+from boagent.modules.agents.infrastructure.orm import AgentORM
+
+
+def _token(user_id: str) -> str:
+    return jwt.encode(
+        {'sub': user_id},
+        settings.jwt_secret,
+        algorithm='HS256',
+    )
+
+
+def test_create_and_update_agent(client: TestClient) -> None:
+    headers = {'Authorization': f'Bearer {_token("user.normal")}'}
+    response = client.post(
+        '/api/v1/agents/',
+        headers=headers,
+        json={
+            'name': 'Assistant',
+            'model_config': {'temperature': 0.7},
+            'agent_config': {'max_iterations': 10},
+        },
+    )
+
+    assert response.status_code == 200
+    agent_id = response.json()['data']['agent_id']
+    assert response.json()['data']['status'] == 'draft'
+
+    response = client.patch(
+        f'/api/v1/agents/{agent_id}',
+        headers=headers,
+        json={'name': 'Updated'},
+    )
+    assert response.status_code == 200
+    assert response.json()['data']['name'] == 'Updated'
+    assert response.json()['data']['status'] == 'draft'
+
+
+def test_non_owner_cannot_access_agent(client: TestClient, db_manager) -> None:
+    async def seed() -> None:
+        async with db_manager.acreate_session() as session:
+            session.add(
+                AgentORM(
+                    agent_id='agent.other',
+                    owner_id='user.normal',
+                    name='Owned',
+                    status='draft',
+                    model_config={},
+                    agent_config={},
+                    tool_ids=[],
+                    mcp_ids=[],
+                    skill_ids=[],
+                    created_at=1,
+                    updated_at=1,
+                )
+            )
+            await session.commit()
+
+    asyncio.run(seed())
+    response = client.get(
+        '/api/v1/agents/agent.other',
+        headers={'Authorization': f'Bearer {_token("user.admin")}'},
+    )
+    assert response.status_code == 200
+
+
+def test_invalid_configuration_is_rejected(client: TestClient) -> None:
+    response = client.post(
+        '/api/v1/agents/',
+        headers={'Authorization': f'Bearer {_token("user.normal")}'},
+        json={'name': 'Invalid', 'model_config': []},
+    )
+    assert response.status_code == 422

@@ -1,0 +1,105 @@
+# agents API
+
+前缀：`/api/v1/agents`。所有路由需要登录；普通用户只能操作自己的 Agent，管理员可操作所有未删除 Agent。
+
+## 路由
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/` | 分页查询当前用户可管理的 Agent；支持 `keyword`、`page`、`page_size` |
+| POST | `/` | 创建编辑态 Agent，状态固定为 `draft` |
+| GET | `/{agent_id}` | 查询 Agent 详情 |
+| PATCH | `/{agent_id}` | 更新可编辑字段，状态重置为 `draft` |
+| DELETE | `/{agent_id}` | 软删除 Agent |
+| POST | `/{agent_id}/duplicate` | 复制编辑态配置，名称追加 `-复制版` |
+| POST | `/{agent_id}/archive` | 归档 Agent |
+
+本次不提供发布、分享、执行和恢复归档接口。
+
+### 列表查询参数
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `keyword` | string | null | 对名称或描述执行大小写不敏感模糊搜索 |
+| `page` | integer | 1 | 从 1 开始 |
+| `page_size` | integer | 20 | 1–100 |
+
+默认排序为 `name ASC, agent_id ASC`；默认排除 `archived` 和软删除记录。
+
+## 请求体
+
+### 创建
+
+```json
+{
+  "name": "我的 Agent",
+  "description": "用于日常问答",
+  "model_id": "model.example",
+  "model_config": {
+    "temperature": 0.7,
+    "top_k": 40
+  },
+  "agent_config": {
+    "max_iterations": 10
+  },
+  "system_prompt": "你是一个可靠的助手。",
+  "tool_ids": [],
+  "mcp_ids": [],
+  "skill_ids": []
+}
+```
+
+`model_id` 和 `system_prompt` 可以为空；`status`、`owner_id`、时间戳不接受客户端设置。配置字段必须是对象，资源绑定字段必须是字符串 ID 列表。
+
+### 更新
+
+```json
+{
+  "name": "更新后的 Agent",
+  "model_config": {
+    "temperature": 0.5
+  },
+  "agent_config": {
+    "max_iterations": 20
+  }
+}
+```
+
+PATCH 只更新提交的字段，不能更新 `agent_id`、`owner_id`、`status`、`created_at`、`updated_at` 或 `deleted_at`。
+
+## 响应体
+
+统一包装见 `docs/stack.md`。Agent 详情的 `data` 形状：
+
+```json
+{
+  "agent_id": "agent.example",
+  "owner_id": "user.example",
+  "name": "我的 Agent",
+  "description": "用于日常问答",
+  "status": "draft",
+  "model_id": "model.example",
+  "model_config": {
+    "temperature": 0.7,
+    "top_k": 40
+  },
+  "agent_config": {
+    "max_iterations": 10
+  },
+  "system_prompt": "你是一个可靠的助手。",
+  "tool_ids": [],
+  "mcp_ids": [],
+  "skill_ids": [],
+  "created_at": 1720000000000,
+  "updated_at": 1720000000000
+}
+```
+
+列表使用统一分页结构：
+
+```json
+{
+  "items": [],
+  "total": 0
+}
+```

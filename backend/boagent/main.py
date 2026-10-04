@@ -19,6 +19,7 @@ from boagent.core.logging import set_trace_id
 from boagent.core.logging import setup_logging
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
 from boagent.core.middleware.session import SessionMiddleware
+from boagent.modules.agents.presentation.router import router as agents_router
 from boagent.modules.models.presentation.router import router as models_router
 from boagent.modules.users.presentation.router import router as users_router
 
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(users_router)
     app.include_router(models_router)
+    app.include_router(agents_router)
 
     @app.get('/health')
     def health(request: Request) -> Envelope:

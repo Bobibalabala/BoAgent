@@ -1,0 +1,38 @@
+# agents 表结构
+
+| 表名 | 用途 |
+|------|------|
+| `boagent_agents` | 保存用户 Agent 的可编辑态配置 |
+
+## `boagent_agents`
+
+| 字段 | 类型 | 约束 | 说明 |
+|------|------|------|------|
+| `agent_id` | VARCHAR(32) | PK, NOT NULL | `{agent}` 前缀的 Agent ID |
+| `owner_id` | VARCHAR(32) | NOT NULL, INDEX | 所属用户 ID |
+| `name` | VARCHAR(100) | NOT NULL | Agent 名称 |
+| `description` | VARCHAR(500) | NULL | Agent 描述 |
+| `status` | VARCHAR(20) | NOT NULL | `draft`、`published`、`archived`；创建默认为 `draft` |
+| `model_id` | VARCHAR(32) | NULL | 模型目录 ID；草稿阶段允许为空 |
+| `model_config` | JSON | NOT NULL | 模型参数对象，如 `temperature`、`top_k` |
+| `agent_config` | JSON | NOT NULL | Agent 参数对象，如 `max_iterations` |
+| `system_prompt` | TEXT | NULL | 系统提示词 |
+| `tool_ids` | JSON | NOT NULL | 工具 ID 字符串列表 |
+| `mcp_ids` | JSON | NOT NULL | MCP ID 字符串列表 |
+| `skill_ids` | JSON | NOT NULL | Skill ID 字符串列表 |
+| `created_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
+| `updated_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
+| `deleted_at` | BIGINT | NULL | 软删除时间；非空表示已删除 |
+
+索引：
+
+- `idx_boagent_agents_owner_visible`：`owner_id, deleted_at, status`
+- `idx_boagent_agents_name`：`name, agent_id`
+
+## 状态语义
+
+- `draft`：可编辑草稿，创建和任何编辑后的状态。
+- `published`：为后续发布态预留，本次不提供发布接口。
+- `archived`：已归档，默认 Agent 列表不展示。
+
+删除只设置 `deleted_at`，不物理删除。Agent 的发布快照、执行记录和会话属于后续能力，不在本表中创建。

@@ -63,6 +63,29 @@ async def test_update_resets_published_agent_to_draft(
 
 
 @pytest.mark.asyncio
+async def test_archive_persists_state_and_removes_runtime_spec(
+    async_session_factory: async_sessionmaker[AsyncSession],
+    tmp_path,
+) -> None:
+    async with async_session_factory() as session:
+        source = _agent('agent.saved', 'user.one')
+        session.add(source)
+        await session.commit()
+        storage = AgentSpecStorage(tmp_path)
+        storage.save(source)
+
+        archived = await AgentService(session, storage).aarchive(
+            'agent.saved',
+            actor_id='user.one',
+        )
+        await session.refresh(source)
+
+    assert archived.status == 'archived'
+    assert source.status == 'archived'
+    assert not storage.path_for('agent.saved').exists()
+
+
+@pytest.mark.asyncio
 async def test_non_owner_cannot_read_agent(
     async_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

@@ -148,6 +148,8 @@ class AgentService:
         agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
         agent.status = 'archived'
         agent.updated_at = now_ms()
+        await self._agents.asave(agent)
+        self._spec_storage.delete(agent.agent_id)
         return agent
 
     async def aset_enabled(

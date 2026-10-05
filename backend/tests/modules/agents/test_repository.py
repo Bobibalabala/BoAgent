@@ -36,6 +36,25 @@ async def test_list_page_filters_scope_status_and_search(
 
 
 @pytest.mark.asyncio
+async def test_list_runtime_agents_excludes_archived_and_deleted(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with async_session_factory() as session:
+        session.add_all(
+            [
+                _agent('agent.draft', 'user.one', 'Draft', None),
+                _agent('agent.archived', 'user.one', 'Archived', None, status='archived'),
+                _agent('agent.deleted', 'user.one', 'Deleted', None, deleted_at=10),
+            ]
+        )
+        await session.commit()
+
+        agents = await AgentRepository(session).alist_runtime_agents()
+
+    assert [agent.agent_id for agent in agents] == ['agent.draft']
+
+
+@pytest.mark.asyncio
 async def test_list_page_orders_by_name_and_paginates(
     async_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

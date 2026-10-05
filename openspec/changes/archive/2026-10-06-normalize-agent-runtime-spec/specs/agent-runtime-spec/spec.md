@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Runtime spec payload must exclude management metadata
-The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, and `version`, where `version` is the Agent database status `draft` or `published`. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its non-sensitive `provider`, `model_kind`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or credentials. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the Agent database `agent_config` object. `tools`, `mcps`, and `skills` SHALL remain independent top-level arrays and SHALL be empty arrays when no corresponding data exists. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
+The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, `version`, and `agent_type`, where `version` is the Agent database status `draft` or `published`. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its `provider`, `model_kind`, `base_url`, existing encrypted API Key as `api_key`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or plaintext credentials. The `api_key` value SHALL be copied byte-for-byte from `api_key_ciphertext` without decrypting or re-encrypting it. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the Agent database `agent_config` object. `tools`, `mcps`, and `skills` SHALL remain independent top-level arrays and SHALL be empty arrays when no corresponding data exists. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
 
 #### Scenario: Persist canonical runtime payload
 - **WHEN** a runtime spec is generated from an Agent and its associated model
@@ -9,11 +9,11 @@ The runtime spec SHALL be generated from the database Agent record and its assoc
 
 #### Scenario: Resolve model information from the database relation
 - **WHEN** an Agent has a `model_id` referencing an existing model record
-- **THEN** `model.primary_model` contains that record's `model_name`, `model.provider` contains its provider, and `model.model_kind` contains its model kind without writing `model_id`
+- **THEN** `model.primary_model` contains that record's `model_name`, `model.provider` contains its provider, `model.model_kind` contains its model kind, `model.base_url` contains its base URL, and `model.api_key` contains its stored encrypted API Key without writing `model_id`
 
-#### Scenario: Omit management and sensitive metadata
+#### Scenario: Omit management metadata while retaining encrypted credential
 - **WHEN** a runtime spec is generated
-- **THEN** it contains no description, ownership, enabled state, timestamps, deletion state, database model ID, credentials, schema version, fallback model, tool-call model, or instruction block fields
+- **THEN** it contains no description, ownership, enabled state, timestamps, deletion state, database model ID, plaintext credentials, schema version, fallback model, tool-call model, or instruction block fields
 
 #### Scenario: Normalize missing configuration
 - **WHEN** an Agent has null or empty prompt, model configuration, Agent configuration, or resource lists

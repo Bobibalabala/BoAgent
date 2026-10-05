@@ -18,7 +18,11 @@
 
 ## 运行时 spec 文件
 
-Agent 的运行时配置会同步保存到 `AI_DIR/agents/{agent_id}/draft/spec.json`。`AI_DIR` 默认值为 `.data`，相对路径相对于进程当前工作目录解析。spec 由数据库 Agent 记录及其 `model_id` 关联的模型记录生成，顶层结构为 `agent_info`、`model`、`prompt`、`agent_config`、`tools`、`mcps` 和 `skills`。spec 不包含 `description`、`model_id`、所有者、启用状态、时间戳、删除时间或模型凭据。
+Agent 的运行时配置会同步保存到 `AI_DIR/agents/{agent_id}/draft/spec.json`。`AI_DIR` 默认值为 `.data`，相对路径相对于进程当前工作目录解析。spec 由数据库 Agent 记录及其 `model_id` 关联的模型记录生成，顶层结构为 `agent_info`、`model`、`prompt`、`agent_config`、`tools`、`mcps` 和 `skills`。
+
+`agent_info` 包含 `agent_id`、`name`、`version` 和 `agent_type`；其中 `agent_type` 用于未来选择 AICore Agent Creator。`model` 包含 `primary_model`、`provider`、`model_kind`、`base_url`、`config` 和 `api_key`。`api_key` 字段保存的是模型记录中的 Fernet 加密密文，不是明文 API Key；spec 生成过程不会解密或重复加密。只有受信任的运行时消费者才能使用配置的加密密钥解密它。包含该字段的 spec 文件属于敏感配置，不得通过接口、日志或错误消息返回完整密文或明文。
+
+除上述运行时配置外，spec 不包含 `description`、`model_id`、所有者、启用状态、时间戳、删除时间或其它管理元数据。没有关联模型时，模型身份、`base_url` 和 `api_key` 字段为 `null`，`config` 为空对象。
 
 创建、修改和复制 Agent 时会生成或覆盖 spec；启用和禁用 Agent 不影响 spec；软删除 Agent 时会删除 spec；归档 Agent 时保持 spec 不变。后端服务启动时会为所有未软删除的 Agent（包括禁用和归档 Agent）生成或覆盖 spec，服务停止时会清理所有 Agent 的 draft spec。
 

@@ -79,10 +79,15 @@ class AgentSpecStorage:
         agent: AgentORM,
         model: ModelORM | None = None,
     ) -> dict[str, Any]:
+        agent_type = (agent.agent_type or '').strip()
+        if not agent_type:
+            raise ValueError('agent_type is required')
         model_payload = {
             'primary_model': model.model_name if model else None,
             'provider': model.provider if model else None,
             'model_kind': model.model_kind if model else None,
+            'base_url': model.base_url if model else None,
+            'api_key': model.api_key_ciphertext if model else None,
             'config': agent.model_config or {},
         }
         prompt = agent.prompt or {'system': None, 'developer': None}
@@ -91,6 +96,7 @@ class AgentSpecStorage:
                 'agent_id': agent.agent_id,
                 'name': agent.name,
                 'version': agent.status,
+                'agent_type': agent_type,
             },
             'model': model_payload,
             'prompt': {

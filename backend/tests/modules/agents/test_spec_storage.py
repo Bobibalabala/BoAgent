@@ -3,8 +3,11 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
+from boagent.modules.models.infrastructure.orm import ModelORM
 
 
 def test_save_writes_runtime_payload_and_excludes_management_fields(
@@ -14,9 +17,10 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
     agent.enabled = 0
     agent.status = 'archived'
     agent.owner_id = 'owner.secret'
+    model = _model()
 
     storage = AgentSpecStorage(tmp_path)
-    storage.save(agent)
+    storage.save(agent, model)
 
     path = tmp_path / 'agents' / agent.agent_id / 'draft' / 'spec.json'
     payload = json.loads(path.read_text(encoding='utf-8'))
@@ -25,11 +29,14 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
             'agent_id': 'agent.saved',
             'name': 'Assistant',
             'version': 'archived',
+            'agent_type': 'planning',
         },
         'model': {
-            'primary_model': None,
-            'provider': None,
-            'model_kind': None,
+            'primary_model': 'model-a',
+            'provider': 'openai_compatible',
+            'model_kind': 'chat',
+            'base_url': 'https://example.com/v1',
+            'api_key': 'ciphertext',
             'config': {},
         },
         'prompt': {'system': None, 'developer': None},
@@ -54,6 +61,41 @@ def test_save_replaces_existing_spec_atomically(tmp_path: Path) -> None:
     path = storage.path_for(agent.agent_id)
     assert json.loads(path.read_text(encoding='utf-8'))['agent_info']['name'] == 'Updated'
     assert list(path.parent.glob('.spec-*.tmp')) == []
+
+
+def test_save_copies_encrypted_api_key_without_plaintext(tmp_path: Path) -> None:
+    agent = _agent()
+    model = _model()
+    storage = AgentSpecStorage(tmp_path)
+
+    storage.save(agent, model)
+
+    serialized = storage.path_for(agent.agent_id).read_text(encoding='utf-8')
+    assert 'ciphertext' in serialized
+    assert 'secret' not in serialized
+
+
+def test_save_rejects_blank_agent_type(tmp_path: Path) -> None:
+    agent = _agent()
+    agent.agent_type = '  '
+
+    with pytest.raises(ValueError, match='agent_type is required'):
+        AgentSpecStorage(tmp_path).save(agent)
+
+
+def test_save_without_model_normalizes_model_fields(tmp_path: Path) -> None:
+    payload_path = AgentSpecStorage(tmp_path).path_for('agent.saved')
+    AgentSpecStorage(tmp_path).save(_agent())
+
+    payload = json.loads(payload_path.read_text(encoding='utf-8'))
+    assert payload['model'] == {
+        'primary_model': None,
+        'provider': None,
+        'model_kind': None,
+        'base_url': None,
+        'api_key': None,
+        'config': {},
+    }
 
 
 def test_delete_is_idempotent_and_keeps_agent_directory(tmp_path: Path) -> None:
@@ -84,6 +126,24 @@ def test_save_all_and_delete_all_manage_agent_specs(tmp_path: Path) -> None:
     assert not storage.path_for(second.agent_id).exists()
 
 
+def _model() -> ModelORM:
+    return ModelORM(
+        model_id='model.saved',
+        provider='openai_compatible',
+        model_kind='chat',
+        base_url='https://example.com/v1',
+        model_name='model-a',
+        model_alias='Model A',
+        api_key_ciphertext='ciphertext',
+        enabled=1,
+        tags=[],
+        probe_status='unknown',
+        confirmed_capabilities={},
+        created_at=1,
+        updated_at=1,
+    )
+
+
 def _agent() -> AgentORM:
     return AgentORM(
         agent_id='agent.saved',
@@ -92,7 +152,7 @@ def _agent() -> AgentORM:
         description=None,
         status='draft',
         enabled=1,
-        agent_type='react',
+        agent_type='planning',
         model_id=None,
         model_config={},
         agent_config={},

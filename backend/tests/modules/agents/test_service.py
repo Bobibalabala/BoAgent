@@ -32,6 +32,7 @@ async def test_create_agent_forces_owner_and_draft(
     assert agent.name == 'Assistant'
     assert agent.description == 'desc'
     assert agent.status == 'draft'
+    assert agent.enabled == 1
     assert agent.agent_type == 'planning'
     assert agent.model_config == {'temperature': 0.7}
 
@@ -75,6 +76,7 @@ async def test_duplicate_copies_configuration_for_new_owner(
         source = _agent('agent.saved', 'user.one')
         source.agent_type = 'planning'
         source.model_id = 'model.one'
+        source.enabled = 0
         source.model_config = {'temperature': 0.5}
         source.agent_config = {'max_iterations': 5}
         source.tool_ids = ['tool.one']
@@ -91,11 +93,52 @@ async def test_duplicate_copies_configuration_for_new_owner(
     assert duplicate.owner_id == 'user.two'
     assert duplicate.name == 'Assistant-复制版'
     assert duplicate.status == 'draft'
+    assert duplicate.enabled == 1
     assert duplicate.agent_type == 'planning'
     assert duplicate.model_id == 'model.one'
     assert duplicate.model_config == {'temperature': 0.5}
     assert duplicate.agent_config == {'max_iterations': 5}
     assert duplicate.tool_ids == ['tool.one']
+
+
+@pytest.mark.asyncio
+async def test_set_enabled_requires_owner_and_updates_state(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with async_session_factory() as session:
+        session.add(_agent('agent.saved', 'user.one'))
+        await session.commit()
+        service = AgentService(session)
+
+        disabled = await service.aset_enabled(
+            'agent.saved',
+            False,
+            actor_id='user.one',
+        )
+        assert disabled.enabled == 0
+
+        with pytest.raises(NotFoundError):
+            await service.aset_enabled(
+                'agent.saved',
+                True,
+                actor_id='user.two',
+            )
+
+
+@pytest.mark.asyncio
+async def test_soft_delete_disables_agent(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with async_session_factory() as session:
+        session.add(_agent('agent.saved', 'user.one'))
+        await session.commit()
+        deleted = await AgentService(session).asoft_delete(
+            'agent.saved',
+            actor_id='user.one',
+        )
+
+    assert deleted.deleted_at is not None
+    assert deleted.enabled == 0
 
 
 def _agent(
@@ -110,6 +153,7 @@ def _agent(
         name='Assistant',
         description=None,
         status=status,
+        enabled=1,
         agent_type='react',
         model_config={},
         agent_config={},

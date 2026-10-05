@@ -1,4 +1,4 @@
-import { Bot, Copy, MoreHorizontal, Pencil, Archive, Trash2 } from 'lucide-react'
+import { Archive, Bot, Copy, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -9,6 +9,7 @@ import { useAuthStore } from '@/shared/stores/auth'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Switch } from '@/components/ui/switch'
 
 interface AgentListProps {
   agents: Agent[]
@@ -19,7 +20,7 @@ interface AgentListProps {
   viewMode: 'card' | 'list'
 }
 
-type Action = 'duplicate' | 'archive' | 'delete'
+type Action = 'duplicate' | 'archive' | 'delete' | 'toggle'
 
 function formatTime(timestamp: number) {
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp)
@@ -28,8 +29,23 @@ function formatTime(timestamp: number) {
 export function AgentList({ agents, isLoading, onChanged, onError, onSuccess, viewMode }: AgentListProps) {
   const token = useAuthStore((state) => state.accessToken)
   const navigate = useNavigate()
-  const [selected, setSelected] = useState<{ agent: Agent; action: Action } | null>(null)
+  const [selected, setSelected] = useState<{ agent: Agent; action: Exclude<Action, 'toggle'> } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+
+  async function toggleEnabled(agent: Agent, enabled: boolean) {
+    if (!token || togglingId) return
+    setTogglingId(agent.agent_id)
+    try {
+      await agentService.setEnabled(agent.agent_id, enabled, token)
+      await onChanged('toggle', agent.agent_id)
+      onSuccess(enabled ? `已启用“${agent.name}”` : `已禁用“${agent.name}”`)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : '切换 Agent 状态失败，请稍后重试')
+    } finally {
+      setTogglingId(null)
+    }
+  }
 
   async function confirmAction() {
     if (!token || !selected) return
@@ -41,11 +57,10 @@ export function AgentList({ agents, isLoading, onChanged, onError, onSuccess, vi
           ? await agentService.archive(selected.agent.agent_id, token)
           : await agentService.remove(selected.agent.agent_id, token)
       const action = selected.action
+      const agentId = selected.agent.agent_id
       setSelected(null)
-      await onChanged(action, selected.agent.agent_id)
-      if (action === 'duplicate') {
-        onSuccess(`已复制“${result.name}”`)
-      }
+      await onChanged(action, agentId)
+      if (action === 'duplicate') onSuccess(`已复制“${result.name}”`)
     } catch (error) {
       onError(error instanceof Error ? error.message : '操作失败，请稍后重试')
     } finally {
@@ -61,21 +76,16 @@ export function AgentList({ agents, isLoading, onChanged, onError, onSuccess, vi
     return <div className="rounded-lg border border-dashed p-12 text-center"><Bot className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">还没有 Agent</p><p className="mt-1 text-sm text-muted-foreground">创建一个 Agent，开始配置模型、提示词和资源。</p></div>
   }
 
-  const actionLabels: Record<Action, { title: string; description: string; confirm: string }> = {
+  const actionLabels: Record<Exclude<Action, 'toggle'>, { title: string; description: string; confirm: string }> = {
     duplicate: { title: '复制 Agent', description: `将创建“${selected?.agent.name}-复制版”草稿。`, confirm: '确认复制' },
     archive: { title: '归档 Agent', description: '归档后它将不再出现在默认列表中。', confirm: '确认归档' },
     delete: { title: '删除 Agent', description: 'Agent 将被软删除，不会永久删除历史数据。', confirm: '删除 Agent' },
   }
+  const switchFor = (agent: Agent) => <Switch checked={agent.enabled} disabled={togglingId !== null} aria-label={`${agent.enabled ? '禁用' : '启用'} ${agent.name}`} onCheckedChange={(checked) => void toggleEnabled(agent, checked)} />
 
   if (viewMode === 'card') {
-    return <><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{agents.map((agent) => <article key={agent.agent_id} className="rounded-lg border bg-card p-4 transition-colors hover:border-primary/50"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-medium">{agent.name}</h3><p className="mt-1 line-clamp-2 min-h-10 text-sm text-muted-foreground">{agent.description || '暂无描述'}</p></div><AgentStatusBadge status={agent.status} /></div><p className="mt-3 text-xs text-muted-foreground">{formatTime(agent.updated_at)}</p><div className="mt-4 flex justify-end gap-1"><Button size="icon" variant="ghost" aria-label={`编辑 ${agent.name}`} title="编辑" onClick={() => navigate(`/agents/${agent.agent_id}`)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label={`复制 ${agent.name}`} onClick={() => setSelected({ agent, action: 'duplicate' })}><Copy /></Button><Button size="icon" variant="ghost" aria-label={`删除 ${agent.name}`} onClick={() => setSelected({ agent, action: 'delete' })}><Trash2 /></Button></div></article>)}</div><Dialog open={selected !== null} onOpenChange={(open) => { if (!open && !isSubmitting) setSelected(null) }}><DialogContent><DialogHeader><DialogTitle>{selected && actionLabels[selected.action].title}</DialogTitle><DialogDescription>{selected && actionLabels[selected.action].description}</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="ghost" disabled={isSubmitting} onClick={() => setSelected(null)}>取消</Button><Button variant={selected?.action === 'delete' ? 'destructive' : 'default'} disabled={isSubmitting} onClick={() => void confirmAction()}>{isSubmitting ? '处理中…' : selected && actionLabels[selected.action].confirm}</Button></div></DialogContent></Dialog></>
+    return <><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{agents.map((agent) => <article key={agent.agent_id} className="rounded-lg border bg-card p-4 transition-colors hover:border-primary/50"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-medium">{agent.name}</h3><p className="mt-1 line-clamp-2 min-h-10 text-sm text-muted-foreground">{agent.description || '暂无描述'}</p></div><AgentStatusBadge status={agent.status} /></div><div className="mt-3 flex items-center justify-between text-xs text-muted-foreground"><span>{formatTime(agent.updated_at)}</span>{switchFor(agent)}</div><div className="mt-4 flex justify-end gap-1"><Button size="icon" variant="ghost" aria-label={`编辑 ${agent.name}`} title="编辑" onClick={() => navigate(`/agents/${agent.agent_id}`)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label={`复制 ${agent.name}`} onClick={() => setSelected({ agent, action: 'duplicate' })}><Copy /></Button><Button size="icon" variant="ghost" aria-label={`删除 ${agent.name}`} onClick={() => setSelected({ agent, action: 'delete' })}><Trash2 /></Button></div></article>)}</div><Dialog open={selected !== null} onOpenChange={(open) => { if (!open && !isSubmitting) setSelected(null) }}><DialogContent><DialogHeader><DialogTitle>{selected && actionLabels[selected.action].title}</DialogTitle><DialogDescription>{selected && actionLabels[selected.action].description}</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="ghost" disabled={isSubmitting} onClick={() => setSelected(null)}>取消</Button><Button variant={selected?.action === 'delete' ? 'destructive' : 'default'} disabled={isSubmitting} onClick={() => void confirmAction()}>{isSubmitting ? '处理中…' : selected && actionLabels[selected.action].confirm}</Button></div></DialogContent></Dialog></>
   }
 
-  return <><div className="hidden overflow-x-auto rounded-lg border md:block">
-      <table className="w-full min-w-[760px] text-sm"><thead className="bg-muted/50 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3">Agent</th><th className="px-4 py-3">模型</th><th className="px-4 py-3">状态</th><th className="px-4 py-3">更新时间</th><th className="px-4 py-3 text-right">操作</th></tr></thead><tbody>
-        {agents.map((agent) => <tr key={agent.agent_id} className="border-t transition-colors hover:bg-muted/30"><td className="px-4 py-3"><p className="font-medium">{agent.name}</p><p className="max-w-md truncate text-xs text-muted-foreground">{agent.description || '暂无描述'}</p></td><td className="px-4 py-3">{agent.model_id || <span className="text-muted-foreground">未选择</span>}</td><td className="px-4 py-3"><AgentStatusBadge status={agent.status} /></td><td className="px-4 py-3 text-muted-foreground">{formatTime(agent.updated_at)}</td><td className="px-4 py-3"><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" aria-label={`编辑 ${agent.name}`} title="编辑" onClick={() => navigate(`/agents/${agent.agent_id}`)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label={`复制 ${agent.name}`} title="复制" onClick={() => setSelected({ agent, action: 'duplicate' })}><Copy /></Button><Button size="icon" variant="ghost" aria-label={`归档 ${agent.name}`} title="归档" onClick={() => setSelected({ agent, action: 'archive' })}><Archive /></Button><Button size="icon" variant="ghost" aria-label={`删除 ${agent.name}`} title="删除" onClick={() => setSelected({ agent, action: 'delete' })}><Trash2 /></Button><Button size="icon" variant="ghost" aria-label={`更多操作 ${agent.name}`} title="更多操作"><MoreHorizontal /></Button></div></td></tr>)}
-      </tbody></table>
-    </div>
-    <Dialog open={selected !== null} onOpenChange={(open) => { if (!open && !isSubmitting) setSelected(null) }}><DialogContent><DialogHeader><DialogTitle>{selected && actionLabels[selected.action].title}</DialogTitle><DialogDescription>{selected && actionLabels[selected.action].description}</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="ghost" disabled={isSubmitting} onClick={() => setSelected(null)}>取消</Button><Button variant={selected?.action === 'delete' ? 'destructive' : 'default'} disabled={isSubmitting} onClick={() => void confirmAction()}>{isSubmitting ? '处理中…' : selected && actionLabels[selected.action].confirm}</Button></div></DialogContent></Dialog>
-  </>
+  return <><div className="hidden overflow-x-auto rounded-lg border md:block"><table className="w-full min-w-[820px] text-sm"><thead className="bg-muted/50 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3">Agent</th><th className="px-4 py-3">模型</th><th className="px-4 py-3">状态</th><th className="px-4 py-3">启用</th><th className="px-4 py-3">更新时间</th><th className="px-4 py-3 text-right">操作</th></tr></thead><tbody>{agents.map((agent) => <tr key={agent.agent_id} className="border-t transition-colors hover:bg-muted/30"><td className="px-4 py-3"><p className="font-medium">{agent.name}</p><p className="max-w-md truncate text-xs text-muted-foreground">{agent.description || '暂无描述'}</p></td><td className="px-4 py-3">{agent.model_id || <span className="text-muted-foreground">未选择</span>}</td><td className="px-4 py-3"><AgentStatusBadge status={agent.status} /></td><td className="px-4 py-3">{switchFor(agent)}</td><td className="px-4 py-3 text-muted-foreground">{formatTime(agent.updated_at)}</td><td className="px-4 py-3"><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" aria-label={`编辑 ${agent.name}`} title="编辑" onClick={() => navigate(`/agents/${agent.agent_id}`)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label={`复制 ${agent.name}`} title="复制" onClick={() => setSelected({ agent, action: 'duplicate' })}><Copy /></Button><Button size="icon" variant="ghost" aria-label={`归档 ${agent.name}`} title="归档" onClick={() => setSelected({ agent, action: 'archive' })}><Archive /></Button><Button size="icon" variant="ghost" aria-label={`删除 ${agent.name}`} title="删除" onClick={() => setSelected({ agent, action: 'delete' })}><Trash2 /></Button><Button size="icon" variant="ghost" aria-label={`更多操作 ${agent.name}`} title="更多操作"><MoreHorizontal /></Button></div></td></tr>)}</tbody></table></div><Dialog open={selected !== null} onOpenChange={(open) => { if (!open && !isSubmitting) setSelected(null) }}><DialogContent><DialogHeader><DialogTitle>{selected && actionLabels[selected.action].title}</DialogTitle><DialogDescription>{selected && actionLabels[selected.action].description}</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="ghost" disabled={isSubmitting} onClick={() => setSelected(null)}>取消</Button><Button variant={selected?.action === 'delete' ? 'destructive' : 'default'} disabled={isSubmitting} onClick={() => void confirmAction()}>{isSubmitting ? '处理中…' : selected && actionLabels[selected.action].confirm}</Button></div></DialogContent></Dialog></>
 }

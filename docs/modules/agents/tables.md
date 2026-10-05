@@ -13,6 +13,7 @@
 | `name` | VARCHAR(100) | NOT NULL | Agent 名称 |
 | `description` | VARCHAR(500) | NULL | Agent 描述 |
 | `status` | VARCHAR(20) | NOT NULL | `draft`、`published`、`archived`；创建默认为 `draft` |
+| `enabled` | SMALLINT | NOT NULL | 启用开关，`1` 表示启用、`0` 表示禁用；创建和迁移默认为 `1` |
 | `agent_type` | VARCHAR(20) | NOT NULL | Agent 行为类型：`react` 或 `planning`；默认 `react` |
 | `model_id` | VARCHAR(32) | NULL | 模型目录 ID；草稿阶段允许为空 |
 | `model_config` | JSON | NOT NULL | 模型参数对象，如 `temperature`、`top_k` |
@@ -35,5 +36,7 @@
 - `draft`：可编辑草稿，创建和任何编辑后的状态。
 - `published`：为后续发布态预留，本次不提供发布接口。
 - `archived`：已归档，默认 Agent 列表不展示。
+
+`enabled` 与 `status` 独立：禁用只表示暂不可用，不改变草稿、发布或归档生命周期；禁用 Agent 仍可查看和编辑。软删除时自动设置为禁用。
 
 删除只设置 `deleted_at`，不物理删除。Agent 的发布快照、执行记录和会话属于后续能力，不在本表中创建。

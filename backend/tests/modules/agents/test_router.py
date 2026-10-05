@@ -33,6 +33,7 @@ def test_create_and_update_agent(client: TestClient) -> None:
     assert response.status_code == 200
     agent_id = response.json()['data']['agent_id']
     assert response.json()['data']['status'] == 'draft'
+    assert response.json()['data']['enabled'] is True
     assert response.json()['data']['agent_type'] == 'planning'
 
     response = client.patch(
@@ -45,6 +46,50 @@ def test_create_and_update_agent(client: TestClient) -> None:
     assert response.json()['data']['status'] == 'draft'
 
 
+def test_enable_and_disable_agent(client: TestClient) -> None:
+    headers = {'Authorization': f'Bearer {_token("user.normal")}'}
+    created = client.post('/api/v1/agents/', headers=headers, json={'name': 'Toggle'})
+    agent_id = created.json()['data']['agent_id']
+
+    response = client.post(f'/api/v1/agents/{agent_id}/disable', headers=headers)
+    assert response.status_code == 200
+    assert response.json()['data']['enabled'] is False
+
+    response = client.post(f'/api/v1/agents/{agent_id}/enable', headers=headers)
+    assert response.status_code == 200
+    assert response.json()['data']['enabled'] is True
+
+
+def test_non_owner_cannot_toggle_agent(client: TestClient, db_manager) -> None:
+    async def seed() -> None:
+        async with db_manager.acreate_session() as session:
+            session.add(
+                AgentORM(
+                    agent_id='agent.other',
+                    owner_id='user.normal',
+                    name='Owned',
+                    status='draft',
+                    enabled=1,
+                    agent_type='react',
+                    model_config={},
+                    agent_config={},
+                    tool_ids=[],
+                    mcp_ids=[],
+                    skill_ids=[],
+                    created_at=1,
+                    updated_at=1,
+                )
+            )
+            await session.commit()
+
+    asyncio.run(seed())
+    response = client.post(
+        '/api/v1/agents/agent.other/disable',
+        headers={'Authorization': f'Bearer {_token("user.other")}'},
+    )
+    assert response.status_code == 404
+
+
 def test_non_owner_cannot_access_agent(client: TestClient, db_manager) -> None:
     async def seed() -> None:
         async with db_manager.acreate_session() as session:
@@ -54,6 +99,7 @@ def test_non_owner_cannot_access_agent(client: TestClient, db_manager) -> None:
                     owner_id='user.normal',
                     name='Owned',
                     status='draft',
+                    enabled=1,
                     agent_type='react',
                     model_config={},
                     agent_config={},

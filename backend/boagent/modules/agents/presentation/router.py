@@ -115,6 +115,38 @@ async def archive_agent(
     return ok(request, agent_to_response(agent).model_dump(by_alias=True))
 
 
+@router.post('/{agent_id}/enable')
+async def enable_agent(
+    request: Request,
+    agent_id: str,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    agent = await service.aset_enabled(
+        agent_id,
+        True,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(request, agent_to_response(agent).model_dump(by_alias=True))
+
+
+@router.post('/{agent_id}/disable')
+async def disable_agent(
+    request: Request,
+    agent_id: str,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    agent = await service.aset_enabled(
+        agent_id,
+        False,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(request, agent_to_response(agent).model_dump(by_alias=True))
+
+
 @router.delete('/{agent_id}')
 async def delete_agent(
     request: Request,

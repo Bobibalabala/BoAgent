@@ -32,7 +32,7 @@ export function AgentsPage() {
     setToast({ message, tone })
   }
 
-  async function refreshAfterAction(action: 'duplicate' | 'archive' | 'delete', agentId: string) {
+  async function refreshAfterAction(action: 'duplicate' | 'archive' | 'delete' | 'toggle', agentId: string) {
     if (action === 'delete') removeAgent(agentId)
     if (token) await fetchAgents(token)
   }

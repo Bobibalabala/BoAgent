@@ -13,6 +13,8 @@
 | DELETE | `/{agent_id}` | 软删除 Agent |
 | POST | `/{agent_id}/duplicate` | 复制编辑态配置，名称追加 `-复制版` |
 | POST | `/{agent_id}/archive` | 归档 Agent |
+| POST | `/{agent_id}/enable` | 启用 Agent |
+| POST | `/{agent_id}/disable` | 禁用 Agent |
 
 本次不提供发布、分享、执行和恢复归档接口。
 
@@ -50,7 +52,7 @@
 }
 ```
 
-`model_id` 和 `system_prompt` 可以为空；`status`、`owner_id`、时间戳不接受客户端设置。配置字段必须是对象，资源绑定字段必须是字符串 ID 列表。
+`model_id` 和 `system_prompt` 可以为空；`status`、`enabled`、`owner_id`、时间戳不接受客户端设置。配置字段必须是对象，资源绑定字段必须是字符串 ID 列表。
 
 ### 更新
 
@@ -66,7 +68,14 @@
 }
 ```
 
-PATCH 只更新提交的字段，不能更新 `agent_id`、`owner_id`、`status`、`created_at`、`updated_at` 或 `deleted_at`。
+PATCH 只更新提交的字段，不能更新 `agent_id`、`owner_id`、`status`、`enabled`、`created_at`、`updated_at` 或 `deleted_at`。
+
+启用和禁用使用资源动作接口，成功后返回完整 Agent：
+
+- `POST /api/v1/agents/{agent_id}/enable`：设置 `enabled` 为 `true`。
+- `POST /api/v1/agents/{agent_id}/disable`：设置 `enabled` 为 `false`。
+
+启用状态与 `status` 独立；软删除会自动禁用 Agent。
 
 ## 响应体
 
@@ -79,6 +88,7 @@ PATCH 只更新提交的字段，不能更新 `agent_id`、`owner_id`、`status`
   "name": "我的 Agent",
   "description": "用于日常问答",
   "status": "draft",
+  "enabled": true,
   "agent_type": "react",
   "model_id": "model.example",
   "model_config": {

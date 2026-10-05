@@ -55,6 +55,7 @@ class AgentResponse(BaseModel):
     name: str
     description: str | None
     status: AgentStatus
+    enabled: bool
     agent_type: AgentType
     model_id: str | None
     model_parameters: dict[str, Any] = Field(alias='model_config')
@@ -75,6 +76,7 @@ def agent_to_response(agent: Any) -> AgentResponse:
         name=agent.name,
         description=agent.description,
         status=agent.status,
+        enabled=bool(agent.enabled),
         agent_type=agent.agent_type,
         model_id=agent.model_id,
         model_config=agent.model_config or {},

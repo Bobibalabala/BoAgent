@@ -31,11 +31,19 @@ The Agent list SHALL provide a keyword input, page controls, loading state, empt
 - **THEN** the UI displays a no-result message and an action to clear the current search
 
 ### Requirement: Agent list UI must expose safe management actions
-The Agent list SHALL display each Agent's name, description, status, model summary, updated time, and accessible action menu for edit, duplicate, archive, and soft delete.
+The Agent list SHALL display each Agent's name, description, status, enabled state, model summary, updated time, and accessible action menu for edit, duplicate, archive, soft delete, and enable/disable.
 
 #### Scenario: Open Agent editor
 - **WHEN** a user activates the edit action for an Agent
 - **THEN** the application navigates to that Agent's edit route
+
+#### Scenario: Toggle Agent enabled state
+- **WHEN** a user activates the enabled switch for an Agent
+- **THEN** the UI calls the corresponding enable or disable endpoint, keeps the Agent in the management list, and reflects the server response after success
+
+#### Scenario: Toggle failure
+- **WHEN** the enable or disable request fails
+- **THEN** the UI restores the prior switch value, keeps the Agent data intact, and displays an accessible error message
 
 #### Scenario: Duplicate Agent
 - **WHEN** a user confirms the duplicate action
@@ -106,7 +114,7 @@ The editor SHALL validate required text fields, object-shaped model and Agent co
 - **THEN** the UI preserves the user's draft values and displays the returned error in a page-level or field-level message
 
 ### Requirement: Agent editor must communicate persistence state
-The editor SHALL distinguish saved, dirty, saving, and failed states, disable duplicate submissions while saving, and warn before navigation away with unsaved changes.
+The editor SHALL distinguish saved, dirty, saving, and failed states, disable duplicate submissions while saving, and warn before navigation away with unsaved changes. The enabled state SHALL be displayed as a server-managed list control rather than an editable configuration field in the editor.
 
 #### Scenario: Save Agent changes
 - **WHEN** a user submits valid changes

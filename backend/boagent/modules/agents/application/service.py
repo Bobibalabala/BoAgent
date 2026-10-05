@@ -76,6 +76,7 @@ class AgentService:
             name=name.strip(),
             description=description.strip() if description else None,
             status='draft',
+            enabled=1,
             agent_type=agent_type,
             model_id=model_id,
             model_config=dict(model_config),
@@ -141,6 +142,20 @@ class AgentService:
         agent.updated_at = now_ms()
         return agent
 
+    async def aset_enabled(
+        self,
+        agent_id: str,
+        enabled: bool,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentORM:
+        """切换 Agent 可用状态。"""
+        agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        agent.enabled = int(enabled)
+        agent.updated_at = now_ms()
+        return agent
+
     async def asoft_delete(
         self,
         agent_id: str,
@@ -152,6 +167,7 @@ class AgentService:
         agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
         timestamp = now_ms()
         agent.deleted_at = timestamp
+        agent.enabled = 0
         agent.updated_at = timestamp
         return agent
 
@@ -171,6 +187,7 @@ class AgentService:
             name=f'{source.name}-复制版',
             description=source.description,
             status='draft',
+            enabled=1,
             agent_type=source.agent_type,
             model_id=source.model_id,
             model_config=dict(source.model_config or {}),

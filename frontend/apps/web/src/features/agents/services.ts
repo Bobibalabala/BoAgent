@@ -40,6 +40,10 @@ export const agentService = {
     return api.post<Agent>(`/agents/${encodeURIComponent(agentId)}/archive`, undefined, token)
   },
 
+  setEnabled(agentId: string, enabled: boolean, token: string) {
+    return api.post<Agent>(`/agents/${encodeURIComponent(agentId)}/${enabled ? 'enable' : 'disable'}`, undefined, token)
+  },
+
   remove(agentId: string, token: string) {
     return api.delete<Agent>(`/agents/${encodeURIComponent(agentId)}`, token)
   },

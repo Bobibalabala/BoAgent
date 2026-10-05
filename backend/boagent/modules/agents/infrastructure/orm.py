@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy import BigInteger
 from sqlalchemy import JSON
+from sqlalchemy import SmallInteger
 from sqlalchemy import String
 from sqlalchemy import Text
 from sqlalchemy.orm import Mapped
@@ -30,6 +31,12 @@ class AgentORM(Base):
         String(20),
         default='draft',
         server_default='draft',
+        nullable=False,
+    )
+    enabled: Mapped[int] = mapped_column(
+        SmallInteger,
+        default=1,
+        server_default='1',
         nullable=False,
     )
     agent_type: Mapped[str] = mapped_column(

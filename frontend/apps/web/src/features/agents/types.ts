@@ -35,6 +35,7 @@ export interface Agent {
   name: string
   description: string | null
   status: AgentStatus
+  enabled: boolean
   agent_type: AgentType
   model_id: string | null
   model_config: AgentModelConfig

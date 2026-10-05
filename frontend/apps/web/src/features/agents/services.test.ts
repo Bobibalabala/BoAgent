@@ -34,6 +34,16 @@ describe('agentService', () => {
     }))
   })
 
+  it('uses enable and disable action endpoints', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(envelope({ agent_id: 'agent.1', enabled: true }))
+      .mockResolvedValueOnce(envelope({ agent_id: 'agent.1', enabled: false }))
+    await agentService.setEnabled('agent.1', true, 'token')
+    await agentService.setEnabled('agent.1', false, 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/agents/agent.1/enable')
+    expect(fetchMock.mock.calls[1]?.[0]).toContain('/agents/agent.1/disable')
+  })
+
   it('uses lifecycle action endpoints', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(envelope({ agent_id: 'agent.2' }))

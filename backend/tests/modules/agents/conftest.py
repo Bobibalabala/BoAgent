@@ -90,6 +90,17 @@ def client(db_manager: DatabaseManager) -> Iterator[TestClient]:
                             created_at=1,
                             updated_at=1,
                         ),
+                        UserORM(
+                            user_id='user.other',
+                            username='other',
+                            email=None,
+                            password_hash='unused',
+                            nickname='Other',
+                            role='user',
+                            status=1,
+                            created_at=1,
+                            updated_at=1,
+                        ),
                     ]
                 )
                 await session.commit()

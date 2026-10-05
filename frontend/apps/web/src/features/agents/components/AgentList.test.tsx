@@ -1,10 +1,15 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AgentList } from './AgentList'
+import { agentService } from '../services'
 
 import type { Agent } from '../types'
+
+vi.mock('@/shared/stores/auth', () => ({
+  useAuthStore: (selector: (state: { accessToken: string }) => unknown) => selector({ accessToken: 'token' }),
+}))
 
 const agent: Agent = {
   agent_id: 'agent.1',
@@ -12,6 +17,7 @@ const agent: Agent = {
   name: '客服助手',
   description: '处理客户问题',
   status: 'draft',
+  enabled: true,
   agent_type: 'react',
   model_id: 'model.gpt',
   model_config: {},
@@ -28,10 +34,28 @@ describe('AgentList', () => {
   it('renders Agent metadata and accessible edit action', () => {
     render(
       <MemoryRouter>
-        <AgentList agents={[agent]} isLoading={false} onChanged={vi.fn(async () => undefined)} onError={vi.fn()} onSuccess={vi.fn()} viewMode="list" />      </MemoryRouter>,
+        <AgentList agents={[agent]} isLoading={false} onChanged={vi.fn(async () => undefined)} onError={vi.fn()} onSuccess={vi.fn()} viewMode="list" />
+      </MemoryRouter>,
     )
     expect(screen.getAllByText('客服助手')).toHaveLength(1)
     expect(screen.getAllByText('草稿')).toHaveLength(1)
     expect(screen.getByRole('button', { name: '编辑 客服助手' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: '禁用 客服助手' })).toBeInTheDocument()
+  })
+
+  it('toggles an Agent through the enable action', async () => {
+    const onChanged = vi.fn(async () => undefined)
+    const onSuccess = vi.fn()
+    vi.spyOn(agentService, 'setEnabled').mockResolvedValue({ ...agent, enabled: false })
+    render(
+      <MemoryRouter>
+        <AgentList agents={[agent]} isLoading={false} onChanged={onChanged} onError={vi.fn()} onSuccess={onSuccess} viewMode="list" />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('switch', { name: '禁用 客服助手' }))
+    await waitFor(() => expect(agentService.setEnabled).toHaveBeenCalledWith('agent.1', false, 'token'))
+    expect(onChanged).toHaveBeenCalledWith('toggle', 'agent.1')
+    expect(onSuccess).toHaveBeenCalledWith('已禁用“客服助手”')
   })
 })

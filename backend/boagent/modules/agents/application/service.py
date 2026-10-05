@@ -10,6 +10,7 @@ from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import NotFoundError
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.repo import AgentRepository
+from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 
 _AGENT_NOT_FOUND = 40410
 
@@ -17,8 +18,13 @@ _AGENT_NOT_FOUND = 40410
 class AgentService:
     """编排 Agent 编辑态配置管理用例。"""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        spec_storage: AgentSpecStorage | None = None,
+    ) -> None:
         self._agents = AgentRepository(session)
+        self._spec_storage = spec_storage or AgentSpecStorage()
 
     async def aget(
         self,
@@ -89,6 +95,7 @@ class AgentService:
             updated_at=timestamp,
         )
         await self._agents.asave(agent)
+        self._spec_storage.save(agent)
         return agent
 
     async def aupdate(
@@ -127,6 +134,7 @@ class AgentService:
             setattr(agent, field, value)
         agent.status = 'draft'
         agent.updated_at = now_ms()
+        self._spec_storage.save(agent)
         return agent
 
     async def aarchive(
@@ -169,6 +177,7 @@ class AgentService:
         agent.deleted_at = timestamp
         agent.enabled = 0
         agent.updated_at = timestamp
+        self._spec_storage.delete(agent.agent_id)
         return agent
 
     async def aduplicate(
@@ -200,4 +209,5 @@ class AgentService:
             updated_at=timestamp,
         )
         await self._agents.asave(copied)
+        self._spec_storage.save(copied)
         return copied

@@ -31,6 +31,12 @@ class AgentRepository(BaseRepository[AgentORM]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def alist_runtime_agents(self) -> list[AgentORM]:
+        """查询所有未软删除的 Agent，供运行时 spec 同步使用。"""
+        stmt = select(AgentORM).where(AgentORM.deleted_at.is_(None))
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
     async def alist_page(
         self,
         *,

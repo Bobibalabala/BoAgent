@@ -7,14 +7,19 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from boagent.core.http.exceptions import NotFoundError
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.infrastructure.orm import AgentORM
+from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 
 
 @pytest.mark.asyncio
 async def test_create_agent_forces_owner_and_draft(
     async_session_factory: async_sessionmaker[AsyncSession],
+    tmp_path,
 ) -> None:
     async with async_session_factory() as session:
-        agent = await AgentService(session).acreate(
+        agent = await AgentService(
+            session,
+            AgentSpecStorage(tmp_path),
+        ).acreate(
             actor_id='user.one',
             name='  Assistant  ',
             description=' desc ',
@@ -35,6 +40,7 @@ async def test_create_agent_forces_owner_and_draft(
     assert agent.enabled == 1
     assert agent.agent_type == 'planning'
     assert agent.model_config == {'temperature': 0.7}
+    assert AgentSpecStorage(tmp_path).path_for(agent.agent_id).exists()
 
 
 @pytest.mark.asyncio
@@ -104,11 +110,14 @@ async def test_duplicate_copies_configuration_for_new_owner(
 @pytest.mark.asyncio
 async def test_set_enabled_requires_owner_and_updates_state(
     async_session_factory: async_sessionmaker[AsyncSession],
+    tmp_path,
 ) -> None:
     async with async_session_factory() as session:
         session.add(_agent('agent.saved', 'user.one'))
         await session.commit()
-        service = AgentService(session)
+        storage = AgentSpecStorage(tmp_path)
+        storage.save(await session.get(AgentORM, 'agent.saved'))
+        service = AgentService(session, storage)
 
         disabled = await service.aset_enabled(
             'agent.saved',
@@ -116,6 +125,15 @@ async def test_set_enabled_requires_owner_and_updates_state(
             actor_id='user.one',
         )
         assert disabled.enabled == 0
+        assert storage.path_for('agent.saved').exists()
+
+        enabled = await service.aset_enabled(
+            'agent.saved',
+            True,
+            actor_id='user.one',
+        )
+        assert enabled.enabled == 1
+        assert storage.path_for('agent.saved').exists()
 
         with pytest.raises(NotFoundError):
             await service.aset_enabled(
@@ -128,17 +146,22 @@ async def test_set_enabled_requires_owner_and_updates_state(
 @pytest.mark.asyncio
 async def test_soft_delete_disables_agent(
     async_session_factory: async_sessionmaker[AsyncSession],
+    tmp_path,
 ) -> None:
     async with async_session_factory() as session:
-        session.add(_agent('agent.saved', 'user.one'))
+        source = _agent('agent.saved', 'user.one')
+        session.add(source)
         await session.commit()
-        deleted = await AgentService(session).asoft_delete(
+        storage = AgentSpecStorage(tmp_path)
+        storage.save(source)
+        deleted = await AgentService(session, storage).asoft_delete(
             'agent.saved',
             actor_id='user.one',
         )
 
     assert deleted.deleted_at is not None
     assert deleted.enabled == 0
+    assert not storage.path_for('agent.saved').exists()
 
 
 def _agent(

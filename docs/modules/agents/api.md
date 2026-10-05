@@ -16,7 +16,12 @@
 | POST | `/{agent_id}/enable` | 启用 Agent |
 | POST | `/{agent_id}/disable` | 禁用 Agent |
 
-本次不提供发布、分享、执行和恢复归档接口。
+## 运行时 spec 文件
+
+Agent 的运行时配置会同步保存到 `AI_DIR/agents/{agent_id}/draft/spec.json`。`AI_DIR` 默认值为 `.data`，相对路径相对于进程当前工作目录解析。spec 只包含运行时字段：`agent_id`、`name`、`description`、`agent_type`、`model_id`、`model_config`、`agent_config`、`system_prompt`、`tool_ids`、`mcp_ids` 和 `skill_ids`，不包含所有者、生命周期状态、启用状态、时间戳或 `spec_version`。
+
+创建、修改和复制 Agent 时会生成或覆盖 spec；启用和禁用 Agent 不影响 spec；软删除 Agent 时会删除 spec；归档 Agent 时保持 spec 不变。后端服务启动时会为所有未软删除的 Agent（包括禁用和归档 Agent）生成或覆盖 spec，服务停止时会清理所有 Agent 的 draft spec。
+
 
 ### 列表查询参数
 

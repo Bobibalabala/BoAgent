@@ -35,7 +35,8 @@ class Settings(BaseSettings):
     s3_secret_key: str
     s3_bucket: str
 
-    cors_origins: list[str] = ['http://localhost:7777']
+    ai_dir: str = '.data'
+    cache_type: str = 'redis'
 
 
 settings = Settings()
@@ -43,7 +44,9 @@ settings = Settings()
 
 字段名对应环境变量大写形式：`database_url` ← `DATABASE_URL`。缺必填项则进程起不来。各处只 `from boagent.core.config.settings import settings`，不要 `os.getenv`。
 
-## .env 怎么被用
+## AI_DIR
+
+`AI_DIR` maps to `settings.ai_dir` and defaults to `.data`. A relative value is resolved against the process current working directory. Agent runtime specs are stored under `AI_DIR/agents/{agent_id}/draft/spec.json`. Configure an absolute path in deployment environments when the working directory is not fixed.
 
 `.env` 不是热更新配置，而是构造 `Settings()` 时多读的一份键值表。真正优先生效的是进程环境变量。
 
@@ -72,6 +75,7 @@ backend/
 | `core/db/session.py` | `database_url` |
 | `core/security/jwt.py` | `jwt_secret`、`jwt_expire_minutes` |
 | `core/security/crypto.py` | `crypto_key` |
+| `modules/agents/infrastructure/spec_storage.py` | `ai_dir` |
 | `core/clients/redis.py` | `redis_url` |
 | `core/clients/s3.py` | `s3_*` |
 

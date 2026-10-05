@@ -20,6 +20,8 @@ from boagent.core.logging import setup_logging
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
 from boagent.core.middleware.session import SessionMiddleware
 from boagent.modules.agents.presentation.router import router as agents_router
+from boagent.modules.agents.infrastructure.repo import AgentRepository
+from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 from boagent.modules.models.presentation.router import router as models_router
 from boagent.modules.users.presentation.router import router as users_router
 
@@ -36,6 +38,11 @@ async def lifespan(app: FastAPI):
     db = DatabaseManager.get_instance()
     await db.astartup()
     logger.info("✓ 数据库连接池已初始化（异步）")
+
+    async with db.acreate_session() as session:
+        agents = await AgentRepository(session).alist_runtime_agents()
+    AgentSpecStorage().save_all(agents)
+    logger.info("✓ Agent 运行时 spec 已同步")
 
     cache = RedisClient()
     await cache.startup()
@@ -55,6 +62,8 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
+    AgentSpecStorage().delete_all()
+    logger.info("✓ Agent 运行时 spec 已清理")
     await vector.ashutdown()
     logger.info("✓ 向量存储已关闭")
     await cache.shutdown()

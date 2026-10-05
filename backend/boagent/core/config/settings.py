@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
     crypto_key: str
 
-    # 缓存配置
-    cache_type: str = 'redis'
+    # Agent 运行时 spec 文件目录（相对路径相对于进程当前工作目录）
+    ai_dir: str = '.data'
 
     # 对象存储配置
     storage_type: str = 's3'

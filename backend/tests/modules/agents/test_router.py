@@ -26,7 +26,7 @@ def test_create_and_update_agent(client: TestClient) -> None:
             'name': 'Assistant',
             'agent_type': 'planning',
             'model_config': {'temperature': 0.7},
-            'agent_config': {'max_iterations': 10},
+            'prompt': {'system': '你是助手', 'developer': None},
         },
     )
 
@@ -73,6 +73,7 @@ def test_non_owner_cannot_toggle_agent(client: TestClient, db_manager) -> None:
                     agent_type='react',
                     model_config={},
                     agent_config={},
+                    prompt={'system': None, 'developer': None},
                     tool_ids=[],
                     mcp_ids=[],
                     skill_ids=[],
@@ -103,6 +104,7 @@ def test_non_owner_cannot_access_agent(client: TestClient, db_manager) -> None:
                     agent_type='react',
                     model_config={},
                     agent_config={},
+                    prompt={'system': None, 'developer': None},
                     tool_ids=[],
                     mcp_ids=[],
                     skill_ids=[],

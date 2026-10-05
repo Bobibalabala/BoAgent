@@ -11,6 +11,8 @@ from boagent.core.http.exceptions import NotFoundError
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
+from boagent.modules.models.infrastructure.orm import ModelORM
+from boagent.modules.models.infrastructure.repo import ModelRepository
 
 _AGENT_NOT_FOUND = 40410
 
@@ -69,7 +71,7 @@ class AgentService:
         model_id: str | None,
         model_config: Mapping[str, Any],
         agent_config: Mapping[str, Any],
-        system_prompt: str | None,
+        prompt: Mapping[str, Any],
         tool_ids: list[str],
         mcp_ids: list[str],
         skill_ids: list[str],
@@ -87,7 +89,7 @@ class AgentService:
             model_id=model_id,
             model_config=dict(model_config),
             agent_config=dict(agent_config),
-            system_prompt=system_prompt,
+            prompt=dict(prompt or {'system': None, 'developer': None}),
             tool_ids=list(tool_ids),
             mcp_ids=list(mcp_ids),
             skill_ids=list(skill_ids),
@@ -95,7 +97,8 @@ class AgentService:
             updated_at=timestamp,
         )
         await self._agents.asave(agent)
-        self._spec_storage.save(agent)
+        model = await self._get_model(agent.model_id)
+        self._spec_storage.save(agent, model)
         return agent
 
     async def aupdate(
@@ -115,7 +118,7 @@ class AgentService:
             'model_id',
             'model_config',
             'agent_config',
-            'system_prompt',
+            'prompt',
             'tool_ids',
             'mcp_ids',
             'skill_ids',
@@ -125,6 +128,8 @@ class AgentService:
             value = changes[field]
             if field in {'model_config', 'agent_config'}:
                 value = dict(value)
+            elif field == 'prompt':
+                value = dict(value or {'system': None, 'developer': None})
             elif field in {'tool_ids', 'mcp_ids', 'skill_ids'}:
                 value = list(value)
             elif field == 'name':
@@ -134,7 +139,8 @@ class AgentService:
             setattr(agent, field, value)
         agent.status = 'draft'
         agent.updated_at = now_ms()
-        self._spec_storage.save(agent)
+        model = await self._get_model(agent.model_id)
+        self._spec_storage.save(agent, model)
         return agent
 
     async def aarchive(
@@ -203,7 +209,7 @@ class AgentService:
             model_id=source.model_id,
             model_config=dict(source.model_config or {}),
             agent_config=dict(source.agent_config or {}),
-            system_prompt=source.system_prompt,
+            prompt=dict(source.prompt or {}),
             tool_ids=list(source.tool_ids or []),
             mcp_ids=list(source.mcp_ids or []),
             skill_ids=list(source.skill_ids or []),
@@ -211,5 +217,12 @@ class AgentService:
             updated_at=timestamp,
         )
         await self._agents.asave(copied)
-        self._spec_storage.save(copied)
+        model = await self._get_model(copied.model_id)
+        self._spec_storage.save(copied, model)
         return copied
+
+    async def _get_model(self, model_id: str | None) -> ModelORM | None:
+        """按 Agent 关联 ID 查询模型记录。"""
+        if model_id is None:
+            return None
+        return await ModelRepository(self._agents.session).aget_by_model_id(model_id)

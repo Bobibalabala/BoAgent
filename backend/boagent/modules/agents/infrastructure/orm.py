@@ -6,7 +6,6 @@ from sqlalchemy import BigInteger
 from sqlalchemy import JSON
 from sqlalchemy import SmallInteger
 from sqlalchemy import String
-from sqlalchemy import Text
 from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 
@@ -56,7 +55,11 @@ class AgentORM(Base):
         default=dict,
         nullable=False,
     )
-    system_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prompt: Mapped[dict[str, Any]] = mapped_column(
+        JSON,
+        default=lambda: {'system': None, 'developer': None},
+        nullable=False,
+    )
     tool_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     mcp_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     skill_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)

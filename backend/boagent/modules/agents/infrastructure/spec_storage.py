@@ -8,6 +8,7 @@ from typing import Any
 
 from boagent.core.config.settings import settings
 from boagent.modules.agents.infrastructure.orm import AgentORM
+from boagent.modules.models.infrastructure.orm import ModelORM
 
 
 class AgentSpecStorage:
@@ -20,11 +21,11 @@ class AgentSpecStorage:
         """返回 Agent 草稿 spec 的路径。"""
         return self._ai_dir / 'agents' / agent_id / 'draft' / 'spec.json'
 
-    def save(self, agent: AgentORM) -> None:
+    def save(self, agent: AgentORM, model: ModelORM | None = None) -> None:
         """以原子方式保存 Agent 当前运行时配置。"""
         target = self.path_for(agent.agent_id)
         target.parent.mkdir(parents=True, exist_ok=True)
-        payload = self._payload(agent)
+        payload = self._payload(agent, model)
         temporary_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
@@ -55,10 +56,15 @@ class AgentSpecStorage:
         """幂等删除 Agent 草稿 spec 文件。"""
         self.path_for(agent_id).unlink(missing_ok=True)
 
-    def save_all(self, agents: list[AgentORM]) -> None:
+    def save_all(
+        self,
+        agents: list[AgentORM],
+        models: dict[str, ModelORM] | None = None,
+    ) -> None:
         """保存所有 Agent 的运行时 spec。"""
+        model_by_id = models or {}
         for agent in agents:
-            self.save(agent)
+            self.save(agent, model_by_id.get(agent.model_id))
 
     def delete_all(self) -> None:
         """删除 AI 目录下所有 Agent 的 draft spec。"""
@@ -69,17 +75,30 @@ class AgentSpecStorage:
             spec_path.unlink(missing_ok=True)
 
     @staticmethod
-    def _payload(agent: AgentORM) -> dict[str, Any]:
+    def _payload(
+        agent: AgentORM,
+        model: ModelORM | None = None,
+    ) -> dict[str, Any]:
+        model_payload = {
+            'primary_model': model.model_name if model else None,
+            'provider': model.provider if model else None,
+            'model_kind': model.model_kind if model else None,
+            'config': agent.model_config or {},
+        }
+        prompt = agent.prompt or {'system': None, 'developer': None}
         return {
-            'agent_id': agent.agent_id,
-            'name': agent.name,
-            'description': agent.description,
-            'agent_type': agent.agent_type,
-            'model_id': agent.model_id,
-            'model_config': agent.model_config or {},
+            'agent_info': {
+                'agent_id': agent.agent_id,
+                'name': agent.name,
+                'version': agent.status,
+            },
+            'model': model_payload,
+            'prompt': {
+                'system': prompt.get('system'),
+                'developer': prompt.get('developer'),
+            },
             'agent_config': agent.agent_config or {},
-            'system_prompt': agent.system_prompt,
-            'tool_ids': agent.tool_ids or [],
-            'mcp_ids': agent.mcp_ids or [],
-            'skill_ids': agent.skill_ids or [],
+            'tools': [],
+            'mcps': [],
+            'skills': [],
         }

@@ -97,6 +97,7 @@ def _agent(
         agent_type='react',
         model_config={},
         agent_config={},
+        prompt={'system': None, 'developer': None},
         tool_ids=[],
         mcp_ids=[],
         skill_ids=[],

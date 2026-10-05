@@ -19,6 +19,14 @@ class ModelRepository(BaseRepository[ModelORM]):
         """按模型 ID 查询。"""
         return await self.session.get(ModelORM, model_id)
 
+    async def alist_by_model_ids(self, model_ids: list[str]) -> list[ModelORM]:
+        """按模型 ID 批量查询模型记录。"""
+        if not model_ids:
+            return []
+        stmt = select(ModelORM).where(ModelORM.model_id.in_(model_ids))
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
     async def alist_admin(
         self,
         *,

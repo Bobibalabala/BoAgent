@@ -22,6 +22,7 @@ from boagent.core.middleware.session import SessionMiddleware
 from boagent.modules.agents.presentation.router import router as agents_router
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
+from boagent.modules.models.infrastructure.repo import ModelRepository
 from boagent.modules.models.presentation.router import router as models_router
 from boagent.modules.users.presentation.router import router as users_router
 
@@ -41,7 +42,12 @@ async def lifespan(app: FastAPI):
 
     async with db.acreate_session() as session:
         agents = await AgentRepository(session).alist_runtime_agents()
-    AgentSpecStorage().save_all(agents)
+        model_ids = [agent.model_id for agent in agents if agent.model_id]
+        models = await ModelRepository(session).alist_by_model_ids(model_ids)
+    AgentSpecStorage().save_all(
+        agents,
+        {model.model_id: model for model in models},
+    )
     logger.info("✓ Agent 运行时 spec 已同步")
 
     cache = RedisClient()

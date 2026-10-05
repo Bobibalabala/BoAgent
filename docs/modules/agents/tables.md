@@ -18,7 +18,7 @@
 | `model_id` | VARCHAR(32) | NULL | 模型目录 ID；草稿阶段允许为空 |
 | `model_config` | JSON | NOT NULL | 模型参数对象，如 `temperature`、`top_k` |
 | `agent_config` | JSON | NOT NULL | Agent 参数对象，如 `max_iterations` |
-| `system_prompt` | TEXT | NULL | 系统提示词 |
+| `prompt` | JSON | NOT NULL | Prompt 对象，包含 `system` 与 `developer` |
 | `tool_ids` | JSON | NOT NULL | 工具 ID 字符串列表 |
 | `mcp_ids` | JSON | NOT NULL | MCP ID 字符串列表 |
 | `skill_ids` | JSON | NOT NULL | Skill ID 字符串列表 |

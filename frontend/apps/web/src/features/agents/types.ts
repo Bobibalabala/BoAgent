@@ -1,6 +1,11 @@
 export type AgentStatus = 'draft' | 'published' | 'archived'
 export type AgentType = 'react' | 'planning'
 
+export interface AgentPrompt {
+  system: string | null
+  developer: string | null
+}
+
 export interface AgentModelConfig {
   temperature?: number
   top_p?: number
@@ -40,7 +45,7 @@ export interface Agent {
   model_id: string | null
   model_config: AgentModelConfig
   agent_config: AgentConfig
-  system_prompt: string | null
+  prompt: AgentPrompt
   tool_ids: string[]
   mcp_ids: string[]
   skill_ids: string[]
@@ -66,7 +71,7 @@ export interface AgentValues {
   model_id: string
   model_config: AgentModelConfig
   agent_config: AgentConfig
-  system_prompt: string
+  prompt: AgentPrompt
   tool_ids: string[]
   mcp_ids: string[]
   skill_ids: string[]
@@ -79,7 +84,7 @@ export type AgentMutationValues = {
   model_id?: string | null
   model_config?: AgentModelConfig
   agent_config?: AgentConfig
-  system_prompt?: string | null
+  prompt?: AgentPrompt | null
   tool_ids?: string[]
   mcp_ids?: string[]
   skill_ids?: string[]

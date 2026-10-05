@@ -22,7 +22,7 @@ const agent: Agent = {
   model_id: 'model.gpt',
   model_config: {},
   agent_config: {},
-  system_prompt: null,
+  prompt: { system: null, developer: null },
   tool_ids: [],
   mcp_ids: [],
   skill_ids: [],

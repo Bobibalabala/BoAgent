@@ -28,20 +28,27 @@ The system SHALL persist the runtime-loadable configuration of each newly create
 - **THEN** the system does not generate a draft spec for that Agent
 
 ### Requirement: Runtime spec payload must exclude management metadata
-The runtime spec SHALL contain only `agent_id`, `name`, `description`, `agent_type`, `model_id`, `model_config`, `agent_config`, `system_prompt`, `tool_ids`, `mcp_ids`, and `skill_ids`; it SHALL NOT contain `spec_version`, `owner_id`, `status`, `enabled`, `created_at`, `updated_at`, or `deleted_at`.
+The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, and `version`, where `version` is the Agent database status `draft` or `published`. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its non-sensitive `provider`, `model_kind`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or credentials. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the Agent database `agent_config` object. `tools`, `mcps`, and `skills` SHALL remain independent top-level arrays and SHALL be empty arrays when no corresponding data exists. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
 
-#### Scenario: Persist runtime configuration fields
-- **WHEN** an Agent spec is generated
-- **THEN** the JSON object contains the current model, Agent, prompt, type, name, description, and resource ID list values
+#### Scenario: Persist canonical runtime payload
+- **WHEN** a runtime spec is generated from an Agent and its associated model
+- **THEN** the JSON object contains only `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills` with the database-derived values
 
-#### Scenario: Exclude management fields
-- **WHEN** a runtime loads an Agent spec
-- **THEN** the JSON object has no owner, lifecycle status, enabled flag, deletion timestamp, database timestamps, or spec version field
+#### Scenario: Resolve model information from the database relation
+- **WHEN** an Agent has a `model_id` referencing an existing model record
+- **THEN** `model.primary_model` contains that record's `model_name`, `model.provider` contains its provider, and `model.model_kind` contains its model kind without writing `model_id`
 
-#### Scenario: Normalize empty values
-- **WHEN** an Agent has empty JSON configuration or resource lists
-- **THEN** the generated spec represents them as `{}` or `[]` rather than null values
+#### Scenario: Omit management and sensitive metadata
+- **WHEN** a runtime spec is generated
+- **THEN** it contains no description, ownership, enabled state, timestamps, deletion state, database model ID, credentials, schema version, fallback model, tool-call model, or instruction block fields
 
+#### Scenario: Normalize missing configuration
+- **WHEN** an Agent has null or empty prompt, model configuration, Agent configuration, or resource lists
+- **THEN** prompt fields use null values, configuration fields use `{}`, and `tools`, `mcps`, and `skills` use `[]`
+
+#### Scenario: Generate a spec without a selected model
+- **WHEN** an Agent has no `model_id`
+- **THEN** the system generates the canonical payload with null model identity fields and does not write a model ID
 ### Requirement: Runtime spec files must follow Agent availability lifecycle
 The system SHALL delete an Agent's draft spec when the Agent is soft-deleted, SHALL leave the spec in place when the Agent is disabled or enabled, and SHALL generate or overwrite all non-deleted Agent specs during service startup. Deleting SHALL be idempotent when the file is already absent. When the service stops, it SHALL delete all Agent draft spec files managed under the configured AI directory.
 
@@ -70,12 +77,12 @@ The system SHALL delete an Agent's draft spec when the Agent is soft-deleted, SH
 - **THEN** the system does not delete or rewrite its draft spec as part of this capability
 
 ### Requirement: Runtime spec writes must be safe and testable
-The system SHALL create missing parent directories, atomically replace an existing spec during writes, and leave no partial target JSON when a write completes or fails before replacement.
+The system SHALL create missing parent directories, atomically replace an existing canonical spec during writes, and leave no partial target JSON when a write completes or fails before replacement.
 
 #### Scenario: Write creates parent directories
-- **WHEN** a spec is generated for an Agent whose draft directory does not exist
-- **THEN** the system creates the required directories and writes the spec successfully
+- **WHEN** a canonical spec is generated for an Agent whose draft directory does not exist
+- **THEN** the system creates the required directories and writes the canonical JSON successfully
 
 #### Scenario: Rewrite does not expose partial JSON
-- **WHEN** an existing spec is overwritten
+- **WHEN** an existing canonical spec is overwritten
 - **THEN** replacement occurs atomically through a temporary file in the target directory

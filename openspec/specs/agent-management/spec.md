@@ -1,16 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Agent edit-state records must be persisted
-The system SHALL persist each Agent edit-state record in `boagent_agents` with an `agent_id`, `owner_id`, `name`, optional `description`, `status`, non-null `enabled` boolean-semantic state, optional `model_id`, `model_config` JSON object, `agent_config` JSON object, optional `system_prompt`, `tool_ids` JSON list, `mcp_ids` JSON list, `skill_ids` JSON list, `created_at`, `updated_at`, and optional `deleted_at`.
+The system SHALL persist each Agent edit-state record in `boagent_agents` with an `agent_id`, `owner_id`, `name`, optional `description`, `status`, non-null `enabled` boolean-semantic state, optional `model_id`, `model_config` JSON object, `agent_config` JSON object, JSON object `prompt`, `tool_ids` JSON list, `mcp_ids` JSON list, `skill_ids` JSON list, `created_at`, `updated_at`, and optional `deleted_at`.
 
 #### Scenario: Create an empty draft
 - **WHEN** an authenticated user creates an Agent without selecting a model
-- **THEN** the system persists the record with a new agent ID, the request user as `owner_id`, empty configuration objects/lists, status `draft`, and `enabled = true`
+- **THEN** the system persists the record with a new Agent ID, the request user as `owner_id`, empty configuration objects/lists, a normalized prompt object, status `draft`, and `enabled = true`
 
 #### Scenario: Persist configured Agent fields
-- **WHEN** a user creates or updates an Agent with model, model parameters, Agent parameters, prompt, and resource ID lists
-- **THEN** the system stores those values in their corresponding columns without moving them into another table
-
+- **WHEN** a user creates or updates an Agent with model, model parameters, Agent parameters, JSON prompt, and resource ID lists
+- **THEN** the system stores those values in their corresponding columns without moving them into another table and retains `description` in the database
 ### Requirement: Agent status must follow edit-state lifecycle values
 The system SHALL accept only `draft`, `published`, and `archived` as Agent statuses, SHALL create new records as `draft`, and SHALL reset an Agent status to `draft` whenever an editable field is updated.
 
@@ -61,39 +60,19 @@ The system SHALL provide a list operation supporting case-insensitive partial ma
 - **THEN** the response excludes records with status `archived` or a non-null `deleted_at`
 
 ### Requirement: Agent management endpoints must expose CRUD and lifecycle operations
-The system SHALL expose authenticated REST operations for list, create, detail, update, soft delete, duplicate, archive, enable, and disable under `/api/v1/agents`. Successful lifecycle operations SHALL synchronize the Agent runtime spec according to the Agent runtime spec capability: create, update, and duplicate SHALL create or overwrite a spec; enable and disable SHALL update only the database state without deleting or regenerating the spec; soft delete SHALL delete the spec; archive SHALL leave the spec unchanged. Service startup and shutdown SHALL rebuild and remove managed specs respectively.
+The system SHALL expose authenticated REST operations for list, create, detail, update, soft delete, duplicate, archive, enable, and disable under `/api/v1/agents`. Successful lifecycle operations SHALL synchronize the database-derived canonical Agent runtime spec according to the Agent runtime spec capability: create, update, and duplicate SHALL create or overwrite a spec; enable and disable SHALL update only the database state without deleting or regenerating the spec; soft delete SHALL delete the spec; archive SHALL leave the spec unchanged. Service startup and shutdown SHALL rebuild and remove managed specs respectively.
 
-#### Scenario: Create Agent
-- **WHEN** an authenticated user sends a valid create request
-- **THEN** the system creates an enabled draft Agent owned by that user, persists its runtime spec, and returns its edit-state representation
+#### Scenario: Create Agent with JSON prompt
+- **WHEN** an authenticated user sends a valid create request containing a JSON `prompt`
+- **THEN** the system stores the prompt object, creates a database-derived canonical runtime spec, and returns the edit-state representation including the database description
 
-#### Scenario: Get Agent detail
-- **WHEN** an authorized user requests `GET /api/v1/agents/{agent_id}` for an active Agent
-- **THEN** the system returns the complete edit-state configuration including `enabled`
+#### Scenario: Update Agent prompt
+- **WHEN** an authorized user sends a valid PATCH request with a JSON `prompt`
+- **THEN** the system replaces the stored prompt object, updates `updated_at`, resets status to `draft`, and overwrites the canonical runtime spec
 
-#### Scenario: Update Agent
-- **WHEN** an authorized user sends a valid `PATCH /api/v1/agents/{agent_id}` request
-- **THEN** the system updates only supplied editable fields, updates `updated_at`, resets status to `draft`, preserves `enabled`, and overwrites the runtime spec with the result
-
-#### Scenario: Soft delete Agent
-- **WHEN** an authorized user sends `DELETE /api/v1/agents/{agent_id}`
-- **THEN** the system sets `deleted_at`, sets `enabled = false`, updates `updated_at`, deletes the runtime spec, and excludes the record from normal detail and list operations
-
-#### Scenario: Archive Agent
-- **WHEN** an authorized user sends `POST /api/v1/agents/{agent_id}/archive`
-- **THEN** the system sets status to `archived`, preserves `enabled`, updates `updated_at`, and leaves the runtime spec unchanged
-
-#### Scenario: Duplicate Agent
-- **WHEN** an authorized user sends `POST /api/v1/agents/{agent_id}/duplicate`
-- **THEN** the system creates a new enabled draft owned by the acting user, appends `-复制版` to the source name, copies the edit-state configuration and ID lists, persists a runtime spec under the new Agent ID, and returns the new record
-
-#### Scenario: Enable Agent
-- **WHEN** an authorized user sends `POST /api/v1/agents/{agent_id}/enable`
-- **THEN** the system sets `enabled = true`, updates `updated_at`, leaves the runtime spec unchanged, and returns the complete Agent representation
-
-#### Scenario: Disable Agent
-- **WHEN** an authorized user sends `POST /api/v1/agents/{agent_id}/disable`
-- **THEN** the system sets `enabled = false`, updates `updated_at`, leaves the runtime spec unchanged, and returns the complete Agent representation
+#### Scenario: Duplicate Agent prompt
+- **WHEN** an authorized user duplicates an Agent
+- **THEN** the new draft copies the source prompt object and other editable configuration, then generates the canonical runtime spec under the new Agent ID
 ### Requirement: Agent configuration JSON must be validated
 The system SHALL validate `model_config` and `agent_config` as JSON objects and `tool_ids`, `mcp_ids`, and `skill_ids` as JSON lists of valid ID strings before persistence.
 

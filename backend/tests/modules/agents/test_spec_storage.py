@@ -21,17 +21,22 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
     path = tmp_path / 'agents' / agent.agent_id / 'draft' / 'spec.json'
     payload = json.loads(path.read_text(encoding='utf-8'))
     assert payload == {
-        'agent_id': 'agent.saved',
-        'name': 'Assistant',
-        'description': None,
-        'agent_type': 'react',
-        'model_id': None,
-        'model_config': {},
+        'agent_info': {
+            'agent_id': 'agent.saved',
+            'name': 'Assistant',
+            'version': 'archived',
+        },
+        'model': {
+            'primary_model': None,
+            'provider': None,
+            'model_kind': None,
+            'config': {},
+        },
+        'prompt': {'system': None, 'developer': None},
         'agent_config': {},
-        'system_prompt': None,
-        'tool_ids': [],
-        'mcp_ids': [],
-        'skill_ids': [],
+        'tools': [],
+        'mcps': [],
+        'skills': [],
     }
     assert 'enabled' not in payload
     assert 'owner_id' not in payload
@@ -47,7 +52,7 @@ def test_save_replaces_existing_spec_atomically(tmp_path: Path) -> None:
     storage.save(agent)
 
     path = storage.path_for(agent.agent_id)
-    assert json.loads(path.read_text(encoding='utf-8'))['name'] == 'Updated'
+    assert json.loads(path.read_text(encoding='utf-8'))['agent_info']['name'] == 'Updated'
     assert list(path.parent.glob('.spec-*.tmp')) == []
 
 
@@ -89,9 +94,9 @@ def _agent() -> AgentORM:
         enabled=1,
         agent_type='react',
         model_id=None,
-        model_config=None,
-        agent_config=None,
-        system_prompt=None,
+        model_config={},
+        agent_config={},
+        prompt={'system': None, 'developer': None},
         tool_ids=None,
         mcp_ids=None,
         skill_ids=None,

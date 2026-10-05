@@ -22,7 +22,7 @@ class AgentCreateRequest(BaseModel):
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] = Field(default_factory=dict, alias='model_config')
     agent_config: dict[str, Any] = Field(default_factory=dict)
-    system_prompt: str | None = None
+    prompt: dict[str, Any] | None = Field(default=None)
     tool_ids: list[str] = Field(default_factory=list)
     mcp_ids: list[str] = Field(default_factory=list)
     skill_ids: list[str] = Field(default_factory=list)
@@ -39,7 +39,7 @@ class AgentUpdateRequest(BaseModel):
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] | None = Field(default=None, alias='model_config')
     agent_config: dict[str, Any] | None = None
-    system_prompt: str | None = None
+    prompt: dict[str, Any] | None = Field(default=None)
     tool_ids: list[str] | None = None
     mcp_ids: list[str] | None = None
     skill_ids: list[str] | None = None
@@ -60,7 +60,7 @@ class AgentResponse(BaseModel):
     model_id: str | None
     model_parameters: dict[str, Any] = Field(alias='model_config')
     agent_config: dict[str, Any]
-    system_prompt: str | None
+    prompt: dict[str, Any]
     tool_ids: list[str]
     mcp_ids: list[str]
     skill_ids: list[str]
@@ -81,7 +81,7 @@ def agent_to_response(agent: Any) -> AgentResponse:
         model_id=agent.model_id,
         model_config=agent.model_config or {},
         agent_config=agent.agent_config or {},
-        system_prompt=agent.system_prompt,
+        prompt=agent.prompt or {'system': None, 'developer': None},
         tool_ids=agent.tool_ids or [],
         mcp_ids=agent.mcp_ids or [],
         skill_ids=agent.skill_ids or [],

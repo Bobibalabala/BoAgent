@@ -18,7 +18,7 @@
 
 ## 运行时 spec 文件
 
-Agent 的运行时配置会同步保存到 `AI_DIR/agents/{agent_id}/draft/spec.json`。`AI_DIR` 默认值为 `.data`，相对路径相对于进程当前工作目录解析。spec 只包含运行时字段：`agent_id`、`name`、`description`、`agent_type`、`model_id`、`model_config`、`agent_config`、`system_prompt`、`tool_ids`、`mcp_ids` 和 `skill_ids`，不包含所有者、生命周期状态、启用状态、时间戳或 `spec_version`。
+Agent 的运行时配置会同步保存到 `AI_DIR/agents/{agent_id}/draft/spec.json`。`AI_DIR` 默认值为 `.data`，相对路径相对于进程当前工作目录解析。spec 由数据库 Agent 记录及其 `model_id` 关联的模型记录生成，顶层结构为 `agent_info`、`model`、`prompt`、`agent_config`、`tools`、`mcps` 和 `skills`。spec 不包含 `description`、`model_id`、所有者、启用状态、时间戳、删除时间或模型凭据。
 
 创建、修改和复制 Agent 时会生成或覆盖 spec；启用和禁用 Agent 不影响 spec；软删除 Agent 时会删除 spec；归档 Agent 时保持 spec 不变。后端服务启动时会为所有未软删除的 Agent（包括禁用和归档 Agent）生成或覆盖 spec，服务停止时会清理所有 Agent 的 draft spec。
 
@@ -50,14 +50,17 @@ Agent 的运行时配置会同步保存到 `AI_DIR/agents/{agent_id}/draft/spec.
   "agent_config": {
     "max_iterations": 10
   },
-  "system_prompt": "你是一个可靠的助手。",
+  "prompt": {
+    "system": "你是一个可靠的助手。",
+    "developer": null
+  },
   "tool_ids": [],
   "mcp_ids": [],
   "skill_ids": []
 }
 ```
 
-`model_id` 和 `system_prompt` 可以为空；`status`、`enabled`、`owner_id`、时间戳不接受客户端设置。配置字段必须是对象，资源绑定字段必须是字符串 ID 列表。
+`model_id` 可以为空；`prompt` 是包含 `system` 与 `developer` 的对象，缺省时系统填充 null 值；`status`、`enabled`、`owner_id`、时间戳不接受客户端设置。配置字段必须是对象，资源绑定字段必须是字符串 ID 列表。
 
 ### 更新
 
@@ -103,7 +106,10 @@ PATCH 只更新提交的字段，不能更新 `agent_id`、`owner_id`、`status`
   "agent_config": {
     "max_iterations": 10
   },
-  "system_prompt": "你是一个可靠的助手。",
+  "prompt": {
+    "system": "你是一个可靠的助手。",
+    "developer": null
+  },
   "tool_ids": [],
   "mcp_ids": [],
   "skill_ids": [],

@@ -1,0 +1,53 @@
+import { api } from '@/shared/utils/api'
+
+import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentValues, ModelListResponse } from './types'
+
+function toQuery(params: AgentListParams) {
+  const query = new URLSearchParams()
+  if (params.keyword?.trim()) query.set('keyword', params.keyword.trim())
+  if (params.page) query.set('page', String(params.page))
+  if (params.page_size) query.set('page_size', String(params.page_size))
+  const value = query.toString()
+  return value ? `?${value}` : ''
+}
+
+export const agentService = {
+  list(params: AgentListParams, token: string) {
+    return api.get<AgentListResponse>(`/agents/${toQuery(params)}`, token)
+  },
+
+  listModels(token: string) {
+    return api.get<ModelListResponse>('/models/', token)
+  },
+
+  get(agentId: string, token: string) {
+    return api.get<Agent>(`/agents/${encodeURIComponent(agentId)}`, token)
+  },
+
+  create(values: AgentValues, token: string) {
+    return api.post<Agent>('/agents/', values, token)
+  },
+
+  update(agentId: string, values: AgentMutationValues, token: string) {
+    return api.patch<Agent>(`/agents/${encodeURIComponent(agentId)}`, values, token)
+  },
+
+  duplicate(agentId: string, token: string) {
+    return api.post<Agent>(`/agents/${encodeURIComponent(agentId)}/duplicate`, undefined, token)
+  },
+
+  archive(agentId: string, token: string) {
+    return api.post<Agent>(`/agents/${encodeURIComponent(agentId)}/archive`, undefined, token)
+  },
+
+  remove(agentId: string, token: string) {
+    return api.delete<Agent>(`/agents/${encodeURIComponent(agentId)}`, token)
+  },
+}
+
+export const agentResourceService = {
+  async list(_kind: 'tool' | 'mcp' | 'skill', _token: string) {
+    // Resource catalog endpoints are not available yet; keep the selector boundary replaceable.
+    return []
+  },
+}

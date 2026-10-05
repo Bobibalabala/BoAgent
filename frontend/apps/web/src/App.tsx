@@ -8,6 +8,8 @@ import { AppHeader } from '@/components/layout/AppHeader'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { LoginPage } from '@/pages/login'
+import { AgentEditorPage } from '@/pages/agent-editor'
+import { AgentsPage } from '@/pages/agents'
 import { ModelAdminPage } from '@/pages/model-admin'
 import { ModelsPage } from '@/pages/models'
 import { NotFoundPage } from '@/pages/404'
@@ -45,6 +47,36 @@ function App() {
               <ProtectedRoute>
                 <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
                   <ModelsPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/agents"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <AgentsPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/agents/new"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <AgentEditorPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/agents/:agentId"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <AgentEditorPage />
                 </AppLayout>
               </ProtectedRoute>
             }

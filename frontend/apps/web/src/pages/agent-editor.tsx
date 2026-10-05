@@ -1,0 +1,84 @@
+import { ArrowLeft, LoaderCircle, Save, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { agentResourceService, agentService } from '@/features/agents/services'
+import { agentToValues, isAgentDirty, toAgentMutation } from '@/features/agents/stores'
+import type { Agent, AgentConfig, AgentModelConfig, AgentType, AgentValues, ModelOption, ResourceKind, ResourceOption } from '@/features/agents/types'
+import { AgentStatusBadge } from '@/features/agents/components/AgentStatusBadge'
+import { useAuthStore } from '@/shared/stores/auth'
+
+interface SectionProps { id: string; title: string; description: string; children: ReactNode }
+
+function Section({ id, title, description, children }: SectionProps) {
+  return <section id={id} className="scroll-mt-24 rounded-lg border bg-card p-5"><div className="mb-4"><h2 className="font-semibold">{title}</h2><p className="mt-1 text-sm text-muted-foreground">{description}</p></div>{children}</section>
+}
+
+interface ResourcePickerProps { kind: ResourceKind; selected: string[]; token: string; onChange: (ids: string[]) => void }
+
+function ResourcePicker({ kind, selected, token, onChange }: ResourcePickerProps) {
+  const [options, setOptions] = useState<ResourceOption[]>([])
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  useEffect(() => {
+    let active = true
+    void agentResourceService.list(kind, token).then((items) => { if (active) { setOptions(items); setState('ready') } }).catch(() => { if (active) setState('error') })
+    return () => { active = false }
+  }, [kind, token])
+  function toggle(id: string) { onChange(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]) }
+  return <div className="space-y-3">{selected.length > 0 && <div className="flex flex-wrap gap-2">{selected.map((id) => <button key={id} type="button" className="inline-flex items-center gap-1 rounded-md border bg-muted px-2 py-1 text-xs hover:bg-accent" onClick={() => toggle(id)}>{options.find((item) => item.id === id)?.name ?? id}<X className="h-3 w-3" /></button>)}</div>}{state === 'loading' && <p className="text-sm text-muted-foreground">正在加载资源…</p>}{state === 'error' && <p role="alert" className="text-sm text-muted-foreground">资源目录暂不可用</p>}{state === 'ready' && !options.length && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">暂无可用资源。资源目录接入后可在这里选择。</p>}{options.map((option) => <label key={option.id} className="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm hover:bg-muted/40"><input type="checkbox" checked={selected.includes(option.id)} onChange={() => toggle(option.id)} /><span><span className="block font-medium">{option.name}</span>{option.description && <span className="text-xs text-muted-foreground">{option.description}</span>}</span></label>)}</div>
+}
+
+const inputClass = 'mt-2 flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+
+function modelDisplayName(model: ModelOption) {
+  return model.model_alias?.trim() || model.model_name
+}
+
+
+export function AgentEditorPage() {
+  const { agentId } = useParams<{ agentId: string }>()
+  const token = useAuthStore((state) => state.accessToken)
+  const navigate = useNavigate()
+  const isCreate = !agentId
+  const [agent, setAgent] = useState<Agent | null>(null)
+  const [values, setValues] = useState<AgentValues>(agentToValues())
+  const [savedValues, setSavedValues] = useState<AgentValues>(agentToValues())
+  const [models, setModels] = useState<ModelOption[]>([])
+  const [modelError, setModelError] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(!isCreate)
+  const [isSaving, setIsSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const isDirty = useMemo(() => isAgentDirty(values, savedValues), [savedValues, values])
+  const canSave = Boolean(token) && !isSaving && isDirty && Boolean(values.name.trim())
+
+  useEffect(() => {
+    if (!token) return
+    void agentService.listModels(token).then((result) => setModels(result.items.filter((model) => model.enabled && model.model_kind === 'chat'))).catch((caught) => setModelError(caught instanceof Error ? caught.message : '模型列表加载失败'))
+  }, [token])
+  useEffect(() => {
+    if (!token || isCreate || !agentId) return
+    void agentService.get(agentId, token).then((result) => { setAgent(result); const next = agentToValues(result); setValues(next); setSavedValues(next) }).catch((caught) => setError(caught instanceof Error ? caught.message : '无法加载 Agent')).finally(() => setIsLoading(false))
+  }, [agentId, isCreate, token])
+  useEffect(() => { const handleBeforeUnload = (event: BeforeUnloadEvent) => { if (isDirty) { event.preventDefault(); event.returnValue = '' } }; window.addEventListener('beforeunload', handleBeforeUnload); return () => window.removeEventListener('beforeunload', handleBeforeUnload) }, [isDirty])
+
+  function update<Key extends keyof AgentValues>(key: Key, value: AgentValues[Key]) { setValues((current) => ({ ...current, [key]: value })) }
+  function updateModel<Key extends keyof AgentModelConfig>(key: Key, value: AgentModelConfig[Key] | undefined) { update('model_config', { ...values.model_config, [key]: value }) }
+  function updateAgent<Key extends keyof AgentConfig>(key: Key, value: AgentConfig[Key] | undefined) { update('agent_config', { ...values.agent_config, [key]: value }) }
+  function numberValue(value: string, integer = false) { if (!value.trim()) return undefined; const parsed = integer ? Number.parseInt(value, 10) : Number.parseFloat(value); return Number.isFinite(parsed) ? parsed : undefined }
+  function leave() { if (!isDirty || window.confirm('当前有未保存的更改，确定离开吗？')) navigate('/agents') }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(null)
+    if (!values.name.trim()) { setError('请输入 Agent 名称'); return }
+    if (!token) return
+    setIsSaving(true)
+    try { const result = isCreate ? await agentService.create(values, token) : await agentService.update(agentId as string, toAgentMutation(values), token); const saved = agentToValues(result); setAgent(result); setValues(saved); setSavedValues(saved); if (isCreate) navigate(`/agents/${result.agent_id}`, { replace: true }) } catch (caught) { setError(caught instanceof Error ? caught.message : '保存失败，请稍后重试') } finally { setIsSaving(false) }
+  }
+
+  if (isLoading) return <div className="py-16 text-center text-sm text-muted-foreground">正在加载 Agent…</div>
+  return <section className="mx-auto max-w-6xl space-y-5"><header className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur"><div className="flex items-center gap-3"><Button variant="ghost" size="icon" aria-label="返回 Agent 列表" onClick={leave}><ArrowLeft /></Button><div><h1 className="text-xl font-semibold">{isCreate ? '创建 Agent' : values.name || '编辑 Agent'}</h1><div className="flex items-center gap-2 text-xs text-muted-foreground">{agent && <AgentStatusBadge status={agent.status} />}{isDirty ? '有未保存更改' : '已保存'}</div></div></div><Button type="submit" form="agent-editor" disabled={!canSave}>{isSaving ? <LoaderCircle className="animate-spin" /> : <Save />}{isSaving ? '保存中…' : '保存'}</Button></header>{error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}<div className="grid gap-5 lg:grid-cols-[180px_1fr]"><nav className="hidden space-y-1 lg:block" aria-label="Agent 配置导航">{[['basic','基本信息'],['type','Agent 类型'],['model','模型'],['prompt','系统提示词'],['config','Agent 参数'],['tools','工具'],['mcp','MCP'],['skills','Skill']].map(([id, label]) => <a key={id} className="block rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground" href={`#${id}`}>{label}</a>)}</nav><form id="agent-editor" className="space-y-5" onSubmit={(event) => void handleSubmit(event)}><Section id="basic" title="基本信息" description="Agent 的名称和用途说明"><div className="space-y-4"><label className="block space-y-2 text-sm font-medium">名称 *<Input maxLength={100} value={values.name} onChange={(event) => update('name', event.target.value)} /></label><label className="block space-y-2 text-sm font-medium">描述<Textarea maxLength={500} value={values.description} onChange={(event) => update('description', event.target.value)} /></label></div></Section><Section id="type" title="Agent 类型" description="选择 Agent 的行为模式"><div className="grid gap-3 sm:grid-cols-2">{(['react', 'planning'] as AgentType[]).map((type) => <label key={type} className={`cursor-pointer rounded-lg border p-4 ${values.agent_type === type ? 'border-primary bg-primary/10' : 'hover:bg-muted/40'}`}><input className="sr-only" type="radio" name="agent_type" value={type} checked={values.agent_type === type} onChange={() => update('agent_type', type)} /><span className="font-medium">{type === 'react' ? 'ReAct Agent' : 'Planning Agent'}</span><span className="mt-1 block text-xs text-muted-foreground">{type === 'react' ? '根据任务逐步思考并按需调用工具。' : '先制定执行计划，再分阶段完成任务。'}</span></label>)}</div></Section><Section id="model" title="模型" description="从模型目录选择一个可用的对话模型">{modelError && <p role="alert" className="mb-3 text-sm text-destructive">{modelError}</p>}{!modelError && !models.length && <p className="mb-3 rounded-md border border-dashed p-4 text-sm text-muted-foreground">暂无可用的对话模型，请先在模型管理中启用模型。</p>}<label className="block text-sm font-medium">基础模型<select className={inputClass} value={values.model_id} onChange={(event) => update('model_id', event.target.value)}><option value="">暂不选择</option>{models.map((model) => <option key={model.model_id} value={model.model_id}>{modelDisplayName(model)}</option>)}</select></label><div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Temperature<Input type="number" min="0" step="0.1" value={values.model_config.temperature ?? ''} onChange={(event) => updateModel('temperature', numberValue(event.target.value))} /></label><label className="text-sm font-medium">Top P<Input type="number" min="0" max="1" step="0.05" value={values.model_config.top_p ?? ''} onChange={(event) => updateModel('top_p', numberValue(event.target.value))} /></label><label className="text-sm font-medium">最大输出 Token<Input type="number" min="1" step="1" value={values.model_config.max_tokens ?? ''} onChange={(event) => updateModel('max_tokens', numberValue(event.target.value, true))} /></label><label className="text-sm font-medium">请求超时（秒）<Input type="number" min="1" step="1" value={values.model_config.timeout ?? ''} onChange={(event) => updateModel('timeout', numberValue(event.target.value))} /></label><label className="text-sm font-medium">最大重试次数<Input type="number" min="0" step="1" value={values.model_config.retry_policy?.max_retries ?? ''} onChange={(event) => updateModel('retry_policy', { ...values.model_config.retry_policy, max_retries: numberValue(event.target.value, true) })} /></label></div><label className="mt-4 flex items-center justify-between rounded-md border p-3 text-sm"><span><span className="block font-medium">启用 Thinking</span><span className="text-xs text-muted-foreground">使用模型的深度思考能力</span></span><input type="checkbox" checked={values.model_config.thinking?.enabled ?? false} onChange={(event) => updateModel('thinking', { ...values.model_config.thinking, enabled: event.target.checked })} /></label><label className="mt-4 block text-sm font-medium">Thinking 强度<select className={inputClass} value={values.model_config.thinking?.effort ?? ''} onChange={(event) => updateModel('thinking', { ...values.model_config.thinking, effort: event.target.value ? event.target.value as 'low' | 'medium' | 'high' : undefined })}><option value="">默认</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label></Section><Section id="prompt" title="系统提示词" description="定义 Agent 的角色、行为和回答边界"><Textarea className="min-h-56" maxLength={20000} value={values.system_prompt} onChange={(event) => update('system_prompt', event.target.value)} /><p className="mt-1 text-right text-xs text-muted-foreground">{values.system_prompt.length} / 20,000</p></Section><Section id="config" title="Agent 参数" description="配置 Agent 的执行行为"><label className="block text-sm font-medium">最大迭代次数<Input type="number" min="1" max="100" step="1" value={values.agent_config.max_iterations ?? ''} onChange={(event) => updateAgent('max_iterations', numberValue(event.target.value, true))} /></label><p className="mt-1 text-xs text-muted-foreground">限制一次任务中 Agent 的最大循环次数。</p></Section><Section id="tools" title="工具" description="为 Agent 选择可以调用的工具"><ResourcePicker kind="tool" selected={values.tool_ids} token={token ?? ''} onChange={(ids) => update('tool_ids', ids)} /></Section><Section id="mcp" title="MCP" description="连接外部 MCP 服务，为 Agent 提供额外能力"><ResourcePicker kind="mcp" selected={values.mcp_ids} token={token ?? ''} onChange={(ids) => update('mcp_ids', ids)} /></Section><Section id="skills" title="Skill" description="添加可复用的行为和知识能力"><ResourcePicker kind="skill" selected={values.skill_ids} token={token ?? ''} onChange={(ids) => update('skill_ids', ids)} /></Section></form></div></section>
+}

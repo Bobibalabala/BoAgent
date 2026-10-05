@@ -32,6 +32,12 @@ class AgentORM(Base):
         server_default='draft',
         nullable=False,
     )
+    agent_type: Mapped[str] = mapped_column(
+        String(20),
+        default='react',
+        server_default='react',
+        nullable=False,
+    )
     model_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     model_config: Mapped[dict[str, Any]] = mapped_column(
         JSON,

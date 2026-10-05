@@ -116,6 +116,37 @@ The agents module SHALL store `published` as a valid status value but SHALL NOT 
 - **WHEN** a client calls a publish action under the Agent API
 - **THEN** no publish operation is provided by this change
 
-#### Scenario: Edit-state data remains mutable
-- **WHEN** a future release feature is not present and a user edits an Agent
-- **THEN** the system treats the row as mutable edit-state data and resets its status to `draft`
+
+### Requirement: Agent edit-state must persist a selectable behavior type
+The Agent edit-state API and storage SHALL persist `agent_type` as either `react` or `planning`, SHALL default it to `react` for new and migrated records, and SHALL copy it when an Agent is duplicated.
+
+#### Scenario: Create Agent with default type
+- **WHEN** a client creates an Agent without supplying `agent_type`
+- **THEN** the system stores and returns `agent_type` as `react`
+
+#### Scenario: Create Agent with planning type
+- **WHEN** a client creates an Agent with `agent_type` set to `planning`
+- **THEN** the system stores and returns `planning` while keeping the new Agent in `draft` status
+
+#### Scenario: Invalid Agent type is rejected
+- **WHEN** a client supplies an `agent_type` other than `react` or `planning`
+- **THEN** the request is rejected with validation failure before persistence
+
+#### Scenario: Duplicate preserves Agent type
+- **WHEN** an authorized user duplicates an Agent
+- **THEN** the new draft retains the source Agent's `agent_type`
+
+#### Scenario: Editing Agent type resets status
+- **WHEN** an authorized user changes `agent_type` on a published Agent
+- **THEN** the saved Agent status is reset to `draft`
+
+### Requirement: Agent management web UI must consume lifecycle operations
+The Agent web UI SHALL consume the authenticated Agent list, create, detail, update, duplicate, archive, and soft-delete operations through protected management routes, and SHALL refresh or reconcile list data after successful mutations without exposing unsupported publish, run, share, restore, or execution-history actions.
+
+#### Scenario: Successful lifecycle mutation refreshes list
+- **WHEN** a user successfully duplicates, archives, or soft-deletes an Agent from the web UI
+- **THEN** the UI refreshes the current list and reflects the server result
+
+#### Scenario: Agent editor exposes structured choices
+- **WHEN** a user creates or edits an Agent
+- **THEN** the UI selects an available chat model from the public model catalog, exposes typed model and Agent parameter controls, and persists the selected Agent type

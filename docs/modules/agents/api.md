@@ -34,6 +34,7 @@
 {
   "name": "我的 Agent",
   "description": "用于日常问答",
+  "agent_type": "react",
   "model_id": "model.example",
   "model_config": {
     "temperature": 0.7,
@@ -78,6 +79,7 @@ PATCH 只更新提交的字段，不能更新 `agent_id`、`owner_id`、`status`
   "name": "我的 Agent",
   "description": "用于日常问答",
   "status": "draft",
+  "agent_type": "react",
   "model_id": "model.example",
   "model_config": {
     "temperature": 0.7,

@@ -24,6 +24,7 @@ def test_create_and_update_agent(client: TestClient) -> None:
         headers=headers,
         json={
             'name': 'Assistant',
+            'agent_type': 'planning',
             'model_config': {'temperature': 0.7},
             'agent_config': {'max_iterations': 10},
         },
@@ -32,6 +33,7 @@ def test_create_and_update_agent(client: TestClient) -> None:
     assert response.status_code == 200
     agent_id = response.json()['data']['agent_id']
     assert response.json()['data']['status'] == 'draft'
+    assert response.json()['data']['agent_type'] == 'planning'
 
     response = client.patch(
         f'/api/v1/agents/{agent_id}',
@@ -52,6 +54,7 @@ def test_non_owner_cannot_access_agent(client: TestClient, db_manager) -> None:
                     owner_id='user.normal',
                     name='Owned',
                     status='draft',
+                    agent_type='react',
                     model_config={},
                     agent_config={},
                     tool_ids=[],

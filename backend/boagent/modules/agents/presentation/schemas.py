@@ -8,6 +8,7 @@ from pydantic import ConfigDict
 from pydantic import Field
 
 AgentStatus = Literal['draft', 'published', 'archived']
+AgentType = Literal['react', 'planning']
 
 
 class AgentCreateRequest(BaseModel):
@@ -17,6 +18,7 @@ class AgentCreateRequest(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
+    agent_type: AgentType = 'react'
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] = Field(default_factory=dict, alias='model_config')
     agent_config: dict[str, Any] = Field(default_factory=dict)
@@ -33,6 +35,7 @@ class AgentUpdateRequest(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
+    agent_type: AgentType | None = None
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] | None = Field(default=None, alias='model_config')
     agent_config: dict[str, Any] | None = None
@@ -52,6 +55,7 @@ class AgentResponse(BaseModel):
     name: str
     description: str | None
     status: AgentStatus
+    agent_type: AgentType
     model_id: str | None
     model_parameters: dict[str, Any] = Field(alias='model_config')
     agent_config: dict[str, Any]
@@ -71,6 +75,7 @@ def agent_to_response(agent: Any) -> AgentResponse:
         name=agent.name,
         description=agent.description,
         status=agent.status,
+        agent_type=agent.agent_type,
         model_id=agent.model_id,
         model_config=agent.model_config or {},
         agent_config=agent.agent_config or {},

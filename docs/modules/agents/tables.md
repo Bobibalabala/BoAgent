@@ -13,6 +13,7 @@
 | `name` | VARCHAR(100) | NOT NULL | Agent 名称 |
 | `description` | VARCHAR(500) | NULL | Agent 描述 |
 | `status` | VARCHAR(20) | NOT NULL | `draft`、`published`、`archived`；创建默认为 `draft` |
+| `agent_type` | VARCHAR(20) | NOT NULL | Agent 行为类型：`react` 或 `planning`；默认 `react` |
 | `model_id` | VARCHAR(32) | NULL | 模型目录 ID；草稿阶段允许为空 |
 | `model_config` | JSON | NOT NULL | 模型参数对象，如 `temperature`、`top_k` |
 | `agent_config` | JSON | NOT NULL | Agent 参数对象，如 `max_iterations` |

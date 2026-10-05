@@ -75,6 +75,7 @@ def _agent(
         name=name,
         description=description,
         status=status,
+        agent_type='react',
         model_config={},
         agent_config={},
         tool_ids=[],

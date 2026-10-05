@@ -1,0 +1,97 @@
+export type AgentStatus = 'draft' | 'published' | 'archived'
+export type AgentType = 'react' | 'planning'
+
+export interface AgentModelConfig {
+  temperature?: number
+  top_p?: number
+  max_tokens?: number
+  timeout?: number
+  retry_policy?: { max_retries?: number }
+  thinking?: { enabled?: boolean; effort?: 'low' | 'medium' | 'high' }
+}
+
+export interface AgentConfig {
+  max_iterations?: number
+  [key: string]: unknown
+}
+
+export interface ModelOption {
+  model_id: string
+  provider: string
+  model_kind: string
+  model_name: string
+  model_alias: string | null
+  description: string | null
+  enabled: boolean
+}
+
+export interface ModelListResponse {
+  items: ModelOption[]
+}
+
+export interface Agent {
+  agent_id: string
+  owner_id: string
+  name: string
+  description: string | null
+  status: AgentStatus
+  agent_type: AgentType
+  model_id: string | null
+  model_config: AgentModelConfig
+  agent_config: AgentConfig
+  system_prompt: string | null
+  tool_ids: string[]
+  mcp_ids: string[]
+  skill_ids: string[]
+  created_at: number
+  updated_at: number
+}
+
+export interface AgentListParams {
+  keyword?: string
+  page?: number
+  page_size?: number
+}
+
+export interface AgentListResponse {
+  items: Agent[]
+  total: number
+}
+
+export interface AgentValues {
+  name: string
+  description: string
+  agent_type: AgentType
+  model_id: string
+  model_config: AgentModelConfig
+  agent_config: AgentConfig
+  system_prompt: string
+  tool_ids: string[]
+  mcp_ids: string[]
+  skill_ids: string[]
+}
+
+export type AgentMutationValues = {
+  name?: string
+  description?: string | null
+  agent_type?: AgentType
+  model_id?: string | null
+  model_config?: AgentModelConfig
+  agent_config?: AgentConfig
+  system_prompt?: string | null
+  tool_ids?: string[]
+  mcp_ids?: string[]
+  skill_ids?: string[]
+}
+
+export type ResourceKind = 'tool' | 'mcp' | 'skill'
+
+export interface ResourceOption {
+  id: string
+  name: string
+  description?: string | null
+}
+
+export interface ResourceService {
+  list(kind: ResourceKind, token: string): Promise<ResourceOption[]>
+}

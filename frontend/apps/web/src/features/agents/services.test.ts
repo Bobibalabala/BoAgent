@@ -1,0 +1,49 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { agentService } from './services'
+
+function envelope<T>(data: T) {
+  return new Response(JSON.stringify({ code: 0, message: 'ok', request_id: 'req', data, timestamp: '' }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+describe('agentService', () => {
+  it('builds a paginated keyword query', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ items: [], total: 0 }))
+    await agentService.list({ keyword: '  support  ', page: 2, page_size: 10 }, 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/v1/agents/?keyword=support&page=2&page_size=10')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'GET' }))
+  })
+
+  it('loads the public model catalog for selection', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ items: [] }))
+    await agentService.listModels('token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/v1/models/')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'GET' }))
+  })
+
+  it('sends editable fields when updating', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ agent_id: 'agent.1' }))
+    await agentService.update('agent.1', { name: 'Updated', model_config: { temperature: 0.5 } }, 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/v1/agents/agent.1')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Updated', model_config: { temperature: 0.5 } }),
+    }))
+  })
+
+  it('uses lifecycle action endpoints', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(envelope({ agent_id: 'agent.2' }))
+      .mockResolvedValueOnce(envelope({ agent_id: 'agent.1' }))
+      .mockResolvedValueOnce(envelope({ agent_id: 'agent.1' }))
+    await agentService.duplicate('agent.1', 'token')
+    await agentService.archive('agent.1', 'token')
+    await agentService.remove('agent.1', 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/agents/agent.1/duplicate')
+    expect(fetchMock.mock.calls[1]?.[0]).toContain('/agents/agent.1/archive')
+    expect(fetchMock.mock.calls[2]?.[1]).toEqual(expect.objectContaining({ method: 'DELETE' }))
+  })
+})

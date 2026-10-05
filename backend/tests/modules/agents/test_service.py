@@ -18,6 +18,7 @@ async def test_create_agent_forces_owner_and_draft(
             actor_id='user.one',
             name='  Assistant  ',
             description=' desc ',
+            agent_type='planning',
             model_id=None,
             model_config={'temperature': 0.7},
             agent_config={'max_iterations': 10},
@@ -31,6 +32,7 @@ async def test_create_agent_forces_owner_and_draft(
     assert agent.name == 'Assistant'
     assert agent.description == 'desc'
     assert agent.status == 'draft'
+    assert agent.agent_type == 'planning'
     assert agent.model_config == {'temperature': 0.7}
 
 
@@ -71,6 +73,7 @@ async def test_duplicate_copies_configuration_for_new_owner(
 ) -> None:
     async with async_session_factory() as session:
         source = _agent('agent.saved', 'user.one')
+        source.agent_type = 'planning'
         source.model_id = 'model.one'
         source.model_config = {'temperature': 0.5}
         source.agent_config = {'max_iterations': 5}
@@ -88,6 +91,7 @@ async def test_duplicate_copies_configuration_for_new_owner(
     assert duplicate.owner_id == 'user.two'
     assert duplicate.name == 'Assistant-复制版'
     assert duplicate.status == 'draft'
+    assert duplicate.agent_type == 'planning'
     assert duplicate.model_id == 'model.one'
     assert duplicate.model_config == {'temperature': 0.5}
     assert duplicate.agent_config == {'max_iterations': 5}
@@ -106,6 +110,7 @@ def _agent(
         name='Assistant',
         description=None,
         status=status,
+        agent_type='react',
         model_config={},
         agent_config={},
         tool_ids=[],

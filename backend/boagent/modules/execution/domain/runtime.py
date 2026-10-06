@@ -1,0 +1,38 @@
+"""Execution 运行时装配对象。"""
+
+from dataclasses import dataclass
+from typing import Any
+
+from boagent.core.aicore.agent import AgentRuntime
+from boagent.core.aicore.model.protocol import LangChainModel
+
+
+@dataclass(frozen=True, slots=True)
+class AgentAssembly:
+    """保存一次 Agent 装配产生的模型和运行时。"""
+
+    agent_id: str
+    agent_type: str
+    version: str
+    model: LangChainModel
+    runtime: AgentRuntime
+
+
+@dataclass(frozen=True, slots=True)
+class TurnContext:
+    """保存一次 turn 的关联标识和用户输入。"""
+
+    session_id: str
+    run_id: str
+    agent_id: str
+    message: str
+    mode: str
+    version: str
+
+
+@dataclass(frozen=True, slots=True)
+class TurnEvent:
+    """保存一个尚未编码为 SSE 的平台 turn 事件。"""
+
+    kind: str
+    data: dict[str, Any]

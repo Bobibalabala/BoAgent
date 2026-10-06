@@ -1,0 +1,121 @@
+## ADDED Requirements
+
+### Requirement: Agent turn APIs SHALL stream execution events over SSE
+The system SHALL provide authenticated `POST /api/v1/agents/{agent_id}/turn/debug` and `POST /api/v1/agents/{agent_id}/turn/stream` endpoints. Both endpoints SHALL use the same execution pipeline and return `text/event-stream`; debug mode MAY include additional redacted diagnostic events while stream mode SHALL expose only public execution events.
+
+#### Scenario: Start a debug turn
+- **WHEN** an authorized caller posts a valid message to an Agent debug turn endpoint
+- **THEN** the response is an SSE stream driven by the common Agent execution pipeline
+
+#### Scenario: Start a normal streaming turn
+- **WHEN** an authorized caller posts a valid message to an Agent stream turn endpoint
+- **THEN** the response is an SSE stream driven by the common Agent execution pipeline
+
+#### Scenario: Reject an unauthorized Agent turn
+- **WHEN** a caller cannot manage or execute the requested Agent
+- **THEN** the system rejects the request before opening an execution event stream
+
+### Requirement: Turn execution SHALL establish session and run identities
+A turn request MAY contain a `session_id`. The system SHALL preserve a supplied session identifier or generate one before execution when absent, SHALL generate a distinct `run_id` for every turn, and SHALL include both values in every emitted turn event. In this capability, `session_id` SHALL be an association key only and SHALL NOT imply persisted history.
+
+#### Scenario: Generate a missing session identifier
+- **WHEN** a turn request omits `session_id`
+- **THEN** the first and all subsequent events contain the newly generated `session_id` and the turn's `run_id`
+
+#### Scenario: Preserve a supplied session identifier
+- **WHEN** a turn request includes a valid `session_id`
+- **THEN** every event contains that same identifier and a newly generated `run_id`
+
+#### Scenario: Do not load session history yet
+- **WHEN** two requests use the same `session_id` before conversation persistence is implemented
+- **THEN** each turn uses only its explicitly built current context and does not infer prior messages from the identifier
+
+### Requirement: Context management SHALL organize messages before Agent invocation
+Execution SHALL build an ordered platform message sequence before calling AgentRuntime. Prompt configuration, future history and memory sources, and the current human input SHALL be context inputs and SHALL NOT be Agent construction options. The first implementation SHALL include configured prompt messages and the current human message while leaving history and memory empty.
+
+#### Scenario: Build context with configured prompts
+- **WHEN** a spec contains system or developer prompt content and a caller submits a user message
+- **THEN** the context manager places the configured prompt messages before the current human message
+
+#### Scenario: Omit empty prompt messages
+- **WHEN** one or more configured prompt values are null or blank
+- **THEN** the context manager omits those empty messages and still appends the current human message
+
+#### Scenario: Agent construction does not receive prompt
+- **WHEN** execution assembles an Agent and later builds a turn context
+- **THEN** prompt content is supplied through the AgentRuntime message sequence and is not passed as an Agent Creator construction option
+
+### Requirement: SSE chunks SHALL use a stable event envelope
+Every emitted turn event SHALL be encoded as SSE with event type `turn.chunk`. Its JSON data SHALL contain exactly the common routing fields `schema_version`, `event_id`, `run_id`, `session_id`, `seq`, `kind`, `data`, and `timestamp`. The SSE `id` SHALL equal `event_id`, and `seq` SHALL increase monotonically within one run.
+
+#### Scenario: Encode a turn event
+- **WHEN** execution emits a normalized event
+- **THEN** the API writes `event: turn.chunk`, an `id` matching the JSON `event_id`, and a JSON `data` payload containing the common envelope fields
+
+#### Scenario: Preserve event ordering
+- **WHEN** multiple events are emitted during one run
+- **THEN** their `seq` values are strictly increasing in delivery order
+
+### Requirement: Turn streams SHALL represent AI messages and usage
+The public event protocol SHALL support `message.started`, `message.delta`, `message.completed`, and `usage`. AI text and permitted reasoning increments SHALL use delta fields; complete message events SHALL carry the assembled message and finish reason; Token usage SHALL be a separate event with input, output, total, optional reasoning Token counts, and a final indicator.
+
+#### Scenario: Stream AI text increments
+- **WHEN** AgentRuntime produces AI text chunks
+- **THEN** the API emits ordered `message.delta` events identifying the AI message and carrying `content_delta`
+
+#### Scenario: Emit a completed AI message
+- **WHEN** an AI response finishes
+- **THEN** the API emits `message.completed` containing the message identifier, assistant role, complete content, tool calls, and finish reason
+
+#### Scenario: Emit final usage
+- **WHEN** final model usage becomes available
+- **THEN** the API emits a `usage` event containing normalized token counts and `final` equal to true
+
+#### Scenario: Limit reasoning visibility
+- **WHEN** the runtime produces reasoning content
+- **THEN** stream mode does not expose private reasoning by default and debug mode only exposes reasoning allowed by the configured public diagnostic policy
+
+### Requirement: Turn streams SHALL represent tool calls and tool results
+The public event protocol SHALL define `tool.call.delta`, `tool.call.completed`, and `tool.message` events. Argument deltas SHALL remain string fragments until a completed tool call provides a complete argument object. Tool result events SHALL correlate to the originating call and state completion or failure.
+
+#### Scenario: Stream tool call arguments
+- **WHEN** AgentRuntime produces an incremental tool call
+- **THEN** the API emits `tool.call.delta` with message ID, tool call ID, index, optional name, and `arguments_delta`
+
+#### Scenario: Complete a tool call
+- **WHEN** the runtime has the full tool name and arguments
+- **THEN** the API emits `tool.call.completed` with the complete structured arguments
+
+#### Scenario: Emit a tool result
+- **WHEN** a tool invocation returns or fails
+- **THEN** the API emits `tool.message` with message ID, tool call ID, tool name, content, and a completed or failed status
+
+#### Scenario: Do not fabricate tool events
+- **WHEN** the current Agent is assembled without tools and the runtime emits no tool activity
+- **THEN** the API emits no tool call or tool result events
+
+### Requirement: Turn streams SHALL expose terminal lifecycle events
+Each accepted execution SHALL emit `run.started` before Agent output and exactly one terminal `run.completed`, `run.failed`, or `run.cancelled` outcome when the connection remains writable. Public failure events SHALL contain a stable error code, redacted message, and retryability flag.
+
+#### Scenario: Complete a run
+- **WHEN** AgentRuntime finishes successfully
+- **THEN** the stream emits `run.completed` after final message and usage events
+
+#### Scenario: Fail a run safely
+- **WHEN** assembly or runtime execution fails after the SSE stream starts
+- **THEN** the stream emits `run.failed` without credentials, complete prompts, request headers, or unfiltered provider exception text
+
+#### Scenario: Cancel after client disconnect
+- **WHEN** the client disconnects while AgentRuntime is still streaming
+- **THEN** the system cancels the active runtime operation and releases turn-scoped resources without assuming a cancellation event reached the disconnected client
+
+### Requirement: SSE reconnect and replay SHALL remain unsupported
+The first turn streaming implementation SHALL NOT persist turn events, process `Last-Event-ID`, replay partial output, or automatically restart a partially streamed Agent run. Event IDs and sequence numbers SHALL be informational and forward-compatible only.
+
+#### Scenario: Client reconnects after a partial stream
+- **WHEN** a client disconnects after receiving some events and submits another turn request
+- **THEN** the system creates a new `run_id` and executes a new turn rather than resuming the old event sequence
+
+#### Scenario: Ignore unsupported replay header
+- **WHEN** a request includes `Last-Event-ID`
+- **THEN** the system does not claim to replay prior events and does not reuse the prior run identity

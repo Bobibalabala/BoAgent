@@ -20,6 +20,7 @@ from boagent.core.logging import setup_logging
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
 from boagent.core.middleware.session import SessionMiddleware
 from boagent.modules.agents.presentation.router import router as agents_router
+from boagent.modules.execution.presentation.router import router as execution_router
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 from boagent.modules.models.infrastructure.repo import ModelRepository
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(users_router)
     app.include_router(models_router)
     app.include_router(agents_router)
+    app.include_router(execution_router)
 
     @app.get('/health')
     def health(request: Request) -> Envelope:

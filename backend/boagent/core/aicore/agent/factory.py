@@ -12,6 +12,7 @@ from boagent.core.aicore.agent.errors import AgentInitializationError
 from boagent.core.aicore.agent.protocol import AgentCreator
 from boagent.core.aicore.agent.protocol import AgentTool
 from boagent.core.aicore.agent.registry import AgentRegistry
+from boagent.core.aicore.agent.runtime import as_runtime
 from boagent.core.aicore.agent.types import AgentType
 
 
@@ -22,7 +23,7 @@ def _create_react_agent(
 ) -> Any:
     """使用 LangChain 工厂创建 React Agent。"""
     try:
-        return create_agent(model=model, tools=tools, **options)
+        return as_runtime(create_agent(model=model, tools=tools, **options))
     except Exception as exc:
         raise AgentInitializationError(
             'failed to initialize react agent'
@@ -36,7 +37,7 @@ def _create_planning_agent(
 ) -> Any:
     """使用 DeepAgents 工厂创建 Planning Agent。"""
     try:
-        return create_deep_agent(model=model, tools=tools, **options)
+        return as_runtime(create_deep_agent(model=model, tools=tools, **options))
     except Exception as exc:
         raise AgentInitializationError(
             'failed to initialize planning agent'

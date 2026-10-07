@@ -78,6 +78,31 @@ def test_openai_compatible_builder_maps_thinking_without_options(monkeypatch):
     assert constructor.call_args.kwargs['reasoning_effort'] == 'high'
 
 
+def test_openai_compatible_builder_disables_thinking(monkeypatch):
+    """测试 OpenAI-compatible Builder 显式关闭 thinking。"""
+    constructor = MagicMock(return_value=object())
+    monkeypatch.setattr(
+        openai_compatible,
+        'OpenAICompatibleChatModel',
+        constructor,
+    )
+
+    openai_compatible.build_chat(ModelConfig(
+        provider='openai_compatible',
+        model_kind='chat',
+        model_name='deepseek-flash',
+        base_url='https://api.deepseek.com',
+        thinking=ThinkingConfig(enabled=False, effort='high'),
+    ))
+
+    assert constructor.call_args.kwargs['extra_body'] == {
+        'thinking': {
+            'type': 'disabled',
+        },
+    }
+    assert 'reasoning_effort' not in constructor.call_args.kwargs
+
+
 def test_openai_compatible_rejects_duplicate_thinking_options(monkeypatch):
     """测试 provider thinking 参数不能与统一配置重复。"""
     constructor = MagicMock(return_value=object())

@@ -23,7 +23,7 @@ def _generation_kwargs(config: ModelConfig) -> dict[str, object]:
 
 def _thinking_kwargs(config: ModelConfig) -> dict[str, object]:
     """将 OpenAI-compatible thinking 配置转换为服务参数。"""
-    if config.thinking is None or not config.thinking.enabled:
+    if config.thinking is None:
         return {}
 
     extra_body = config.options.get('extra_body', {})
@@ -34,15 +34,16 @@ def _thinking_kwargs(config: ModelConfig) -> dict[str, object]:
             'thinking must be configured through ModelConfig.thinking'
         )
 
+    thinking_type = 'enabled' if config.thinking.enabled else 'disabled'
     kwargs: dict[str, object] = {
         'extra_body': {
             **extra_body,
             'thinking': {
-                'type': 'enabled',
+                'type': thinking_type,
             },
         },
     }
-    if config.thinking.effort is not None:
+    if config.thinking.enabled and config.thinking.effort is not None:
         kwargs['reasoning_effort'] = config.thinking.effort
     return kwargs
 

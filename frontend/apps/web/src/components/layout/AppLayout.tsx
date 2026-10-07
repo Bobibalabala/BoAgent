@@ -8,12 +8,12 @@ interface AppLayoutProps {
 
 export function AppLayout({ header, sidebar, children }: AppLayoutProps) {
   return (
-    <div className="relative flex min-h-screen flex-col bg-background">
+    <div className="relative flex h-screen flex-col overflow-hidden bg-background">
       {header}
-      <div className="flex-1 flex">
+      <div className="flex min-h-0 flex-1">
         {sidebar}
-        <main className="flex-1 overflow-auto">
-          <div className="container py-6">
+        <main className="min-h-0 flex-1 overflow-auto">
+          <div className="container h-full min-h-0 py-6">
             {children}
           </div>
         </main>

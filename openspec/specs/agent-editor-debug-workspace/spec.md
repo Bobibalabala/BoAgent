@@ -1,0 +1,141 @@
+## ADDED Requirements
+
+### Requirement: Agent editor SHALL provide a separate debug workspace
+The Agent editor SHALL present configuration and debug conversation areas as independent workspaces. On desktop-sized viewports they SHALL appear side by side; each area SHALL maintain its own state and the debug stream SHALL NOT mutate unsaved editor values.
+
+#### Scenario: Open an existing Agent editor
+- **WHEN** an authorized user opens an existing Agent editor
+- **THEN** the page displays the saved Agent configuration and an independent debug conversation area
+
+#### Scenario: Edit while debugging
+- **WHEN** the user changes a configuration field while a debug stream is running
+- **THEN** the editor marks the configuration dirty without changing already received debug messages or the active stream state
+
+#### Scenario: Debug while editing
+- **WHEN** the user receives debug output while configuration fields contain unsaved changes
+- **THEN** the debug output remains visible and the editor values remain unchanged
+
+### Requirement: New Agents SHALL be saved before debug
+The editor SHALL disable debug submission until a newly created Agent has been successfully saved and the server has returned an `agent_id`. Debugging SHALL use the latest saved draft configuration and SHALL NOT implicitly save unsaved editor values.
+
+#### Scenario: Debug a new unsaved Agent
+- **WHEN** the user opens the new Agent editor before the first successful save
+- **THEN** the debug composer and debug submission control are disabled and the page explains that saving is required first
+
+#### Scenario: Unlock debug after save
+- **WHEN** a new Agent is saved successfully
+- **THEN** the editor receives the returned `agent_id`, navigates to the Agent editor route, and enables the debug workspace without clearing the form state
+
+#### Scenario: Debug with unsaved changes
+- **WHEN** an existing Agent has unsaved configuration changes and the user submits a debug message
+- **THEN** the request executes the latest saved draft and the UI indicates that unsaved changes are not included
+
+### Requirement: Debug client SHALL consume POST SSE events
+The frontend SHALL call the authenticated debug turn endpoint with `fetch` and a POST body, parse the `text/event-stream` response incrementally across arbitrary network chunk boundaries, and expose cancellation through `AbortController`.
+
+#### Scenario: Start a debug request
+- **WHEN** the user submits a non-empty debug message for a saved Agent
+- **THEN** the client sends `POST /api/v1/agents/{agent_id}/turn/debug` with the message and authorization token and starts consuming SSE events
+
+#### Scenario: Parse split SSE data
+- **WHEN** one SSE event is split across multiple readable stream chunks
+- **THEN** the client buffers the partial text and emits one parsed event only after the event delimiter is complete
+
+#### Scenario: Cancel a running request
+- **WHEN** the user cancels an active debug request
+- **THEN** the client aborts the request, stops accepting further events for that run, and returns the composer to an available state
+
+#### Scenario: Handle failed response
+- **WHEN** the debug endpoint returns a non-success response or a response without a readable body
+- **THEN** the debug workspace shows a sanitized request error and does not create a completed assistant message
+
+### Requirement: Frontend SHALL reuse a server-issued session identifier
+The frontend SHALL omit `session_id` from the first debug request, SHALL store the `session_id` received in a valid SSE envelope, and SHALL include only that stored value in subsequent requests. The frontend MUST NOT generate session identifiers.
+
+#### Scenario: Start the first debug turn
+- **WHEN** the debug workspace has no server-issued session identifier
+- **THEN** the request body omits `session_id`
+
+#### Scenario: Reuse the server session
+- **WHEN** the server returns a valid envelope containing `session_id` and the user starts another turn
+- **THEN** the next request includes exactly that server-issued `session_id`
+
+#### Scenario: Do not manufacture an identifier
+- **WHEN** the debug workspace starts with no session identifier
+- **THEN** the frontend does not call UUID, timestamp, or random identifier generation for the session
+
+#### Scenario: Reject inconsistent run identity
+- **WHEN** events within one stream contain different `session_id` or `run_id` values after the first valid event
+- **THEN** the client stops aggregating that stream and reports a protocol error
+
+### Requirement: Debug messages SHALL aggregate normalized runtime events
+The debug workspace SHALL aggregate runtime envelopes into distinct human, AI, reasoning, tool-call, tool-result, usage, status, completed, failed, and cancelled presentation states. Incremental content SHALL update an existing logical message instead of creating one message per chunk.
+
+#### Scenario: Render human input
+- **WHEN** a debug request is accepted
+- **THEN** the workspace displays the submitted text as one human message
+
+#### Scenario: Aggregate AI deltas
+- **WHEN** multiple `message.delta` events identify the same assistant message
+- **THEN** the workspace appends their content in delivery order to one AI message
+
+#### Scenario: Display reasoning separately
+- **WHEN** a message delta contains an allowed `reasoning_delta`
+- **THEN** the workspace displays the reasoning content separately from the final AI answer and keeps it collapsed by default
+
+#### Scenario: Aggregate tool calls and results
+- **WHEN** tool call delta, completion, or result events are received
+- **THEN** the workspace correlates them by tool call identifier and displays arguments and result status separately from AI text
+
+#### Scenario: Display usage
+- **WHEN** a usage event is received
+- **THEN** the workspace updates token usage for the active run without presenting credentials or raw provider diagnostics
+
+#### Scenario: Display terminal state
+- **WHEN** `run.completed`, `run.failed`, or `run.cancelled` is received
+- **THEN** the workspace marks the active run terminal, preserves received messages, and makes a subsequent message possible
+
+### Requirement: Debug viewport SHALL pause and resume automatic scrolling
+The debug message viewport SHALL automatically follow new output while the user is near its bottom. When the user scrolls upward beyond a defined threshold, it SHALL continue collecting output without moving the viewport and SHALL show a control to jump to the latest output.
+
+#### Scenario: Follow output at bottom
+- **WHEN** new output arrives while the viewport is within the bottom threshold
+- **THEN** the viewport scrolls to the latest output
+
+#### Scenario: Pause while reading history
+- **WHEN** the user scrolls upward beyond the bottom threshold while output continues
+- **THEN** new messages are collected but the viewport remains at the user-selected position
+
+#### Scenario: Jump to latest
+- **WHEN** the user activates the down-arrow control for unread output
+- **THEN** the viewport scrolls to the latest message, clears the unread indicator, and resumes automatic following
+
+#### Scenario: Resume at bottom
+- **WHEN** the user manually scrolls back within the bottom threshold
+- **THEN** the workspace hides the unread control and resumes automatic following
+
+### Requirement: Debug composer SHALL remain fixed within its workspace
+The debug input composer SHALL remain at the bottom of the debug area while only the message viewport scrolls. It SHALL provide clear disabled, running, sending, empty, and error states.
+
+#### Scenario: Keep composer visible
+- **WHEN** the message list grows beyond the available debug height
+- **THEN** the message list scrolls independently while the composer remains visible at the bottom
+
+#### Scenario: Prevent empty submission
+- **WHEN** the composer contains only whitespace
+- **THEN** the submit control remains disabled and no request is sent
+
+#### Scenario: Submit while running
+- **WHEN** a debug request is active
+- **THEN** the composer prevents concurrent submission and provides a cancellation control
+
+### Requirement: Debug workspace SHALL adapt to narrow viewports
+The editor SHALL preserve usable configuration and debug interaction on narrow screens by switching from side-by-side panes to a vertically arranged or segmented layout. The debug viewport and composer SHALL retain their independent behavior.
+
+#### Scenario: Render desktop split view
+- **WHEN** the viewport meets the desktop breakpoint
+- **THEN** configuration and debug panes are displayed side by side with independent overflow behavior
+
+#### Scenario: Render narrow view
+- **WHEN** the viewport is narrower than the desktop breakpoint
+- **THEN** the panes are arranged vertically or exposed through an equivalent accessible switcher without clipping the composer

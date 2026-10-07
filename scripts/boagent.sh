@@ -459,6 +459,9 @@ cmd_start() {
 
     init_directories
 
+    # Keep the frontend proxy aligned with the backend selected for this run.
+    export VITE_BACKEND_URL="${VITE_BACKEND_URL:-http://localhost:${backend_port}}"
+
     if [[ "$frontend_only" == "true" ]]; then
         start_frontend "$frontend_port"
     elif [[ "$backend_only" == "true" ]]; then
@@ -476,13 +479,15 @@ cmd_start() {
 }
 
 cmd_stop() {
-    stop_backend
-    stop_frontend
+    # stop_* 在服务本来未启动时返回 1；停止/重启应继续处理其它服务。
+    stop_backend || true
+    stop_frontend || true
 }
 
 cmd_restart() {
     local backend_port=$DEFAULT_BACKEND_PORT
     local frontend_port=$DEFAULT_FRONTEND_PORT
+    local foreground=false
 
     while [[ $# -gt 0 ]]; do
         case $1 in
@@ -494,6 +499,10 @@ cmd_restart() {
             frontend_port=$2
             shift 2
             ;;
+        --foreground|-f|-forground|--forground)
+            foreground=true
+            shift
+            ;;
         *)
             shift
             ;;
@@ -503,7 +512,11 @@ cmd_restart() {
     info "正在重启服务..."
     cmd_stop
     sleep 1
-    cmd_start --backend-port "$backend_port" --frontend-port "$frontend_port"
+    if [[ "$foreground" == "true" ]]; then
+        cmd_start --backend-port "$backend_port" --frontend-port "$frontend_port" --foreground
+    else
+        cmd_start --backend-port "$backend_port" --frontend-port "$frontend_port"
+    fi
 }
 
 cmd_status() {

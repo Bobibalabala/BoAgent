@@ -1,0 +1,154 @@
+export type DebugEventKind =
+  | 'run.started'
+  | 'message.started'
+  | 'message.delta'
+  | 'message.completed'
+  | 'usage'
+  | 'tool.call.delta'
+  | 'tool.call.completed'
+  | 'tool.message'
+  | 'run.completed'
+  | 'run.failed'
+  | 'run.cancelled'
+
+export interface DebugEventData {
+  agent_id?: string
+  agent_type?: string
+  version?: string
+  message_id?: string
+  role?: string
+  content_delta?: string
+  reasoning_delta?: string
+  content?: string
+  tool_calls?: unknown[]
+  finish_reason?: string | null
+  tool_call_id?: string
+  call_id?: string
+  index?: number
+  name?: string
+  arguments_delta?: string
+  arguments?: Record<string, unknown>
+  input?: unknown
+  output?: unknown
+  message?: {
+    content?: string
+    tool_call_id?: string | null
+    name?: string | null
+  }
+  status?: string
+  error_code?: string
+  message_text?: string
+  retryable?: boolean
+  input_tokens?: number | null
+  output_tokens?: number | null
+  total_tokens?: number | null
+  reasoning_tokens?: number | null
+  final?: boolean
+  [key: string]: unknown
+}
+
+export interface DebugEventEnvelope {
+  schema_version: number
+  event_id: string
+  run_id: string
+  session_id: string
+  seq: number
+  kind: DebugEventKind | string
+  data: DebugEventData
+  timestamp: string
+}
+
+export interface DebugRequest {
+  message: string
+  session_id?: string
+}
+
+export interface DebugUsage {
+  input_tokens?: number | null
+  output_tokens?: number | null
+  total_tokens?: number | null
+  reasoning_tokens?: number | null
+  final?: boolean
+}
+
+export interface HumanDebugMessage {
+  id: string
+  kind: 'human'
+  content: string
+}
+
+export interface AssistantDebugMessage {
+  id: string
+  kind: 'assistant'
+  content: string
+  finishReason?: string | null
+  status: 'streaming' | 'completed'
+}
+
+export interface ReasoningDebugMessage {
+  id: string
+  kind: 'reasoning'
+  content: string
+  collapsed: boolean
+}
+
+export interface ToolCallDebugMessage {
+  id: string
+  kind: 'tool-call'
+  callId: string
+  name?: string
+  argumentsText: string
+  arguments?: Record<string, unknown>
+  status: 'streaming' | 'completed' | 'failed'
+}
+
+export interface ToolResultDebugMessage {
+  id: string
+  kind: 'tool-result'
+  callId?: string
+  name?: string
+  content: string
+  status: 'completed' | 'failed'
+}
+
+export interface StatusDebugMessage {
+  id: string
+  kind: 'status'
+  status: 'completed' | 'failed' | 'cancelled' | 'error'
+  content: string
+}
+
+export type DebugMessage =
+  | HumanDebugMessage
+  | AssistantDebugMessage
+  | ReasoningDebugMessage
+  | ToolCallDebugMessage
+  | ToolResultDebugMessage
+  | StatusDebugMessage
+
+export interface DebugState {
+  messages: DebugMessage[]
+  sessionId: string | null
+  runId: string | null
+  usage: DebugUsage | null
+  isRunning: boolean
+  error: string | null
+  hasUnreadOutput: boolean
+}
+
+export const initialDebugState: DebugState = {
+  messages: [],
+  sessionId: null,
+  runId: null,
+  usage: null,
+  isRunning: false,
+  error: null,
+  hasUnreadOutput: false,
+}
+
+export class DebugProtocolError extends Error {
+  constructor(message = '调试流协议错误') {
+    super(message)
+    this.name = 'DebugProtocolError'
+  }
+}

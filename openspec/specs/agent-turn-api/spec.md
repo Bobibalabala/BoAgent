@@ -119,3 +119,14 @@ The first turn streaming implementation SHALL NOT persist turn events, process `
 #### Scenario: Ignore unsupported replay header
 - **WHEN** a request includes `Last-Event-ID`
 - **THEN** the system does not claim to replay prior events and does not reuse the prior run identity
+
+### Requirement: Debug clients SHALL reuse server-issued session identifiers
+Clients integrating the debug turn SHALL treat the server as the sole authority for generating a missing session identifier. A client MAY omit `session_id` on its first request, MUST store a returned value, and MUST reuse that value on subsequent requests without generating one locally.
+
+#### Scenario: Debug client stores server session
+- **WHEN** a debug client sends its first request without `session_id` and receives a valid event envelope
+- **THEN** it stores the envelope's server-issued `session_id` and includes exactly that value in its next request
+
+#### Scenario: Debug client does not generate session
+- **WHEN** a debug client has no stored `session_id`
+- **THEN** it does not create a UUID, timestamp, or other locally generated session identifier

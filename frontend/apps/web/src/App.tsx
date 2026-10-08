@@ -9,6 +9,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { LoginPage } from '@/pages/login'
 import { AgentEditorPage } from '@/pages/agent-editor'
+import { ChatPage } from '@/pages/chat'
 import { AgentsPage } from '@/pages/agents'
 import { ModelAdminPage } from '@/pages/model-admin'
 import { ModelsPage } from '@/pages/models'
@@ -90,6 +91,14 @@ function App() {
                     <ModelAdminPage />
                   </AppLayout>
                 </AdminRoute>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/chat/:agentId"
+            element={
+              <ProtectedRoute>
+                <ChatPage />
               </ProtectedRoute>
             }
           />

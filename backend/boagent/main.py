@@ -19,10 +19,11 @@ from boagent.core.logging import set_trace_id
 from boagent.core.logging import setup_logging
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
 from boagent.core.middleware.session import SessionMiddleware
-from boagent.modules.agents.presentation.router import router as agents_router
-from boagent.modules.execution.presentation.router import router as execution_router
+from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
+from boagent.modules.agents.presentation.router import router as agents_router
+from boagent.modules.execution.presentation.router import router as execution_router
 from boagent.modules.models.infrastructure.repo import ModelRepository
 from boagent.modules.models.presentation.router import router as models_router
 from boagent.modules.users.presentation.router import router as users_router
@@ -44,11 +45,28 @@ async def lifespan(app: FastAPI):
     async with db.acreate_session() as session:
         agents = await AgentRepository(session).alist_runtime_agents()
         model_ids = [agent.model_id for agent in agents if agent.model_id]
+        published_ids = [agent.published_version for agent in agents if agent.published_version]
         models = await ModelRepository(session).alist_by_model_ids(model_ids)
-    AgentSpecStorage().save_all(
-        agents,
-        {model.model_id: model for model in models},
-    )
+        published_versions = {
+            version.version_id: version
+            for version in await AgentPublishedRepository(session).alist_by_ids(published_ids)
+        }
+    storage = AgentSpecStorage()
+    model_by_id = {model.model_id: model for model in models}
+    storage.save_all(agents, model_by_id)
+    for agent in agents:
+        if not agent.published_version:
+            continue
+        version = published_versions.get(agent.published_version)
+        if version is None:
+            continue
+        model_id = version.snapshot.get('model_id')
+        if model_id and model_id not in model_by_id:
+            async with db.acreate_session() as session:
+                model = await ModelRepository(session).aget_by_model_id(model_id)
+            if model is not None:
+                model_by_id[model_id] = model
+        storage.save_published(agent.agent_id, version.snapshot, model_by_id.get(model_id))
     logger.info("✓ Agent 运行时 spec 已同步")
 
     cache = RedisClient()

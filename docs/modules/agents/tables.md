@@ -2,7 +2,8 @@
 
 | 表名 | 用途 |
 |------|------|
-| `boagent_agents` | 保存用户 Agent 的可编辑态配置 |
+| `boagent_agents` | 保存用户 Agent 的可编辑态配置和当前线上版本指针 |
+| `boagent_agent_published` | 保存不可变的 Agent 发布配置快照 |
 
 ## `boagent_agents`
 
@@ -12,31 +13,37 @@
 | `owner_id` | VARCHAR(32) | NOT NULL, INDEX | 所属用户 ID |
 | `name` | VARCHAR(100) | NOT NULL | Agent 名称 |
 | `description` | VARCHAR(500) | NULL | Agent 描述 |
-| `status` | VARCHAR(20) | NOT NULL | `draft`、`published`、`archived`；创建默认为 `draft` |
-| `enabled` | SMALLINT | NOT NULL | 启用开关，`1` 表示启用、`0` 表示禁用；创建和迁移默认为 `1` |
-| `agent_type` | VARCHAR(20) | NOT NULL | Agent 行为类型：`react` 或 `planning`；默认 `react` |
+| `status` | VARCHAR(20) | NOT NULL | `draft`、`published`、`archived`；编辑或回滚后为 `draft` |
+| `enabled` | SMALLINT | NOT NULL | 启用开关，`1` 表示允许 stream，`0` 表示禁止 stream |
+| `published_version` | VARCHAR(32) | NULL | 最新成功生成 published spec 的发布记录 `version_id` |
+| `agent_type` | VARCHAR(20) | NOT NULL | `react` 或 `planning` |
 | `model_id` | VARCHAR(32) | NULL | 模型目录 ID；草稿阶段允许为空 |
-| `model_config` | JSON | NOT NULL | 模型参数对象，如 `temperature`、`top_k` |
-| `agent_config` | JSON | NOT NULL | Agent 参数对象，如 `max_iterations` |
-| `prompt` | JSON | NOT NULL | Prompt 对象，包含 `system` 与 `developer` |
-| `tool_ids` | JSON | NOT NULL | 工具 ID 字符串列表 |
-| `mcp_ids` | JSON | NOT NULL | MCP ID 字符串列表 |
-| `skill_ids` | JSON | NOT NULL | Skill ID 字符串列表 |
+| `model_config` | JSON | NOT NULL | 模型参数对象 |
+| `agent_config` | JSON | NOT NULL | Agent 参数对象 |
+| `prompt` | JSON | NOT NULL | Prompt 对象 |
+| `tool_ids` | JSON | NOT NULL | 工具 ID 列表；路线 A 不解析为发布运行配置 |
+| `mcp_ids` | JSON | NOT NULL | MCP ID 列表；路线 A 不解析为发布运行配置 |
+| `skill_ids` | JSON | NOT NULL | Skill ID 列表；路线 A 不解析为发布运行配置 |
 | `created_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `updated_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
-| `deleted_at` | BIGINT | NULL | 软删除时间；非空表示已删除 |
+| `deleted_at` | BIGINT | NULL | 软删除时间 |
 
-索引：
+## `boagent_agent_published`
 
-- `idx_boagent_agents_owner_visible`：`owner_id, deleted_at, status`
-- `idx_boagent_agents_name`：`name, agent_id`
+| 字段 | 类型 | 约束 | 说明 |
+|------|------|------|------|
+| `version_id` | VARCHAR(32) | PK, NOT NULL | 发布记录 ID，存入 `boagent_agents.published_version` |
+| `agent_id` | VARCHAR(32) | NOT NULL, INDEX | 所属 Agent ID |
+| `version` | INTEGER | NOT NULL | Agent 内递增版本号，从 `1` 开始 |
+| `snapshot` | JSON | NOT NULL | 可重新生成 published spec 的 Agent 配置快照 |
+| `published_by` | VARCHAR(32) | NOT NULL | 发布用户 ID |
+| `published_at` | BIGINT | NOT NULL | 发布时间；发布记录不可变，因此不单独设置 `created_at` |
 
-## 状态语义
+`(agent_id, version)` 唯一。发布记录创建后不更新、不删除。snapshot 只保存 Agent 配置和 `model_id` 等引用，不保存凭证、运行时对象或解析后的模型密钥。生成 spec 时通过 `model_id` 查询模型记录。
 
-- `draft`：可编辑草稿，创建和任何编辑后的状态。
-- `published`：为后续发布态预留，本次不提供发布接口。
-- `archived`：已归档，默认 Agent 列表不展示。
+## 状态与版本语义
 
-`enabled` 与 `status` 独立：禁用只表示暂不可用，不改变草稿、发布或归档生命周期；禁用 Agent 仍可查看和编辑。软删除时自动设置为禁用。
-
-删除只设置 `deleted_at`，不物理删除。Agent 的发布快照、执行记录和会话属于后续能力，不在本表中创建。
+- `status` 表示编辑态/归档态，不是 stream 资格条件。
+- 编辑已发布 Agent 或回滚历史版本后，status 为 `draft`，但旧 `published_version` 和 published spec 继续有效。
+- `enabled = 1` 且 `published_version` 非空时可以 stream，即使 status 为 `draft`。
+- 回滚只把历史 snapshot 恢复到草稿；再次发布会创建更大的新 `version`，不会覆盖旧记录。

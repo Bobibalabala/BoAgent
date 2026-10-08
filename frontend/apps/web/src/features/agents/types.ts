@@ -51,7 +51,28 @@ export interface Agent {
   skill_ids: string[]
   created_at: number
   updated_at: number
+  published_version?: string | null
 }
+
+export interface AgentVersion {
+  version_id: string
+  agent_id: string
+  version: number
+  published_by: string
+  published_at: number
+  snapshot: Record<string, unknown>
+}
+
+export interface AgentVersionListResponse {
+  items: AgentVersion[]
+  total: number
+}
+
+export interface AgentPublishRequest {
+  description?: string | null
+}
+
+export type AgentPublishResponse = AgentVersion
 
 export interface AgentListParams {
   keyword?: string

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Agent enable state must be persisted independently from lifecycle status
-The system SHALL persist a non-null boolean-semantic `enabled` field for every Agent independently from `status`. New and migrated Agents SHALL default to enabled, and `enabled` SHALL NOT change the meaning or allowed values of `status`.
+The system SHALL persist a non-null boolean-semantic `enabled` field for every Agent independently from `status`. New and migrated Agents SHALL default to enabled, and `enabled` SHALL NOT change the meaning or allowed values of `status`. The `enabled` field SHALL be enforced for normal published stream execution but SHALL NOT prevent draft debug execution.
 
 #### Scenario: New Agent starts enabled
 - **WHEN** an authenticated user creates an Agent
@@ -14,6 +14,14 @@ The system SHALL persist a non-null boolean-semantic `enabled` field for every A
 #### Scenario: Lifecycle and enable state are independent
 - **WHEN** an Agent is archived or its editable configuration is updated
 - **THEN** the system changes only the applicable lifecycle fields and does not implicitly change `enabled`
+
+#### Scenario: Disabled Agent cannot use normal stream
+- **WHEN** an authorized caller starts normal stream for an Agent whose `enabled` is false
+- **THEN** the system rejects the request before executing the published spec
+
+#### Scenario: Disabled Agent can use draft debug
+- **WHEN** an authorized caller starts debug for a disabled Agent
+- **THEN** the system runs the draft spec without treating `enabled` as a debug restriction
 
 ### Requirement: Agent enable actions must enforce ownership and persist state
 The system SHALL expose authenticated `POST /api/v1/agents/{agent_id}/enable` and `POST /api/v1/agents/{agent_id}/disable` actions. A non-admin SHALL only change an Agent they own; an administrator SHALL be able to change any non-deleted Agent. Each successful action SHALL update `updated_at` and return the complete Agent representation.
@@ -45,6 +53,6 @@ The system SHALL create duplicated Agents as enabled drafts regardless of the so
 - **WHEN** an authorized user duplicates an Agent with `enabled = false`
 - **THEN** the new Agent is a `draft` with `enabled = true` and copied editable configuration
 
-#### Scenario: Soft delete an enabled Agent
+#### Scenario: Soft-delete an enabled Agent
 - **WHEN** an authorized user soft-deletes an Agent
 - **THEN** the system sets `deleted_at`, sets `enabled = false`, updates `updated_at`, and excludes it from normal visibility

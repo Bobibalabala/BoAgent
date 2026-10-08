@@ -45,6 +45,37 @@ class AgentUpdateRequest(BaseModel):
     skill_ids: list[str] | None = None
 
 
+class AgentVersionResponse(BaseModel):
+    """Agent 发布版本响应。"""
+
+    version_id: str
+    agent_id: str
+    version: int
+    snapshot: dict[str, Any]
+    published_by: str
+    published_at: int
+
+
+class AgentRollbackRequest(BaseModel):
+    """Agent 草稿回滚请求。"""
+
+    model_config = ConfigDict(extra='forbid')
+
+    version_id: str = Field(min_length=1, max_length=32)
+
+
+def published_to_response(version: Any) -> AgentVersionResponse:
+    """将发布版本 ORM 转为公开响应。"""
+    return AgentVersionResponse(
+        version_id=version.version_id,
+        agent_id=version.agent_id,
+        version=version.version,
+        snapshot=version.snapshot or {},
+        published_by=version.published_by,
+        published_at=version.published_at,
+    )
+
+
 class AgentResponse(BaseModel):
     """Agent 编辑态响应。"""
 
@@ -56,6 +87,7 @@ class AgentResponse(BaseModel):
     description: str | None
     status: AgentStatus
     enabled: bool
+    published_version: str | None
     agent_type: AgentType
     model_id: str | None
     model_parameters: dict[str, Any] = Field(alias='model_config')
@@ -77,6 +109,7 @@ def agent_to_response(agent: Any) -> AgentResponse:
         description=agent.description,
         status=agent.status,
         enabled=bool(agent.enabled),
+        published_version=agent.published_version,
         agent_type=agent.agent_type,
         model_id=agent.model_id,
         model_config=agent.model_config or {},

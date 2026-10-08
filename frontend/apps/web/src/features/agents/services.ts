@@ -1,6 +1,6 @@
 import { api } from '@/shared/utils/api'
 
-import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentValues, ModelListResponse } from './types'
+import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse } from './types'
 
 function toQuery(params: AgentListParams) {
   const query = new URLSearchParams()
@@ -46,6 +46,18 @@ export const agentService = {
 
   remove(agentId: string, token: string) {
     return api.delete<Agent>(`/agents/${encodeURIComponent(agentId)}`, token)
+  },
+
+  listVersions(agentId: string, token: string) {
+    return api.get<AgentVersion[]>(`/agents/${encodeURIComponent(agentId)}/versions`, token)
+  },
+
+  publish(agentId: string, values: AgentPublishRequest, token: string) {
+    return api.post<AgentPublishResponse>(`/agents/${encodeURIComponent(agentId)}/publish`, values, token)
+  },
+
+  rollback(agentId: string, versionId: string, token: string) {
+    return api.post<Agent>(`/agents/${encodeURIComponent(agentId)}/rollback`, { version_id: versionId }, token)
   },
 }
 

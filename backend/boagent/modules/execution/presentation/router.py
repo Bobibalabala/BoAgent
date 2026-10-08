@@ -12,6 +12,7 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from boagent.core.common.ids import new_id
+from boagent.core.http.exceptions import ConflictError
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.presentation.deps import get_agent_service
 from boagent.modules.execution.application.turn_service import TurnService
@@ -69,11 +70,13 @@ async def stream_turn(
         actor_id=user.user_id,
         is_admin=user.role == 'admin',
     )
-    version = data.version or 'published'
-    if version == 'draft':
-        spec_path = AgentSpecPaths().draft(agent_id)
-    else:
-        spec_path = AgentSpecPaths().published(agent_id)
+    if not agent.enabled:
+        raise ConflictError('agent is disabled', code=40911)
+    if not agent.published_version:
+        raise ConflictError('agent has no published version', code=40912)
+    if data.version == 'draft':
+        raise ConflictError('stream only supports published spec', code=40913)
+    spec_path = AgentSpecPaths().published(agent_id)
     return _stream_response(
         request=request,
         turn_service=turns,
@@ -81,7 +84,7 @@ async def stream_turn(
         spec_path=str(spec_path),
         data=data,
         mode='stream',
-        default_version=version,
+        default_version='published',
     )
 
 

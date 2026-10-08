@@ -7,7 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from boagent.core.common.clock import now_ms
 from boagent.core.common.ids import new_id
+from boagent.core.http.exceptions import ConflictError
 from boagent.core.http.exceptions import NotFoundError
+from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
+from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
@@ -26,6 +29,7 @@ class AgentService:
         spec_storage: AgentSpecStorage | None = None,
     ) -> None:
         self._agents = AgentRepository(session)
+        self._published = AgentPublishedRepository(session)
         self._spec_storage = spec_storage or AgentSpecStorage()
 
     async def aget(
@@ -220,6 +224,99 @@ class AgentService:
         model = await self._get_model(copied.model_id)
         self._spec_storage.save(copied, model)
         return copied
+
+    async def apublish(
+        self,
+        agent_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentPublishedORM:
+        """固化 Agent 草稿并物化当前发布 spec。"""
+        agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        model = await self._get_model(agent.model_id)
+        if (
+            model is None
+            or model.deleted_at is not None
+            or model.enabled != 1
+            or model.model_kind != 'chat'
+        ):
+            raise ConflictError('a enabled chat model is required', code=40910)
+        snapshot = self._spec_storage.snapshot_from_agent(agent)
+        published = AgentPublishedORM(
+            version_id=new_id('agent_version'),
+            agent_id=agent.agent_id,
+            version=await self._published.aget_max_version(agent.agent_id) + 1,
+            snapshot=snapshot,
+            published_by=actor_id,
+            published_at=now_ms(),
+        )
+        await self._published.asave(published)
+        self._spec_storage.save_published(agent.agent_id, snapshot, model)
+        agent.published_version = published.version_id
+        agent.status = 'published'
+        agent.updated_at = now_ms()
+        return published
+
+    async def alist_versions(
+        self,
+        agent_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> list[AgentPublishedORM]:
+        """查询 Agent 的发布版本历史。"""
+        await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        return await self._published.alist_for_agent(agent_id)
+
+    async def aget_version(
+        self,
+        agent_id: str,
+        version_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentPublishedORM:
+        """按 Agent 查询一个发布版本。"""
+        await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        version = await self._published.aget_for_agent(agent_id, version_id)
+        if version is None:
+            raise NotFoundError('agent version not found', code=40411)
+        return version
+
+    async def arollback(
+        self,
+        agent_id: str,
+        version_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> AgentORM:
+        """将指定发布快照恢复为草稿，不改变线上版本。"""
+        agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        version = await self._published.aget_for_agent(agent_id, version_id)
+        if version is None:
+            raise NotFoundError('agent version not found', code=40411)
+        snapshot = version.snapshot or {}
+        for field in (
+            'name',
+            'description',
+            'agent_type',
+            'model_id',
+            'model_config',
+            'agent_config',
+            'prompt',
+        ):
+            if field in snapshot:
+                value = snapshot[field]
+                if field in {'model_config', 'agent_config', 'prompt'}:
+                    value = dict(value or {})
+                setattr(agent, field, value)
+        agent.status = 'draft'
+        agent.updated_at = now_ms()
+        model = await self._get_model(agent.model_id)
+        self._spec_storage.save(agent, model)
+        return agent
 
     async def _get_model(self, model_id: str | None) -> ModelORM | None:
         """按 Agent 关联 ID 查询模型记录。"""

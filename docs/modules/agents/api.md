@@ -6,127 +6,67 @@
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/` | 分页查询当前用户可管理的 Agent；支持 `keyword`、`page`、`page_size` |
+| GET | `/` | 分页查询 Agent |
 | POST | `/` | 创建编辑态 Agent，状态固定为 `draft` |
-| GET | `/{agent_id}` | 查询 Agent 详情 |
-| PATCH | `/{agent_id}` | 更新可编辑字段，状态重置为 `draft` |
+| GET | `/{agent_id}` | 查询 Agent 详情，含 `published_version` |
+| PATCH | `/{agent_id}` | 更新可编辑字段，状态重置为 `draft`，保留线上发布版本 |
 | DELETE | `/{agent_id}` | 软删除 Agent |
-| POST | `/{agent_id}/duplicate` | 复制编辑态配置，名称追加 `-复制版` |
+| POST | `/{agent_id}/duplicate` | 复制编辑态配置为无发布版本的草稿 |
 | POST | `/{agent_id}/archive` | 归档 Agent |
 | POST | `/{agent_id}/enable` | 启用 Agent |
 | POST | `/{agent_id}/disable` | 禁用 Agent |
+| POST | `/{agent_id}/publish` | 发布当前草稿并创建新版本 |
+| GET | `/{agent_id}/versions` | 按版本号倒序查询发布历史 |
+| GET | `/{agent_id}/versions/{version_id}` | 查询单个发布版本及配置快照 |
+| POST | `/{agent_id}/rollback` | 将请求体指定版本恢复到草稿，不切换线上版本 |
+
+## 发布与版本
+
+发布前需要有启用且可用的 chat 模型。路线 A 快照固化 Agent 名称、描述、类型、`model_id`、模型参数、Agent 参数和 Prompt，不保存密钥或解析后的模型配置。工具、MCP、Skill 的绑定暂不进入发布运行配置。
+
+发布记录写入 `boagent_agent_published` 后，从该记录的 snapshot 查询模型并生成 `AI_DIR/agents/{agent_id}/published/spec.json`。该文件与 `draft/spec.json` 具有相同运行时结构。只有文件原子写入成功后，`boagent_agents.published_version` 才切换到新记录 ID。失败时旧指针和旧 published spec 继续有效，新记录保留为未激活历史记录。
+
+回滚请求：
+
+```json
+{
+  "version_id": "agent_version.example"
+}
+```
+
+回滚只恢复指定 snapshot 到 `boagent_agents` 并重建 `draft/spec.json`，将 `status` 置为 `draft`；不修改 `published_version` 或 `published/spec.json`。之后重新发布会创建下一个版本号。
+
+版本响应形状：
+
+```json
+{
+  "version_id": "agent_version.example",
+  "agent_id": "agent.example",
+  "version": 3,
+  "snapshot": {
+    "name": "我的 Agent",
+    "agent_type": "react",
+    "model_id": "model.example",
+    "model_config": {},
+    "agent_config": {},
+    "prompt": {"system": "你是一个可靠的助手。", "developer": null}
+  },
+  "published_by": "user.example",
+  "published_at": 1720000000000
+}
+```
+
+响应 snapshot 不包含模型凭证。版本 ID 必须属于路径中的 Agent，否则返回 not found。
 
 ## 运行时 spec 文件
 
-Agent 的运行时配置会同步保存到 `AI_DIR/agents/{agent_id}/draft/spec.json`。`AI_DIR` 默认值为 `.data`，相对路径相对于进程当前工作目录解析。spec 由数据库 Agent 记录及其 `model_id` 关联的模型记录生成，顶层结构为 `agent_info`、`model`、`prompt`、`agent_config`、`tools`、`mcps` 和 `skills`。
+- Debug：`POST /api/v1/agents/{agent_id}/turn/debug` 固定读取 `draft/spec.json`，不受 `enabled` 或 `published_version` 影响。
+- Stream：`POST /api/v1/agents/{agent_id}/turn/stream` 固定读取 `published/spec.json`，要求 `enabled = true` 且 `published_version` 非空；不检查 `status`，所以有未发布草稿的 Agent 仍使用最后成功发布版本。
+- Stream 不接受选择 draft spec 的 `version` 参数。
+- `published/spec.json` 由不可变 snapshot 和其 `model_id` 解析生成；`api_key` 仍是模型记录中的加密密文，仅供可信运行时使用，不得通过 API 或日志返回。
 
-`agent_info` 包含 `agent_id`、`name`、`version` 和 `agent_type`；其中 `agent_type` 用于未来选择 AICore Agent Creator。`model` 包含 `primary_model`、`provider`、`model_kind`、`base_url`、`config` 和 `api_key`。`api_key` 字段保存的是模型记录中的 Fernet 加密密文，不是明文 API Key；spec 生成过程不会解密或重复加密。只有受信任的运行时消费者才能使用配置的加密密钥解密它。包含该字段的 spec 文件属于敏感配置，不得通过接口、日志或错误消息返回完整密文或明文。
+Draft spec 由当前编辑记录生成；编辑只重建 draft spec，不覆盖线上发布文件。归档/软删除沿用 Agent 生命周期约定。
 
-除上述运行时配置外，spec 不包含 `description`、`model_id`、所有者、启用状态、时间戳、删除时间或其它管理元数据。没有关联模型时，模型身份、`base_url` 和 `api_key` 字段为 `null`，`config` 为空对象。
+## 创建和更新
 
-创建、修改和复制 Agent 时会生成或覆盖 spec；启用和禁用 Agent 不影响 spec；软删除 Agent 时会删除 spec；归档 Agent 时保持 spec 不变。后端服务启动时会为所有未软删除的 Agent（包括禁用和归档 Agent）生成或覆盖 spec，服务停止时会清理所有 Agent 的 draft spec。
-
-
-### 列表查询参数
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `keyword` | string | null | 对名称或描述执行大小写不敏感模糊搜索 |
-| `page` | integer | 1 | 从 1 开始 |
-| `page_size` | integer | 20 | 1–100 |
-
-默认排序为 `name ASC, agent_id ASC`；默认排除 `archived` 和软删除记录。
-
-## 请求体
-
-### 创建
-
-```json
-{
-  "name": "我的 Agent",
-  "description": "用于日常问答",
-  "agent_type": "react",
-  "model_id": "model.example",
-  "model_config": {
-    "temperature": 0.7,
-    "top_k": 40
-  },
-  "agent_config": {
-    "max_iterations": 10
-  },
-  "prompt": {
-    "system": "你是一个可靠的助手。",
-    "developer": null
-  },
-  "tool_ids": [],
-  "mcp_ids": [],
-  "skill_ids": []
-}
-```
-
-`model_id` 可以为空；`prompt` 是包含 `system` 与 `developer` 的对象，缺省时系统填充 null 值；`status`、`enabled`、`owner_id`、时间戳不接受客户端设置。配置字段必须是对象，资源绑定字段必须是字符串 ID 列表。
-
-### 更新
-
-```json
-{
-  "name": "更新后的 Agent",
-  "model_config": {
-    "temperature": 0.5
-  },
-  "agent_config": {
-    "max_iterations": 20
-  }
-}
-```
-
-PATCH 只更新提交的字段，不能更新 `agent_id`、`owner_id`、`status`、`enabled`、`created_at`、`updated_at` 或 `deleted_at`。
-
-启用和禁用使用资源动作接口，成功后返回完整 Agent：
-
-- `POST /api/v1/agents/{agent_id}/enable`：设置 `enabled` 为 `true`。
-- `POST /api/v1/agents/{agent_id}/disable`：设置 `enabled` 为 `false`。
-
-启用状态与 `status` 独立；软删除会自动禁用 Agent。
-
-## 响应体
-
-统一包装见 `docs/stack.md`。Agent 详情的 `data` 形状：
-
-```json
-{
-  "agent_id": "agent.example",
-  "owner_id": "user.example",
-  "name": "我的 Agent",
-  "description": "用于日常问答",
-  "status": "draft",
-  "enabled": true,
-  "agent_type": "react",
-  "model_id": "model.example",
-  "model_config": {
-    "temperature": 0.7,
-    "top_k": 40
-  },
-  "agent_config": {
-    "max_iterations": 10
-  },
-  "prompt": {
-    "system": "你是一个可靠的助手。",
-    "developer": null
-  },
-  "tool_ids": [],
-  "mcp_ids": [],
-  "skill_ids": [],
-  "created_at": 1720000000000,
-  "updated_at": 1720000000000
-}
-```
-
-列表使用统一分页结构：
-
-```json
-{
-  "items": [],
-  "total": 0
-}
-```
+创建/更新 body 包括 `name`、`description`、`agent_type`、`model_id`、`model_config`、`agent_config`、`prompt` 和资源 ID 列表。服务端管理 `status`、`enabled`、`published_version`、owner 与时间字段。

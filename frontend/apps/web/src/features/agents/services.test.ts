@@ -56,4 +56,25 @@ describe('agentService', () => {
     expect(fetchMock.mock.calls[1]?.[0]).toContain('/agents/agent.1/archive')
     expect(fetchMock.mock.calls[2]?.[1]).toEqual(expect.objectContaining({ method: 'DELETE' }))
   })
+
+  it('lists published versions in descending order', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope([]))
+    await agentService.listVersions('agent.1', 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/agents/agent.1/versions')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'GET' }))
+  })
+
+  it('publishes a new version of the current draft', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ version_id: 'version.1', version: 1 }))
+    await agentService.publish('agent.1', {}, 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/agents/agent.1/publish')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'POST', body: JSON.stringify({}) }))
+  })
+
+  it('rolls back to a previous version', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ agent_id: 'agent.1' }))
+    await agentService.rollback('agent.1', 'version.2', 'token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/agents/agent.1/rollback')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'POST', body: JSON.stringify({ version_id: 'version.2' }) }))
+  })
 })

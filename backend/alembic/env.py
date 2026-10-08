@@ -9,6 +9,7 @@ from sqlalchemy import pool
 from boagent.core.config.settings import settings
 from boagent.core.infra.database import Base
 from boagent.modules.agents.infrastructure.orm import AgentORM
+from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
 from boagent.modules.models.infrastructure.orm import ModelORM
 from boagent.modules.users.infrastructure.orm import UserORM
 

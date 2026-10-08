@@ -17,15 +17,47 @@ class AgentSpecStorage:
     def __init__(self, ai_dir: str | Path | None = None) -> None:
         self._ai_dir = Path(ai_dir if ai_dir is not None else settings.ai_dir)
 
-    def path_for(self, agent_id: str) -> Path:
-        """返回 Agent 草稿 spec 的路径。"""
-        return self._ai_dir / 'agents' / agent_id / 'draft' / 'spec.json'
+    def path_for(
+        self,
+        agent_id: str,
+        version: str = 'draft',
+    ) -> Path:
+        """返回 Agent 指定运行版本 spec 的路径。"""
+        if version not in {'draft', 'published'}:
+            raise ValueError('unsupported Agent spec version')
+        return self._ai_dir / 'agents' / agent_id / version / 'spec.json'
 
     def save(self, agent: AgentORM, model: ModelORM | None = None) -> None:
-        """以原子方式保存 Agent 当前运行时配置。"""
-        target = self.path_for(agent.agent_id)
+        """以原子方式保存 Agent 当前草稿运行时配置。"""
+        self.save_payload(
+            agent.agent_id,
+            self._payload(agent, model),
+            version='draft',
+        )
+
+    def save_published(
+        self,
+        agent_id: str,
+        snapshot: dict[str, Any],
+        model: ModelORM | None = None,
+    ) -> None:
+        """根据发布快照保存 Agent 发布运行时配置。"""
+        self.save_payload(
+            agent_id,
+            self._payload_from_snapshot(agent_id, snapshot, model),
+            version='published',
+        )
+
+    def save_payload(
+        self,
+        agent_id: str,
+        payload: dict[str, Any],
+        *,
+        version: str,
+    ) -> None:
+        """以原子方式保存指定版本的运行时配置。"""
+        target = self.path_for(agent_id, version)
         target.parent.mkdir(parents=True, exist_ok=True)
-        payload = self._payload(agent, model)
         temporary_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
@@ -53,8 +85,9 @@ class AgentSpecStorage:
                 temporary_path.unlink(missing_ok=True)
 
     def delete(self, agent_id: str) -> None:
-        """幂等删除 Agent 草稿 spec 文件。"""
-        self.path_for(agent_id).unlink(missing_ok=True)
+        """幂等删除 Agent 的草稿和发布 spec 文件。"""
+        self.path_for(agent_id, 'draft').unlink(missing_ok=True)
+        self.path_for(agent_id, 'published').unlink(missing_ok=True)
 
     def save_all(
         self,
@@ -67,12 +100,61 @@ class AgentSpecStorage:
             self.save(agent, model_by_id.get(agent.model_id))
 
     def delete_all(self) -> None:
-        """删除 AI 目录下所有 Agent 的 draft spec。"""
+        """删除 AI 目录下所有 Agent 的 draft 和 published spec。"""
         agents_root = self._ai_dir / 'agents'
         if not agents_root.exists():
             return
-        for spec_path in agents_root.glob('*/draft/spec.json'):
-            spec_path.unlink(missing_ok=True)
+        for version in ('draft', 'published'):
+            for spec_path in agents_root.glob(f'*/{version}/spec.json'):
+                spec_path.unlink(missing_ok=True)
+
+    @staticmethod
+    def _payload_from_snapshot(
+        agent_id: str,
+        snapshot: dict[str, Any],
+        model: ModelORM | None = None,
+    ) -> dict[str, Any]:
+        agent_type = str(snapshot.get('agent_type') or '').strip()
+        if not agent_type:
+            raise ValueError('agent_type is required')
+        prompt = snapshot.get('prompt') or {'system': None, 'developer': None}
+        return {
+            'agent_info': {
+                'agent_id': agent_id,
+                'name': snapshot.get('name', ''),
+                'version': 'published',
+                'agent_type': agent_type,
+            },
+            'model': {
+                'primary_model': model.model_name if model else None,
+                'provider': model.provider if model else None,
+                'model_kind': model.model_kind if model else None,
+                'base_url': model.base_url if model else None,
+                'api_key': model.api_key_ciphertext if model else None,
+                'config': snapshot.get('model_config') or {},
+            },
+            'prompt': {
+                'system': prompt.get('system'),
+                'developer': prompt.get('developer'),
+            },
+            'agent_config': snapshot.get('agent_config') or {},
+            'tools': [],
+            'mcps': [],
+            'skills': [],
+        }
+
+    @staticmethod
+    def snapshot_from_agent(agent: AgentORM) -> dict[str, Any]:
+        """提取路线 A 发布所需的 Agent 配置快照。"""
+        return {
+            'name': agent.name,
+            'description': agent.description,
+            'agent_type': agent.agent_type,
+            'model_id': agent.model_id,
+            'model_config': dict(agent.model_config or {}),
+            'agent_config': dict(agent.agent_config or {}),
+            'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
+        }
 
     @staticmethod
     def _payload(

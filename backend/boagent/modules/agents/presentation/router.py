@@ -9,8 +9,10 @@ from boagent.core.http.responses import page as page_response
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.presentation.deps import get_agent_service
 from boagent.modules.agents.presentation.schemas import AgentCreateRequest
+from boagent.modules.agents.presentation.schemas import AgentRollbackRequest
 from boagent.modules.agents.presentation.schemas import AgentUpdateRequest
 from boagent.modules.agents.presentation.schemas import agent_to_response
+from boagent.modules.agents.presentation.schemas import published_to_response
 from boagent.modules.users.presentation.deps import get_current_user
 
 router = APIRouter(prefix='/api/v1/agents', tags=['agents'])
@@ -85,7 +87,77 @@ async def update_agent(
     return ok(request, agent_to_response(agent).model_dump(by_alias=True))
 
 
-@router.post('/{agent_id}/duplicate')
+@router.post('/{agent_id}/publish')
+async def publish_agent(
+    request: Request,
+    agent_id: str,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    """发布 Agent 当前草稿。"""
+    version = await service.apublish(
+        agent_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(request, published_to_response(version).model_dump())
+
+
+@router.get('/{agent_id}/versions')
+async def list_agent_versions(
+    request: Request,
+    agent_id: str,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    """查询 Agent 发布版本历史。"""
+    versions = await service.alist_versions(
+        agent_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(
+        request,
+        [published_to_response(version).model_dump() for version in versions],
+    )
+
+
+@router.get('/{agent_id}/versions/{version_id}')
+async def get_agent_version(
+    request: Request,
+    agent_id: str,
+    version_id: str,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    """查询 Agent 单个发布版本。"""
+    version = await service.aget_version(
+        agent_id,
+        version_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(request, published_to_response(version).model_dump())
+
+
+@router.post('/{agent_id}/rollback')
+async def rollback_agent(
+    request: Request,
+    agent_id: str,
+    data: AgentRollbackRequest,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    """将发布版本恢复到 Agent 草稿。"""
+    agent = await service.arollback(
+        agent_id,
+        data.version_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(request, agent_to_response(agent).model_dump(by_alias=True))
+
+
 async def duplicate_agent(
     request: Request,
     agent_id: str,

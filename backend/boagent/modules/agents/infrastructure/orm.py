@@ -55,6 +55,10 @@ class AgentORM(Base):
         default=dict,
         nullable=False,
     )
+    published_version: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+    )
     prompt: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=lambda: {'system': None, 'developer': None},

@@ -1,31 +1,31 @@
 ## ADDED Requirements
 
 ### Requirement: Agent runtime spec files must be persisted
-The system SHALL persist the runtime-loadable configuration of each newly created or changed Agent at `AI_DIR/agents/{agent_id}/draft/spec.json`, where `AI_DIR` defaults to `.data` and a relative `AI_DIR` is resolved against the process current working directory. The system SHALL also generate or overwrite specs for all Agents whose `deleted_at` is null during service startup, regardless of `enabled` or `status`.
+The system SHALL persist the runtime-loadable configuration of each non-deleted Agent at `AI_DIR/agents/{agent_id}/draft/spec.json`, where `AI_DIR` defaults to `.data` and a relative `AI_DIR` is resolved against the process current working directory. For an Agent with a non-null `published_version`, the system SHALL also persist the runtime configuration for that pointed version at `AI_DIR/agents/{agent_id}/published/spec.json`. Draft specs SHALL be derived from the current Agent edit-state; published specs SHALL be derived from the immutable snapshot identified by `published_version`. Service startup SHALL rebuild draft specs and SHALL reconcile published specs from their pointed snapshots without changing the pointer.
 
-#### Scenario: Create Agent writes runtime spec
-- **WHEN** an authenticated user creates an enabled Agent successfully
-- **THEN** the system writes a UTF-8 JSON spec at `AI_DIR/agents/{agent_id}/draft/spec.json` containing the Agent runtime configuration
+#### Scenario: Create Agent writes draft runtime spec
+- **WHEN** an authenticated user creates an Agent
+- **THEN** the system writes a UTF-8 JSON draft spec at `AI_DIR/agents/{agent_id}/draft/spec.json`
 
-#### Scenario: Update Agent overwrites runtime spec
-- **WHEN** an authorized user updates an Agent successfully
-- **THEN** the system overwrites that Agent's existing draft spec with the latest runtime configuration
+#### Scenario: Update Agent overwrites only draft spec
+- **WHEN** an authorized user updates an Agent with or without a published version
+- **THEN** the system overwrites the draft spec from current edit-state and leaves the published spec and pointer unchanged
 
-#### Scenario: Copy Agent writes an independent spec
-- **WHEN** an authorized user duplicates an Agent successfully
-- **THEN** the system writes a spec under the new Agent ID and does not reuse the source Agent's path
+#### Scenario: Successful publish writes published spec
+- **WHEN** an immutable publication record is created and its snapshot is materialized successfully
+- **THEN** the system atomically writes `AI_DIR/agents/{agent_id}/published/spec.json` using the same top-level runtime payload structure as the draft spec
+
+#### Scenario: Failed publish preserves previous published spec
+- **WHEN** writing a new published spec fails
+- **THEN** the system leaves the previous published spec and `published_version` effective and reports publication failure
+
+#### Scenario: Startup reconciles current published spec
+- **WHEN** the service starts and an Agent has a valid non-null `published_version`
+- **THEN** the system can regenerate the published spec from the pointed immutable snapshot and referenced model configuration
 
 #### Scenario: Relative AI_DIR uses process working directory
 - **WHEN** `AI_DIR` is unset or configured as a relative path and the process starts in a working directory
 - **THEN** the spec path is resolved from that working directory, using `.data` as the default base directory
-
-#### Scenario: Service startup rebuilds all non-deleted specs
-- **WHEN** the backend service starts successfully and the database contains Agents with `deleted_at` set to null
-- **THEN** the system generates or overwrites a draft spec for every such Agent, including disabled and archived Agents
-
-#### Scenario: Service startup skips soft-deleted Agents
-- **WHEN** the backend service starts and an Agent has a non-null `deleted_at`
-- **THEN** the system does not generate a draft spec for that Agent
 
 ### Requirement: Runtime spec payload must exclude management metadata
 The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, `version`, and `agent_type`, where `version` is the Agent database status `draft` or `published`, and `agent_type` is copied from the Agent database record without a guessed fallback. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its `provider`, `model_kind`, `base_url`, existing encrypted API Key as `api_key`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or plaintext credentials. The `api_key` value SHALL be copied byte-for-byte from `api_key_ciphertext` without decrypting or re-encrypting it. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the Agent database `agent_config` object. `tools`, `mcps`, and `skills` SHALL remain independent top-level arrays and SHALL be empty arrays when no corresponding data exists. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
@@ -98,3 +98,18 @@ The runtime spec documentation SHALL identify `model.api_key` as an encrypted ci
 #### Scenario: Documentation distinguishes ciphertext from plaintext
 - **WHEN** a developer reads the runtime spec contract
 - **THEN** the documentation clearly states that `model.api_key` is encrypted ciphertext and supplies no example containing a plaintext API Key
+
+### Requirement: Published runtime specs must be materialized from supported snapshots
+The system SHALL transform the Route A snapshot into the existing runtime spec format. It SHALL resolve model configuration from the model record referenced by snapshot `model_id`, preserve the existing encrypted API key representation in the runtime spec, and SHALL NOT store that credential in the publication snapshot. Unsupported tool, MCP, and Skill bindings SHALL remain empty runtime arrays in this change.
+
+#### Scenario: Resolve model by snapshot reference
+- **WHEN** a published snapshot contains a valid `model_id`
+- **THEN** the materializer reads the corresponding model record and constructs the model object required by the existing runtime spec contract
+
+#### Scenario: Snapshot has no model
+- **WHEN** a snapshot contains no `model_id`
+- **THEN** materialization follows the existing draft-spec behavior for an Agent without a selected model
+
+#### Scenario: Preserve runtime payload shape
+- **WHEN** a draft or published spec is generated from equivalent Agent configuration
+- **THEN** both files use the same runtime spec top-level fields and differ only in the supported configuration values represented by the snapshot

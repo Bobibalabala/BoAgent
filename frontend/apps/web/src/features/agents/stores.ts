@@ -3,6 +3,13 @@ import { create } from 'zustand'
 import { agentService } from './services'
 import type { Agent, AgentListParams, AgentMutationValues, AgentValues } from './types'
 
+export const DEFAULT_SYSTEM_PROMPT = `你是一个可靠、专业的 AI Agent。请遵循以下原则：
+
+- 先准确理解用户目标，再给出清晰、结构化的回答。
+- 只陈述有依据的信息；不确定时明确说明，不要编造事实。
+- 仅在确有必要时使用工具，并简要说明关键结果。
+- 对复杂问题分步骤处理，优先给出可执行的结论。`
+
 interface AgentState {
   agents: Agent[]
   total: number
@@ -58,6 +65,7 @@ export interface AgentEditorState {
 }
 
 export function agentToValues(agent?: Agent | null): AgentValues {
+  const isNewAgent = !agent
   return {
     name: agent?.name ?? '',
     description: agent?.description ?? '',
@@ -65,7 +73,7 @@ export function agentToValues(agent?: Agent | null): AgentValues {
     model_id: agent?.model_id ?? '',
     model_config: agent?.model_config ?? {},
     agent_config: agent?.agent_config ?? {},
-    prompt: agent?.prompt ?? { system: null, developer: null },
+    prompt: agent?.prompt ?? { system: isNewAgent ? DEFAULT_SYSTEM_PROMPT : null, developer: null },
     tool_ids: agent?.tool_ids ?? [],
     mcp_ids: agent?.mcp_ids ?? [],
     skill_ids: agent?.skill_ids ?? [],

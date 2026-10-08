@@ -56,7 +56,8 @@ export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): D
         if (messages.some((message) => message.id === reasoningId)) {
           messages = replaceMessage(messages, reasoningId, (message) => message.kind === 'reasoning' ? { ...message, content: message.content + reasoning } : message)
         } else {
-          messages = [...messages, { id: reasoningId, kind: 'reasoning', content: reasoning, collapsed: true }]
+          const assistantIndex = messages.findIndex((message) => message.id === id)
+          messages = [...messages.slice(0, assistantIndex), { id: reasoningId, kind: 'reasoning', content: reasoning, collapsed: true }, ...messages.slice(assistantIndex)]
         }
       }
       break

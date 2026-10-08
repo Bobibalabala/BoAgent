@@ -58,19 +58,19 @@ The Agent list SHALL display each Agent's name, description, status, enabled sta
 - **THEN** the UI calls the delete endpoint, reports success, and removes the soft-deleted Agent from the list without claiming permanent deletion
 
 ### Requirement: Agent editor must organize editable configuration by domain
-The Agent editor SHALL provide separate accessible sections for basic information, model selection and parameters, system prompt, Agent parameters, tools, MCP, and skills.
+The Agent editor SHALL provide separate accessible sections for basic information, model selection and parameters, system prompt, Agent parameters, tools, MCP, and skills. On desktop-sized viewports, the editor SHALL present a compact configuration workspace with an internal fixed navigation column and an independently scrolling form column. On narrow viewports, the configuration and debug workspaces SHALL remain usable in a vertical arrangement without horizontal overflow.
 
 #### Scenario: Create a draft Agent
 - **WHEN** a user opens `/agents/new`
-- **THEN** the UI renders an empty editor with basic fields, optional model selection, empty JSON objects/lists represented by form defaults, and a save action
+- **THEN** the UI renders an empty editor with basic fields, optional model selection, empty JSON objects/lists represented by form defaults, a Chinese system prompt template, and a save action
 
 #### Scenario: Edit an existing Agent
 - **WHEN** an authorized user opens `/agents/:agentId`
-- **THEN** the UI loads the complete edit-state representation and populates all corresponding configuration sections
+- **THEN** the UI loads the complete edit-state representation and populates all corresponding configuration sections without replacing the server system prompt with the new-Agent template
 
 #### Scenario: Navigate editor sections
 - **WHEN** a user activates an editor navigation item on desktop or a collapsible section on mobile
-- **THEN** the UI brings the corresponding configuration section into view without losing unsaved values
+- **THEN** the UI brings the corresponding configuration section into view without losing unsaved values, and desktop navigation remains visible while the form scrolls
 
 ### Requirement: Agent editor must expose persisted Agent type and structured configuration controls
 The editor SHALL provide an Agent type selector for `react` and `planning` with `react` as the default, SHALL select an available chat model from the public model catalog rather than requiring users to enter a model ID, and SHALL edit model and Agent parameters through typed controls instead of raw JSON textareas.
@@ -89,7 +89,11 @@ The editor SHALL provide an Agent type selector for `react` and `planning` with 
 
 #### Scenario: Configure model parameters with controls
 - **WHEN** a user edits temperature, top-p, max tokens, timeout, retry count, or thinking settings
-- **THEN** the editor stores validated typed values in the corresponding `model_config` object fields without presenting a raw JSON editor
+- **THEN** the editor stores validated typed values in the corresponding `model_config` object fields without presenting a raw JSON editor, and the Thinking enabled field is changed through the accessible Switch
+
+#### Scenario: Disable Thinking effort control
+- **WHEN** a user disables Thinking after selecting an effort
+- **THEN** the editor disables the effort control, keeps its selected value in local form state, and does not expose an active effort control while Thinking is disabled
 
 #### Scenario: Configure Agent parameters with controls
 - **WHEN** a user edits maximum iterations

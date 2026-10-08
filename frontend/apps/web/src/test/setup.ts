@@ -2,6 +2,18 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
+class ResizeObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+  configurable: true,
+  value() {},
+})
+
 function createStorage(): Storage {
   let values = new Map<string, string>()
   return {

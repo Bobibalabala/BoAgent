@@ -21,9 +21,9 @@
 | `model_config` | JSON | NOT NULL | 模型参数对象 |
 | `agent_config` | JSON | NOT NULL | Agent 参数对象 |
 | `prompt` | JSON | NOT NULL | Prompt 对象 |
-| `tool_ids` | JSON | NOT NULL | 工具 ID 列表；路线 A 不解析为发布运行配置 |
-| `mcp_ids` | JSON | NOT NULL | MCP ID 列表；路线 A 不解析为发布运行配置 |
-| `skill_ids` | JSON | NOT NULL | Skill ID 列表；路线 A 不解析为发布运行配置 |
+| `tool_ids` | JSON | NOT NULL | 编辑态工具 ID 列表；当前不解析为发布运行配置 |
+| `mcp_ids` | JSON | NOT NULL | 编辑态 MCP ID 列表；当前不解析为发布运行配置 |
+| `skill_ids` | JSON | NOT NULL | 编辑态 Skill ID 列表；当前不解析为发布运行配置 |
 | `created_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `updated_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `deleted_at` | BIGINT | NULL | 软删除时间 |

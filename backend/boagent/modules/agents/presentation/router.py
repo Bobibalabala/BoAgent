@@ -158,6 +158,7 @@ async def rollback_agent(
     return ok(request, agent_to_response(agent).model_dump(by_alias=True))
 
 
+@router.post('/{agent_id}/duplicate')
 async def duplicate_agent(
     request: Request,
     agent_id: str,

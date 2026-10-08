@@ -11,7 +11,7 @@
 | GET | `/{agent_id}` | 查询 Agent 详情，含 `published_version` |
 | PATCH | `/{agent_id}` | 更新可编辑字段，状态重置为 `draft`，保留线上发布版本 |
 | DELETE | `/{agent_id}` | 软删除 Agent |
-| POST | `/{agent_id}/duplicate` | 复制编辑态配置为无发布版本的草稿 |
+| POST | `/{agent_id}/duplicate` | 复制编辑态配置为无发布版本的草稿（名称追加 `-复制版`；仅原 Agent 所有者或管理员） |
 | POST | `/{agent_id}/archive` | 归档 Agent |
 | POST | `/{agent_id}/enable` | 启用 Agent |
 | POST | `/{agent_id}/disable` | 禁用 Agent |
@@ -20,9 +20,12 @@
 | GET | `/{agent_id}/versions/{version_id}` | 查询单个发布版本及配置快照 |
 | POST | `/{agent_id}/rollback` | 将请求体指定版本恢复到草稿，不切换线上版本 |
 
-## 发布与版本
+## 当前实现状态
 
-发布前需要有启用且可用的 chat 模型。路线 A 快照固化 Agent 名称、描述、类型、`model_id`、模型参数、Agent 参数和 Prompt，不保存密钥或解析后的模型配置。工具、MCP、Skill 的绑定暂不进入发布运行配置。
+Agent CRUD、发布版本、版本历史、回滚、启用/禁用、归档和复制路由已经实现。资源 ID 字段可以随编辑态保存，但工具、MCP、Skill 目录和运行时装配尚未实现；execution 当前只装配模型和 Agent Runtime。
+
+
+发布前需要有启用且可用的 chat 模型。路线 A 快照固化 Agent 名称、描述、类型、`model_id`、模型参数、Agent 参数和 Prompt，不保存密钥或解析后的模型配置。Agent 的 `tool_ids`、`mcp_ids`、`skill_ids` 仍作为编辑态资源引用保存，但当前不解析为发布运行配置；发布和执行阶段暂不支持这些资源。
 
 发布记录写入 `boagent_agent_published` 后，从该记录的 snapshot 查询模型并生成 `AI_DIR/agents/{agent_id}/published/spec.json`。该文件与 `draft/spec.json` 具有相同运行时结构。只有文件原子写入成功后，`boagent_agents.published_version` 才切换到新记录 ID。失败时旧指针和旧 published spec 继续有效，新记录保留为未激活历史记录。
 

@@ -2,12 +2,15 @@
 
 前缀：`/api/v1/agents/{agent_id}/turn`。所有路由需要登录；普通用户只能执行自己的 Agent，管理员可执行所有未删除 Agent。
 
-## 路由
+## 当前实现状态
+
+当前已实现 draft 调试和 published SSE 流式执行，使用 JWT 和 Agent 所有权校验。会话、消息、turn 和运行记录尚未持久化；`session_id` 仅用于请求与事件关联。工具、MCP、Skill 事件属于协议预留，当前资源列表必须为空。
+
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/{agent_id}/turn/debug` | 使用 Agent 的 draft spec 执行调试 turn，并通过 SSE 返回事件 |
-| POST | `/{agent_id}/turn/stream` | 使用显式选择的 spec 版本执行 turn，并通过 SSE 返回公开事件 |
+| POST | `/{agent_id}/turn/stream` | 固定使用 Agent 的 published spec 执行 turn，并通过 SSE 返回公开事件 |
 
 两个接口共用同一套 Agent 装配、上下文构建和运行事件转换流程。Agent 装配从 spec 创建 AICore 模型和 AgentRuntime；`prompt` 在每轮请求前由上下文管理器组织，不参与 Agent 实例构建。
 
@@ -28,7 +31,7 @@
 |------|------|------|------|
 | `message` | string | 是 | 当前用户输入 |
 | `session_id` | string | 否 | 对话关联标识；缺失时服务端生成 |
-| `version` | `draft` / `published` | 否 | stream 接口默认 `published`；debug 固定使用 draft |
+| `version` | `published` | 否 | 只接受 `published`；debug 路由固定使用 draft spec，stream 路由固定使用 published spec |
 | `turn_id` | string | 否 | 客户端追踪字段；当前不承担幂等或恢复职责 |
 
 `session_id` 当前只用于关联同一对话的请求和事件，不代表服务端已保存上下文。相同 `session_id` 的后续请求不会自动加载历史消息。

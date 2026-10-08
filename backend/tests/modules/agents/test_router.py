@@ -46,7 +46,30 @@ def test_create_and_update_agent(client: TestClient) -> None:
     assert response.json()['data']['status'] == 'draft'
 
 
-def test_enable_and_disable_agent(client: TestClient) -> None:
+def test_duplicate_agent_creates_draft_copy(client: TestClient) -> None:
+    headers = {'Authorization': f'Bearer {_token("user.normal")}'}
+    created = client.post(
+        '/api/v1/agents/',
+        headers=headers,
+        json={'name': 'Source Agent', 'description': 'source'},
+    )
+    assert created.status_code == 200
+    source = created.json()['data']
+
+    response = client.post(
+        f"/api/v1/agents/{source['agent_id']}/duplicate",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    copied = response.json()['data']
+    assert copied['agent_id'] != source['agent_id']
+    assert copied['name'] == 'Source Agent-复制版'
+    assert copied['description'] == 'source'
+    assert copied['status'] == 'draft'
+    assert copied['published_version'] is None
+
+
     headers = {'Authorization': f'Bearer {_token("user.normal")}'}
     created = client.post('/api/v1/agents/', headers=headers, json={'name': 'Toggle'})
     agent_id = created.json()['data']['agent_id']

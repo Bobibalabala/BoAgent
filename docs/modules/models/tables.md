@@ -25,7 +25,10 @@
 | `updated_at` | BIGINT | NOT NULL | 更新时间 |
 | `deleted_at` | BIGINT | NULL | 软删除时间 |
 
-### JSON 结构
+### 当前实现状态
+
+当前模型表与 ORM、迁移一致。API Key 使用加密密文保存，探测结果只保留最近一次；供应商、标签和探测历史没有拆分为独立表。
+
 
 `probe_result` 中每项的 `status` 为 `supported`、`unsupported`、`error` 或 `skipped`。明确不支持时 `supported=false`，异常导致无法判断时 `supported=null`。
 

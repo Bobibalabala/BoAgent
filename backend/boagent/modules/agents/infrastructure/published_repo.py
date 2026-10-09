@@ -46,6 +46,8 @@ class AgentPublishedRepository(BaseRepository[AgentPublishedORM]):
             AgentPublishedORM.version_id.in_(version_ids),
         )
         result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
     async def alist_for_agent(self, agent_id: str) -> list[AgentPublishedORM]:
         """按版本号倒序查询 Agent 的发布记录。"""
         stmt = (

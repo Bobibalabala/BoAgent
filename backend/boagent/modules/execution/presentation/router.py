@@ -10,11 +10,15 @@ from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import ConflictError
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.presentation.deps import get_agent_service
+from boagent.modules.sessions.public import PublicSessionsCapability
+from boagent.modules.sessions.domain.errors import TURN_EXECUTION_FAILED
+from boagent.modules.sessions.domain.errors import error_message
 from boagent.modules.execution.application.turn_service import TurnService
 from boagent.modules.execution.infrastructure.spec_paths import AgentSpecPaths
 from boagent.modules.execution.presentation.deps import get_turn_service
@@ -52,6 +56,8 @@ async def debug_turn(
         data=data,
         mode='debug',
         default_version='draft',
+        user_id=user.user_id,
+        db_session=request.state.uow.session,
     )
 
 
@@ -85,6 +91,9 @@ async def stream_turn(
         data=data,
         mode='stream',
         default_version='published',
+        user_id=user.user_id,
+        db_session=request.state.uow.session,
+        published_version_id=agent.published_version,
     )
 
 
@@ -97,27 +106,47 @@ def _stream_response(
     data: TurnRequest,
     mode: str,
     default_version: str,
+    user_id: str | None = None,
+    db_session: AsyncSession | None = None,
+    published_version_id: str | None = None,
 ) -> StreamingResponse:
     async def events() -> AsyncIterator[str]:
-        turn, spec, messages = turn_service.create_context(
-            agent_id=agent_id,
-            spec_path=spec_path,
-            message=data.message,
-            session_id=data.session_id,
-            mode=mode,
+        turn, spec, messages = (
+            await turn_service.create_published_context(
+                db_session=db_session,
+                owner_id=user_id or '',
+                agent_id=agent_id,
+                agent_version_id=published_version_id or '',
+                spec_path=spec_path,
+                message=data.message,
+                session_id=data.session_id,
+                turn_id=data.turn_id,
+            )
+            if mode == 'stream' and db_session is not None
+            else turn_service.create_context(
+                agent_id=agent_id,
+                spec_path=spec_path,
+                message=data.message,
+                session_id=data.session_id,
+                turn_id=data.turn_id,
+                mode=mode,
+            )
         )
         seq = 0
+        answer_text = ''
+        tool_calls: dict[str, dict[str, Any]] = {}
+        final_usage: dict[str, Any] | None = None
 
         def encode(kind: str, payload: dict[str, Any]) -> str:
             nonlocal seq
             seq += 1
-            event_id = f'{turn.run_id}:{seq}'
+            event_id = f'{turn.turn_id}:{seq}'
             return encode_sse(
                 event=TurnEventEnvelope(
                     event_id=event_id,
-                    run_id=turn.run_id,
+                    turn_id=turn.turn_id,
                     session_id=turn.session_id,
-                    seq=seq,
+                    event_seq=seq,
                     kind=kind,
                     data=payload,
                     timestamp=now_timestamp(),
@@ -127,7 +156,7 @@ def _stream_response(
         try:
             assembly = turn_service.assemble(spec)
             yield encode(
-                'run.started',
+                'turn.started',
                 {
                     'agent_id': agent_id,
                     'agent_type': assembly.agent_type,
@@ -141,16 +170,30 @@ def _stream_response(
                 if runtime_event.kind == 'message.delta':
                     tool_deltas = payload.pop('tool_call_deltas', ())
                     usage = payload.pop('usage', None)
+                    answer_text += str(payload.get('content_delta', ''))
+                    if usage:
+                        final_usage = _usage_data(usage, final=False)
                     yield encode(
                         'message.delta',
                         {'message_id': message_id, 'role': 'assistant', **payload},
                     )
                     for tool_delta in tool_deltas:
+                        call_id = tool_delta.call_id or f'{turn.turn_id}:{tool_delta.index or 0}'
+                        call = tool_calls.setdefault(call_id, {
+                            'call_id': call_id,
+                            'name': tool_delta.name,
+                            'arguments': '',
+                            'result': None,
+                            'status': 'streaming',
+                        })
+                        if tool_delta.name:
+                            call['name'] = tool_delta.name
+                        call['arguments'] += tool_delta.arguments_delta
                         yield encode(
                             'tool.call.delta',
                             {
                                 'message_id': message_id,
-                                'tool_call_id': tool_delta.call_id,
+                                'tool_call_id': tool_delta.call_id or call_id,
                                 'index': tool_delta.index,
                                 'name': tool_delta.name,
                                 'arguments_delta': tool_delta.arguments_delta,
@@ -158,34 +201,65 @@ def _stream_response(
                         )
                     if usage:
                         yield encode('usage', _usage_data(usage, final=False))
-                elif runtime_event.kind == 'run.completed':
+                elif runtime_event.kind in {'run.completed', 'turn.completed'}:
                     continue
                 elif runtime_event.kind == 'tool.message':
-                    yield encode('tool.message', _tool_message(payload))
+                    tool_payload = _tool_message(payload)
+                    tool_call_id = tool_payload.get('tool_call_id')
+                    if tool_call_id:
+                        call = tool_calls.setdefault(str(tool_call_id), {
+                            'call_id': tool_call_id,
+                            'name': tool_payload.get('name'),
+                            'arguments': {},
+                        })
+                        call['result'] = tool_payload.get('content')
+                        call['status'] = tool_payload.get('status', 'completed')
+                    yield encode('tool.message', tool_payload)
                 else:
                     yield encode(runtime_event.kind, payload)
+            answer = {
+                'blocks': [{'type': 'text', 'text': answer_text}],
+                'tool_calls': list(tool_calls.values()),
+            }
             yield encode('message.completed', {
                 'message_id': message_id,
                 'role': 'assistant',
-                'content': '',
-                'tool_calls': [],
+                'content': answer_text,
+                'blocks': answer['blocks'],
+                'tool_calls': answer['tool_calls'],
                 'finish_reason': 'stop',
             })
-            yield encode('run.completed', {'status': 'completed', 'finish_reason': 'stop'})
+            if mode == 'stream' and db_session is not None:
+                await PublicSessionsCapability.finalize_turn(
+                    db_session,
+                    turn.turn_id,
+                    status='completed',
+                    answer=answer,
+                    usage=final_usage,
+                )
+            yield encode('turn.completed', {'status': 'completed', 'finish_reason': 'stop'})
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.exception(
-                'Agent turn failed',
-                extra={'agent_id': agent_id, 'session_id': turn.session_id},
-            )
+            if mode == 'stream' and db_session is not None:
+                await PublicSessionsCapability.finalize_turn(
+                    db_session,
+                    turn.turn_id,
+                    status='failed',
+                    answer={
+                        'blocks': [{'type': 'text', 'text': answer_text}],
+                        'tool_calls': list(tool_calls.values()),
+                    },
+                    usage=final_usage,
+                    error_code=TURN_EXECUTION_FAILED,
+                    error_message=error_message(TURN_EXECUTION_FAILED),
+                )
             yield encode(
-                'run.failed',
+                'turn.failed',
                 {
                     'status': 'failed',
-                    'error_code': 'turn_execution_failed',
-                    'message': 'Agent execution failed',
-                    'retryable': False,
+                    'error_code': TURN_EXECUTION_FAILED,
+                    'message': error_message(TURN_EXECUTION_FAILED),
                 },
             )
 

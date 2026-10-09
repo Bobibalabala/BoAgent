@@ -24,11 +24,10 @@ class TurnRequest(BaseModel):
 class TurnEventEnvelope(BaseModel):
     """发送给客户端的 SSE 事件信封。"""
 
-    schema_version: int = 1
     event_id: str
-    run_id: str
+    turn_id: str
     session_id: str
-    seq: int
+    event_seq: int
     kind: str
     data: dict[str, Any]
     timestamp: str

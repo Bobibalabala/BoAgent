@@ -11,6 +11,7 @@ from boagent.core.http.exceptions import ConflictError
 from boagent.core.http.exceptions import NotFoundError
 from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
 from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
+from boagent.modules.agents.domain.config import normalize_agent_config
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
@@ -92,7 +93,7 @@ class AgentService:
             agent_type=agent_type,
             model_id=model_id,
             model_config=dict(model_config),
-            agent_config=dict(agent_config),
+            agent_config=normalize_agent_config(agent_config),
             prompt=dict(prompt or {'system': None, 'developer': None}),
             tool_ids=list(tool_ids),
             mcp_ids=list(mcp_ids),
@@ -131,7 +132,11 @@ class AgentService:
                 continue
             value = changes[field]
             if field in {'model_config', 'agent_config'}:
-                value = dict(value)
+                value = (
+                    normalize_agent_config(value)
+                    if field == 'agent_config'
+                    else dict(value)
+                )
             elif field == 'prompt':
                 value = dict(value or {'system': None, 'developer': None})
             elif field in {'tool_ids', 'mcp_ids', 'skill_ids'}:
@@ -212,7 +217,7 @@ class AgentService:
             agent_type=source.agent_type,
             model_id=source.model_id,
             model_config=dict(source.model_config or {}),
-            agent_config=dict(source.agent_config or {}),
+            agent_config=normalize_agent_config(source.agent_config or {}),
             prompt=dict(source.prompt or {}),
             tool_ids=list(source.tool_ids or []),
             mcp_ids=list(source.mcp_ids or []),
@@ -310,7 +315,11 @@ class AgentService:
             if field in snapshot:
                 value = snapshot[field]
                 if field in {'model_config', 'agent_config', 'prompt'}:
-                    value = dict(value or {})
+                    value = (
+                        normalize_agent_config(value)
+                        if field == 'agent_config'
+                        else dict(value or {})
+                    )
                 setattr(agent, field, value)
         agent.status = 'draft'
         agent.updated_at = now_ms()

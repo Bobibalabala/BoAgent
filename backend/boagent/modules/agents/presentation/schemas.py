@@ -7,6 +7,9 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from boagent.modules.agents.domain.config import DEFAULT_HISTORY_TURNS
+from boagent.modules.agents.domain.config import MAX_HISTORY_TURNS
+
 AgentStatus = Literal['draft', 'published', 'archived']
 AgentType = Literal['react', 'planning']
 
@@ -21,7 +24,9 @@ class AgentCreateRequest(BaseModel):
     agent_type: AgentType = 'react'
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] = Field(default_factory=dict, alias='model_config')
-    agent_config: dict[str, Any] = Field(default_factory=dict)
+    agent_config: dict[str, Any] = Field(default_factory=lambda: {
+        'context': {'history_turns': DEFAULT_HISTORY_TURNS},
+    })
     prompt: dict[str, Any] | None = Field(default=None)
     tool_ids: list[str] = Field(default_factory=list)
     mcp_ids: list[str] = Field(default_factory=list)
@@ -38,7 +43,7 @@ class AgentUpdateRequest(BaseModel):
     agent_type: AgentType | None = None
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] | None = Field(default=None, alias='model_config')
-    agent_config: dict[str, Any] | None = None
+    agent_config: dict[str, Any] | None = Field(default=None)
     prompt: dict[str, Any] | None = Field(default=None)
     tool_ids: list[str] | None = None
     mcp_ids: list[str] | None = None

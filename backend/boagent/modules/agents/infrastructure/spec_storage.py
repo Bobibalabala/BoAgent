@@ -7,6 +7,7 @@ import tempfile
 from typing import Any
 
 from boagent.core.config.settings import settings
+from boagent.modules.agents.domain.config import normalize_agent_config
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.models.infrastructure.orm import ModelORM
 
@@ -137,7 +138,7 @@ class AgentSpecStorage:
                 'system': prompt.get('system'),
                 'developer': prompt.get('developer'),
             },
-            'agent_config': snapshot.get('agent_config') or {},
+            'agent_config': normalize_agent_config(snapshot.get('agent_config')),
             'tools': [],
             'mcps': [],
             'skills': [],
@@ -152,7 +153,7 @@ class AgentSpecStorage:
             'agent_type': agent.agent_type,
             'model_id': agent.model_id,
             'model_config': dict(agent.model_config or {}),
-            'agent_config': dict(agent.agent_config or {}),
+            'agent_config': normalize_agent_config(agent.agent_config),
             'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
         }
 
@@ -185,7 +186,7 @@ class AgentSpecStorage:
                 'system': prompt.get('system'),
                 'developer': prompt.get('developer'),
             },
-            'agent_config': agent.agent_config or {},
+            'agent_config': normalize_agent_config(agent.agent_config),
             'tools': [],
             'mcps': [],
             'skills': [],

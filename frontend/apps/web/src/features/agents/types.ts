@@ -17,6 +17,7 @@ export interface AgentModelConfig {
 
 export interface AgentConfig {
   max_iterations?: number
+  context?: { history_turns?: number }
   [key: string]: unknown
 }
 

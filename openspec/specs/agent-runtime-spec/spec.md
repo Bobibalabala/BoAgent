@@ -28,7 +28,7 @@ The system SHALL persist the runtime-loadable configuration of each non-deleted 
 - **THEN** the spec path is resolved from that working directory, using `.data` as the default base directory
 
 ### Requirement: Runtime spec payload must exclude management metadata
-The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, `version`, and `agent_type`, where `version` is the Agent database status `draft` or `published`, and `agent_type` is copied from the Agent database record without a guessed fallback. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its `provider`, `model_kind`, `base_url`, existing encrypted API Key as `api_key`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or plaintext credentials. The `api_key` value SHALL be copied byte-for-byte from `api_key_ciphertext` without decrypting or re-encrypting it. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the Agent database `agent_config` object. `tools`, `mcps`, and `skills` SHALL remain independent top-level arrays and SHALL be empty arrays when no corresponding data exists. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
+The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, `version`, and `agent_type`, where `version` is the Agent database status `draft` or `published`, and `agent_type` is copied from the Agent database record without a guessed fallback. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its `provider`, `model_kind`, `base_url`, existing encrypted API Key as `api_key`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or plaintext credentials. The `api_key` value SHALL be copied byte-for-byte from `api_key_ciphertext` without decrypting or re-encrypting it. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the normalized Agent database `agent_config` object. The supported `agent_config.context.history_turns` value SHALL be normalized as a non-negative integer, default to `10` when missing, and SHALL NOT exceed the platform hard limit of `50`; values above the limit SHALL be rejected during configuration validation. The value SHALL control the maximum number of completed Session Turns injected into runtime context and SHALL be fixed in the immutable published snapshot. Session and turn requests SHALL NOT override it. `tools`, `mcps`, and `skills` SHALL remain independent top-level arrays and SHALL be empty arrays when no corresponding data exists. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
 
 #### Scenario: Persist canonical runtime payload
 - **WHEN** a runtime spec is generated from an Agent and its associated model
@@ -37,6 +37,18 @@ The runtime spec SHALL be generated from the database Agent record and its assoc
 #### Scenario: Resolve model information from the database relation
 - **WHEN** an Agent has a `model_id` referencing an existing model record
 - **THEN** `model.primary_model` contains that record's `model_name`, `model.provider` contains its provider, `model.model_kind` contains its model kind, `model.base_url` contains its base URL, and `model.api_key` contains its stored encrypted API Key without writing `model_id`
+
+#### Scenario: Preserve context history configuration
+- **WHEN** an Agent has `agent_config.context.history_turns` configured as a non-negative integer at most `50`
+- **THEN** the runtime spec preserves that value and execution uses it as the maximum number of completed historical Turns injected into context
+
+#### Scenario: Apply default context history configuration
+- **WHEN** an Agent omits `context.history_turns`
+- **THEN** the runtime spec and execution use `history_turns = 10`
+
+#### Scenario: Reject out-of-range context history configuration
+- **WHEN** an Agent has a negative, non-integer, or greater-than-50 `context.history_turns` value
+- **THEN** configuration validation rejects it before the value can become an effective published runtime spec
 
 #### Scenario: Omit management metadata while retaining encrypted credential
 - **WHEN** a runtime spec is generated
@@ -105,6 +117,10 @@ The system SHALL transform the Route A snapshot into the existing runtime spec f
 #### Scenario: Resolve model by snapshot reference
 - **WHEN** a published snapshot contains a valid `model_id`
 - **THEN** the materializer reads the corresponding model record and constructs the model object required by the existing runtime spec contract
+
+#### Scenario: Preserve published context policy
+- **WHEN** a published snapshot contains a validated context history configuration
+- **THEN** the materialized published spec contains the same `context.history_turns` value and a published Turn uses that value rather than the current draft value
 
 #### Scenario: Snapshot has no model
 - **WHEN** a snapshot contains no `model_id`

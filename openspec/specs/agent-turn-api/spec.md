@@ -27,20 +27,20 @@ The system SHALL provide authenticated `POST /api/v1/agents/{agent_id}/turn/debu
 - **WHEN** a caller cannot manage or execute the requested Agent
 - **THEN** the system rejects the request before opening an execution event stream
 
-### Requirement: Turn execution SHALL establish session and run identities
-A turn request MAY contain a `session_id`. The system SHALL preserve a supplied session identifier or generate one before execution when absent, SHALL generate a distinct `run_id` for every turn, and SHALL include both values in every emitted turn event. In this capability, `session_id` SHALL be an association key only and SHALL NOT imply persisted history.
+### Requirement: Published turn execution SHALL establish Session and Turn identities
+A published turn request MAY contain a `session_id` and MAY contain a `turn_id`. The system SHALL preserve a supplied Session identifier or generate one before execution when absent, SHALL generate a stable Turn identifier when absent, and SHALL include `session_id` and `turn_id` in every emitted published turn event. The system SHALL NOT expose or generate a separate `run_id`. Debug may use an ephemeral Turn identifier for event correlation but SHALL NOT persist it.
 
-#### Scenario: Generate a missing session identifier
-- **WHEN** a turn request omits `session_id`
-- **THEN** the first and all subsequent events contain the newly generated `session_id` and the turn's `run_id`
+#### Scenario: Generate missing published identities
+- **WHEN** a published turn request omits `session_id` and `turn_id`
+- **THEN** the system creates the Session and Turn identities, returns both in events, and persists the Turn under the new Session
 
-#### Scenario: Preserve a supplied session identifier
-- **WHEN** a turn request includes a valid `session_id`
-- **THEN** every event contains that same identifier and a newly generated `run_id`
+#### Scenario: Preserve supplied identities
+- **WHEN** a published turn request includes valid `session_id` and `turn_id`
+- **THEN** every event contains those values and the request is checked for ownership, Agent association, idempotency, and Session availability
 
-#### Scenario: Do not load session history yet
-- **WHEN** two requests use the same `session_id` before conversation persistence is implemented
-- **THEN** each turn uses only its explicitly built current context and does not infer prior messages from the identifier
+#### Scenario: Debug does not create business history
+- **WHEN** a debug request has or lacks a session identifier
+- **THEN** the system may correlate its transient stream but does not load or write persisted Session/Turn history
 
 ### Requirement: Context management SHALL organize messages before Agent invocation
 Execution SHALL build an ordered platform message sequence before calling AgentRuntime. Prompt configuration, future history and memory sources, and the current human input SHALL be context inputs and SHALL NOT be Agent construction options. The first implementation SHALL include configured prompt messages and the current human message while leaving history and memory empty.
@@ -58,7 +58,7 @@ Execution SHALL build an ordered platform message sequence before calling AgentR
 - **THEN** prompt content is supplied through the AgentRuntime message sequence and is not passed as an Agent Creator construction option
 
 ### Requirement: SSE chunks SHALL use a stable event envelope
-Every emitted turn event SHALL be encoded as SSE with event type `turn.chunk`. Its JSON data SHALL contain exactly the common routing fields `schema_version`, `event_id`, `run_id`, `session_id`, `seq`, `kind`, `data`, and `timestamp`. The SSE `id` SHALL equal `event_id`, and `seq` SHALL increase monotonically within one run.
+Every emitted turn event SHALL be encoded as SSE with event type `turn.chunk`. Its JSON data SHALL contain exactly the common routing fields `event_id`, `turn_id`, `session_id`, `event_seq`, `kind`, `data`, and `timestamp`. The SSE `id` SHALL equal `event_id`, and `event_seq` SHALL increase monotonically within one Turn. The envelope SHALL NOT require a `schema_version` field.
 
 #### Scenario: Encode a turn event
 - **WHEN** execution emits a normalized event
@@ -66,7 +66,7 @@ Every emitted turn event SHALL be encoded as SSE with event type `turn.chunk`. I
 
 #### Scenario: Preserve event ordering
 - **WHEN** multiple events are emitted during one run
-- **THEN** their `seq` values are strictly increasing in delivery order
+- **THEN** their `event_seq` values are strictly increasing in delivery order
 
 ### Requirement: Turn streams SHALL represent AI messages and usage
 The public event protocol SHALL support `message.started`, `message.delta`, `message.completed`, and `usage`. AI text and permitted reasoning increments SHALL use delta fields; complete message events SHALL carry the assembled message and finish reason; token usage SHALL be a separate event with input, output, total, optional reasoning token counts, and a final indicator.
@@ -107,15 +107,15 @@ The public event protocol SHALL define `tool.call.delta`, `tool.call.completed`,
 - **THEN** the API emits no tool call or tool result events
 
 ### Requirement: Turn streams SHALL expose terminal lifecycle events
-Each accepted execution SHALL emit `run.started` before Agent output and exactly one terminal `run.completed`, `run.failed`, or `run.cancelled` outcome when the connection remains writable. Public failure events SHALL contain a stable error code, redacted message, and retryability flag.
+Each accepted execution SHALL emit `turn.started` before Agent output and exactly one terminal `turn.completed`, `turn.failed`, or `turn.cancelled` outcome when the connection remains writable. The lifecycle payload SHALL identify the business `turn_id`; no separate persisted run entity or `run_id` field SHALL be required. Public failure events SHALL contain a stable error code and redacted message, without a retryability field.
 
 #### Scenario: Complete a run
 - **WHEN** AgentRuntime finishes successfully
-- **THEN** the stream emits `run.completed` after final message and usage events
+- **THEN** the stream emits `turn.completed` after final message and usage events
 
 #### Scenario: Fail a run safely
 - **WHEN** assembly or runtime execution fails after the SSE stream starts
-- **THEN** the stream emits `run.failed` without credentials, complete prompts, request headers, or unfiltered provider exception text
+- **THEN** the stream emits `turn.failed` without credentials, complete prompts, request headers, or unfiltered provider exception text
 
 #### Scenario: Cancel after client disconnect
 - **WHEN** the client disconnects while AgentRuntime is still streaming
@@ -126,11 +126,11 @@ The first turn streaming implementation SHALL NOT persist turn events, process `
 
 #### Scenario: Client reconnects after a partial stream
 - **WHEN** a client disconnects after receiving some events and submits another turn request
-- **THEN** the system creates a new `run_id` and executes a new turn rather than resuming the old event sequence
+- **THEN** the system creates a new `turn_id` and executes a new turn rather than resuming the old event sequence
 
 #### Scenario: Ignore unsupported replay header
 - **WHEN** a request includes `Last-Event-ID`
-- **THEN** the system does not claim to replay prior events and does not reuse the prior run identity
+- **THEN** the system does not claim to replay prior events and does not reuse a prior Turn identity
 
 ### Requirement: Debug clients SHALL reuse server-issued session identifiers
 Clients integrating the debug turn SHALL treat the server as the sole authority for generating a missing session identifier. A client MAY omit `session_id` on its first request, MUST store a returned value, and MUST reuse that value on subsequent requests without generating one locally.

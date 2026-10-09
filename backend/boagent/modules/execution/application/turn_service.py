@@ -4,9 +4,12 @@ from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from boagent.core.aicore.agent import AgentResult
 from boagent.core.aicore.agent import RuntimeEvent
 from boagent.core.common.ids import new_id
+from boagent.modules.sessions.public import PublicSessionsCapability
 from boagent.modules.execution.application.assembler import AgentAssembler
 from boagent.modules.execution.application.context import ContextManager
 from boagent.modules.execution.domain.runtime import AgentAssembly
@@ -35,6 +38,7 @@ class TurnService:
         spec_path: str,
         message: str,
         session_id: str | None,
+        turn_id: str | None = None,
         mode: str,
     ) -> tuple[TurnContext, dict[str, Any], tuple[Any, ...]]:
         """加载 spec、生成标识并构建当前消息上下文。"""
@@ -42,7 +46,7 @@ class TurnService:
         resolved_session = session_id or new_id('session')
         turn = TurnContext(
             session_id=resolved_session,
-            run_id=new_id('run'),
+            turn_id=turn_id or new_id('turn'),
             agent_id=agent_id,
             message=message,
             mode=mode,
@@ -55,10 +59,57 @@ class TurnService:
         )
         return turn, spec, messages
 
-    def assemble(
+    async def create_published_context(
         self,
-        spec: Mapping[str, Any],
-    ) -> AgentAssembly:
+        *,
+        db_session: AsyncSession,
+        owner_id: str,
+        agent_id: str,
+        agent_version_id: str,
+        spec_path: str,
+        message: str,
+        session_id: str | None,
+        turn_id: str | None,
+    ) -> tuple[TurnContext, dict[str, Any], tuple[Any, ...]]:
+        """创建 published Turn 并把已完成历史装配为运行上下文。"""
+        spec = self._loader.load(spec_path)
+        query = {'blocks': [{'type': 'text', 'text': message}]}
+        chat_session, turn = await PublicSessionsCapability.prepare_turn(
+            db_session,
+            owner_id=owner_id,
+            agent_id=agent_id,
+            agent_version_id=agent_version_id,
+            query=query,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+        context_config = (spec.get('agent_config') or {}).get('context') or {}
+        history_turns = context_config.get('history_turns', 10)
+        history = await PublicSessionsCapability.get_context_turns(
+            db_session,
+            session_id=chat_session.session_id,
+            history_turns=history_turns,
+        )
+        messages = self._context_manager.build_published(
+            spec=spec,
+            history=history,
+            message=message,
+            session_id=chat_session.session_id,
+        )
+        return (
+            TurnContext(
+                session_id=chat_session.session_id,
+                turn_id=turn.turn_id,
+                agent_id=agent_id,
+                message=message,
+                mode='stream',
+                version='published',
+            ),
+            spec,
+            messages,
+        )
+
+    def assemble(self, spec: Mapping[str, Any]) -> AgentAssembly:
         """装配已加载的 spec。"""
         return self._assembler.assemble(spec)
 
@@ -81,7 +132,7 @@ class TurnService:
         )
         assembly = self._assembler.assemble(spec)
         yield turn, RuntimeEvent(
-            kind='run.started',
+            kind='turn.started',
             data={
                 'agent_id': turn.agent_id,
                 'agent_type': assembly.agent_type,
@@ -91,15 +142,14 @@ class TurnService:
         try:
             async for event in assembly.runtime.astream(messages):
                 yield turn, event
-            yield turn, RuntimeEvent(kind='run.completed', data={'status': 'completed'})
+            yield turn, RuntimeEvent(kind='turn.completed', data={'status': 'completed'})
         except Exception as exc:
             yield turn, RuntimeEvent(
-                kind='run.failed',
+                kind='turn.failed',
                 data={
                     'status': 'failed',
                     'error_code': 'turn_execution_failed',
                     'message': 'Agent execution failed',
-                    'retryable': False,
                 },
             )
             raise exc from exc

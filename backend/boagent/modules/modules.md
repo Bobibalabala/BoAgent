@@ -12,7 +12,7 @@
 
 - 通常有自己的路由前缀和表。没有表就不建 `infrastructure/`。
 - 不要预建空模块。开做再从模板建目录。
-- `agents` 是配置核，`execution` 是运行核。`conversations` 是会话资产，`admin` 是管理面，都不是第三套引擎。
+- `agents` 是配置核，`execution` 是运行核。`sessions` 是会话资产，`admin` 是管理面，都不是第三套引擎。
 
 测试：`backend/tests/modules/<name>/`。前端对面：`frontend/apps/web/src/features/<name>/`。
 

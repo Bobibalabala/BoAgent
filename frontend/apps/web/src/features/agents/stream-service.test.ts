@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { streamAgentPublished } from './stream-service'
 
-const event = { schema_version: 1, event_id: 'run-1:1', run_id: 'run-1', session_id: 'session-1', seq: 1, kind: 'run.started', data: {}, timestamp: 'now' }
+const event = { event_id: 'turn-1:1', turn_id: 'turn-1', session_id: 'session-1', event_seq: 1, kind: 'turn.started', data: {}, timestamp: 'now' }
 
 function streamResponse(chunks: string[]) {
   return new Response(new ReadableStream({

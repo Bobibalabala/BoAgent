@@ -14,7 +14,9 @@ from __future__ import annotations
 # ]
 
 from boagent.modules.models.public import PublicModelsCapability
+from boagent.modules.sessions.public import PublicSessionsCapability
 
 __all__ = [
+    'PublicSessionsCapability',
     'PublicModelsCapability',
 ]

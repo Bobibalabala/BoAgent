@@ -4,6 +4,7 @@ import type { DebugEventEnvelope } from './debug-types'
 export interface PublishedTurnRequest {
   message: string
   session_id?: string
+  turn_id?: string
   version: 'published'
 }
 

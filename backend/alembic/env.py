@@ -10,6 +10,8 @@ from boagent.core.config.settings import settings
 from boagent.core.infra.database import Base
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
+from boagent.modules.sessions.infrastructure.orm import SessionORM
+from boagent.modules.sessions.infrastructure.orm import TurnORM
 from boagent.modules.models.infrastructure.orm import ModelORM
 from boagent.modules.users.infrastructure.orm import UserORM
 

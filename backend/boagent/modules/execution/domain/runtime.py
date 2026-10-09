@@ -23,7 +23,7 @@ class TurnContext:
     """保存一次 turn 的关联标识和用户输入。"""
 
     session_id: str
-    run_id: str
+    turn_id: str
     agent_id: str
     message: str
     mode: str

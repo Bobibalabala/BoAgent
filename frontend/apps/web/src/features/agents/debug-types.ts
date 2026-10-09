@@ -1,5 +1,5 @@
 export type DebugEventKind =
-  | 'run.started'
+  | 'turn.started'
   | 'message.started'
   | 'message.delta'
   | 'message.completed'
@@ -7,9 +7,9 @@ export type DebugEventKind =
   | 'tool.call.delta'
   | 'tool.call.completed'
   | 'tool.message'
-  | 'run.completed'
-  | 'run.failed'
-  | 'run.cancelled'
+  | 'turn.completed'
+  | 'turn.failed'
+  | 'turn.cancelled'
 
 export interface DebugEventData {
   agent_id?: string
@@ -48,11 +48,10 @@ export interface DebugEventData {
 }
 
 export interface DebugEventEnvelope {
-  schema_version: number
   event_id: string
-  run_id: string
+  turn_id: string
   session_id: string
-  seq: number
+  event_seq: number
   kind: DebugEventKind | string
   data: DebugEventData
   timestamp: string
@@ -129,7 +128,7 @@ export type DebugMessage =
 export interface DebugState {
   messages: DebugMessage[]
   sessionId: string | null
-  runId: string | null
+  turnId: string | null
   usage: DebugUsage | null
   isRunning: boolean
   error: string | null
@@ -139,7 +138,7 @@ export interface DebugState {
 export const initialDebugState: DebugState = {
   messages: [],
   sessionId: null,
-  runId: null,
+  turnId: null,
   usage: null,
   isRunning: false,
   error: null,

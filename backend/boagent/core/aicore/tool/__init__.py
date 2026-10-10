@@ -5,8 +5,11 @@ from boagent.core.aicore.tool.errors import ToolConversionError
 from boagent.core.aicore.tool.errors import ToolDefinitionError
 from boagent.core.aicore.tool.errors import ToolError
 from boagent.core.aicore.tool.factory import agent_tool
-from boagent.core.aicore.tool.factory import create_tool
+from boagent.core.aicore.tool.factory import create_builtin_tool
+from boagent.core.aicore.tool.factory import create_http_tool
 from boagent.core.aicore.tool.factory import to_langchain_tool
+from boagent.core.aicore.tool.http import HttpApiTool
+from boagent.core.aicore.tool.http import HttpApiToolConfig
 
 __all__ = [
     'BaseAgentTool',
@@ -14,6 +17,10 @@ __all__ = [
     'ToolDefinitionError',
     'ToolError',
     'agent_tool',
+    'create_builtin_tool',
+    'create_http_tool',
     'create_tool',
     'to_langchain_tool',
+    'HttpApiTool',
+    'HttpApiToolConfig',
 ]

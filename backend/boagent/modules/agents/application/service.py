@@ -17,6 +17,7 @@ from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 from boagent.modules.models.infrastructure.orm import ModelORM
 from boagent.modules.models.infrastructure.repo import ModelRepository
+from boagent.modules.tools.infrastructure.repo import ToolRepository
 
 _AGENT_NOT_FOUND = 40410
 
@@ -31,6 +32,7 @@ class AgentService:
     ) -> None:
         self._agents = AgentRepository(session)
         self._published = AgentPublishedRepository(session)
+        self._tools = ToolRepository(session)
         self._spec_storage = spec_storage or AgentSpecStorage()
 
     async def aget(
@@ -247,7 +249,14 @@ class AgentService:
             or model.model_kind != 'chat'
         ):
             raise ConflictError('a enabled chat model is required', code=40910)
-        snapshot = self._spec_storage.snapshot_from_agent(agent)
+        tool_ids = list(agent.tool_ids or [])
+        tool_records = await self._tools.alist_by_tool_ids(tool_ids)
+        if len(tool_records) != len(set(tool_ids)):
+            raise ConflictError('selected tool does not exist', code=40920)
+        snapshot = self._spec_storage.snapshot_from_agent(
+            agent,
+            tools=[self._tool_snapshot(tool) for tool in tool_records],
+        )
         published = AgentPublishedORM(
             version_id=new_id('agent_version'),
             agent_id=agent.agent_id,
@@ -262,6 +271,34 @@ class AgentService:
         agent.status = 'published'
         agent.updated_at = now_ms()
         return published
+
+    @staticmethod
+    def _tool_snapshot(tool: Any) -> dict[str, Any]:
+        """转换工具目录记录为不含秘密的发布快照。"""
+        if (
+            not tool.enabled
+            or not tool.implementation_available
+            or tool.deleted_at is not None
+        ):
+            raise ConflictError('selected tool is unavailable', code=40920)
+        config = dict(tool.config or {})
+        auth = config.get('auth')
+        if isinstance(auth, dict):
+            config['auth'] = {
+                key: value
+                for key, value in auth.items()
+                if key.endswith('_ref')
+            }
+        return {
+            'tool_id': tool.tool_id,
+            'tool_type': tool.tool_type,
+            'version': tool.version,
+            'name': tool.name,
+            'description': tool.description,
+            'input_schema': dict(tool.input_schema or {}),
+            'parameters': config.pop('parameters', []),
+            'config': config,
+        }
 
     async def alist_versions(
         self,

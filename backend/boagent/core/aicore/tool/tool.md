@@ -35,16 +35,23 @@ Agent Builder
 ### `aicore.tool` 不负责
 
 - 实现具体的内置工具；
-- 根据工具 ID 查找函数或类；
+- 根据工具 ID 查找数据库记录；
 - 扫描、导入或注册外部工具；
-- 实现 HTTP 请求、MCP 连接或业务服务调用；
 - 管理工具数据库记录和工具管理 API；
 - 判断权限、审批、调用次数或费用限制；
 - 驱动 Agent 的执行循环。
 
-外部工具提供方负责创建 `BaseAgentTool`；`execution` 或 Agent Builder 负责选择和装配工具；`aicore.tool` 只负责工具契约校验与 LangChain 适配。
+外部工具提供方负责创建或解析工具配置；`execution` 或 Agent Builder 负责选择和装配工具；`aicore.tool` 负责工具契约校验、类型特定模板实例化和 LangChain 适配。
 
-## 3. BaseAgentTool
+### 2.1 工具来源与创建路径
+
+工具运行时支持两种来源：
+
+- `builtin`：由 `boagent/builtin_tools/registry.py` 显式注册工具类，调用方按固定 `tool_id` 获取并实例化；
+- `http`：由调用方提供已校验的 HTTP 配置，使用 `HttpApiTool` 和动态 Pydantic 输入模型创建实例。
+
+两条路径都在产生 `BaseAgentTool` 后进入相同的定义校验和 LangChain 转换流程。AICore 不访问工具数据库、不扫描业务模块，也不根据数据库字符串动态导入 Python 类；工具目录和发布流程由 `modules/tools` 负责。
+
 
 `BaseAgentTool` 是 BoAgent 自己的工具模板，不直接继承 LangChain `BaseTool`。它描述一个工具的元数据和执行入口。
 

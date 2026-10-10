@@ -14,6 +14,7 @@ ToolResponseFormat = Literal['content', 'content_and_artifact']
 class BaseAgentTool:
     """定义可转换为 LangChain 工具的 Agent 工具模板。"""
 
+    tool_id: ClassVar[str] = ''
     name: ClassVar[str] = ''
     description: ClassVar[str] = ''
     args_schema: ClassVar[type[BaseModel] | None] = None

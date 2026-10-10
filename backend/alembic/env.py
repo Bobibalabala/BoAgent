@@ -13,6 +13,7 @@ from boagent.modules.agents.infrastructure.published_orm import AgentPublishedOR
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
 from boagent.modules.models.infrastructure.orm import ModelORM
+from boagent.modules.tools.infrastructure.orm import ToolORM
 from boagent.modules.users.infrastructure.orm import UserORM
 
 config = context.config

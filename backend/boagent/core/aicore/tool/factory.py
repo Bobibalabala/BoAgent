@@ -8,6 +8,9 @@ from langchain_core.tools import StructuredTool
 
 from boagent.core.aicore.tool.base import BaseAgentTool
 from boagent.core.aicore.tool.errors import ToolConversionError
+from boagent.core.aicore.tool.errors import ToolDefinitionError
+from boagent.core.aicore.tool.http import HttpApiTool
+from boagent.core.aicore.tool.http import HttpApiToolConfig
 from boagent.core.aicore.tool.validation import validate_tool
 
 
@@ -38,6 +41,22 @@ def to_langchain_tool(tool: BaseAgentTool) -> StructuredTool:
 def create_tool(tool: BaseAgentTool) -> StructuredTool:
     """创建可绑定到 Agent 的 LangChain 工具。"""
     return to_langchain_tool(tool)
+
+
+def create_builtin_tool(tool_class: type[BaseAgentTool]) -> BaseAgentTool:
+    """实例化并校验一个已注册的内置工具类。"""
+    if not isinstance(tool_class, type) or not issubclass(tool_class, BaseAgentTool):
+        raise ToolDefinitionError('builtin tool must inherit BaseAgentTool')
+    tool = tool_class()
+    validate_tool(tool)
+    return tool
+
+
+def create_http_tool(config: HttpApiToolConfig) -> BaseAgentTool:
+    """根据已校验配置创建 HTTP 工具模板实例。"""
+    tool = HttpApiTool(config)
+    validate_tool(tool)
+    return tool
 
 
 def _has_concrete_method(tool: BaseAgentTool, name: str) -> bool:

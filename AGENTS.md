@@ -37,6 +37,10 @@ BoAgent 是一个 Agent 平台，用于创建、配置、调试并运行定制�
 - 后端：[`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc)
 - 前端：[`.cursor/rules/frontend.mdc`](.cursor/rules/frontend.mdc)
 
+**类型注释规则：**
+- 类型注释必须尽可能明确表达实际的类、协议或数据结构，优先使用具体类、类型别名、泛型、联合类型、`TypedDict`、`Protocol` 或 `Mapping`。
+- 不要为了省事使用 `Any`、`object` 等宽泛类型；只有在确实无法进一步收窄的外部数据、框架回调或序列化边界才允许使用，并在附近说明原因。
+
 **涉及数据库操作时**，必须遵守数据库操作规范。详见：
 - [`.cursor/rules/backend.mdc`](.cursor/rules/backend.mdc) - "数据库操作"章节
 - [`backend/boagent/core/infra/database/database.md`](backend/boagent/core/infra/database/database.md) - 设计文档

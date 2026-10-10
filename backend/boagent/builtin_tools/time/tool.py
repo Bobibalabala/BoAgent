@@ -17,6 +17,7 @@ class TimeToolInput(BaseModel):
 class TimeTool(BaseAgentTool):
     """返回当前 UTC 日期和时间。"""
 
+    tool_id = 'tool.time.get_current_time'
     name = 'get_current_time'
     description = '获取当前 UTC 日期和时间，返回 ISO 8601 格式的时间。'
     args_schema = TimeToolInput

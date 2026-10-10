@@ -78,6 +78,10 @@ python3 scripts/check_imports.py
 - **不要使用相对导入**：如 `from . import xxx` 或 `from ..module import yyy`
 - 相对导入在重构时容易出错且降低可读性，`check_imports.py` 会自动检测并报错
 
+**类型注释规则：**
+- 类型注释必须尽可能明确表达实际的类、协议或数据结构，优先使用具体类、类型别名、泛型、联合类型、`TypedDict`、`Protocol` 或 `Mapping`。
+- 不要为了省事使用 `Any`、`object` 等宽泛类型；只有在确实无法进一步收窄的外部数据、框架回调或序列化边界才允许使用，并在附近说明原因。
+
 ## 前端配置检查
 
 操作前端代码（修改 CSS、组件、配置文件）前，必须先读：

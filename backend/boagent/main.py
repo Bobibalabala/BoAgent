@@ -7,10 +7,12 @@ from fastapi import FastAPI
 from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from boagent.builtin_tools.registry import initialize_builtin_registry
 from boagent.core.common.ids import new_id
 from boagent.core.config import settings
 from boagent.core.infra.cache import RedisClient
 from boagent.core.infra.database import DatabaseManager
+from boagent.core.infra.database import UnitOfWork
 from boagent.core.infra.vector import MilvusClient, ChromaClient
 from boagent.core.http.handlers import register_exception_handlers
 from boagent.core.http.responses import Envelope
@@ -27,6 +29,8 @@ from boagent.modules.sessions.presentation.router import router as sessions_rout
 from boagent.modules.execution.presentation.router import router as execution_router
 from boagent.modules.models.infrastructure.repo import ModelRepository
 from boagent.modules.models.presentation.router import router as models_router
+from boagent.modules.tools.presentation.router import router as tools_router
+from boagent.modules.tools.application.builtin_sync import BuiltinToolSynchronizer
 from boagent.modules.users.presentation.router import router as users_router
 
 logger = logging.getLogger(__name__)
@@ -42,6 +46,13 @@ async def lifespan(app: FastAPI):
     db = DatabaseManager.get_instance()
     await db.astartup()
     logger.info("✓ 数据库连接池已初始化（异步）")
+
+    async with UnitOfWork() as uow:
+        if uow.session is None:
+            raise RuntimeError('tool synchronization requires a database session')
+        initialize_builtin_registry()
+        await BuiltinToolSynchronizer(uow.session).async_sync()
+    logger.info("✓ 内置工具目录已同步")
 
     async with db.acreate_session() as session:
         agents = await AgentRepository(session).alist_runtime_agents()
@@ -115,6 +126,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(users_router)
     app.include_router(models_router)
+    app.include_router(tools_router)
     app.include_router(agents_router)
     app.include_router(sessions_router)
     app.include_router(execution_router)

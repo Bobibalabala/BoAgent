@@ -3,11 +3,17 @@
 from collections.abc import Mapping
 from typing import Any
 
+from boagent.builtin_tools.registry import get_builtin_tool_class
+from boagent.builtin_tools.registry import initialize_builtin_registry
 from boagent.core.aicore.agent import get_creator
 from boagent.core.aicore.model import ModelConfig
 from boagent.core.aicore.model import ThinkingConfig
 from boagent.core.aicore.model import create as create_model
 from boagent.core.aicore.model.protocol import LangChainModel
+from boagent.core.aicore.tool import HttpApiToolConfig
+from boagent.core.aicore.tool import create_builtin_tool
+from boagent.core.aicore.tool import create_http_tool
+from boagent.core.aicore.tool import to_langchain_tool
 from boagent.core.security.crypto import decrypt
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.errors import UnsupportedResourceError
@@ -40,7 +46,7 @@ class AgentAssembler:
             raise RuntimeConfigurationError('agent_type is required')
         if model_spec.get('model_kind') != 'chat':
             raise RuntimeConfigurationError('agent runtime requires a chat model')
-        if any(spec[name] for name in ('tools', 'mcps', 'skills')):
+        if any(spec[name] for name in ('mcps', 'skills')):
             raise UnsupportedResourceError('runtime resource assembly is not supported yet')
 
         provider = model_spec.get('provider')
@@ -65,8 +71,11 @@ class AgentAssembler:
         )
         try:
             model = self._model_creator(model_config)
+            tools = self._create_tools(spec.get('tools') or [])
             creator = self._agent_creator_resolver(agent_type.strip())
-            runtime = creator(model=model, tools=[])
+            runtime = creator(model=model, tools=tools)
+        except RuntimeConfigurationError:
+            raise
         except Exception as exc:
             raise RuntimeConfigurationError('failed to initialize Agent runtime') from exc
         return AgentAssembly(
@@ -76,6 +85,48 @@ class AgentAssembler:
             model=model,
             runtime=runtime,
         )
+
+    @staticmethod
+    def _create_tools(tool_specs: list[Any]) -> list[Any]:
+        """按工具类型创建本次 Agent 装配使用的 LangChain 工具。"""
+        tools: list[Any] = []
+        initialize_builtin_registry()
+        for tool_spec in tool_specs:
+            if not isinstance(tool_spec, Mapping):
+                raise UnsupportedResourceError('tool spec must be an object')
+            tool_type = tool_spec.get('tool_type')
+            tool_id = tool_spec.get('tool_id')
+            if not isinstance(tool_type, str) or not isinstance(tool_id, str):
+                raise UnsupportedResourceError('tool type and id are required')
+            if tool_type == 'builtin':
+                tool_class = get_builtin_tool_class(tool_id)
+                if tool_class is None:
+                    raise RuntimeConfigurationError('builtin tool is unavailable')
+                tools.append(to_langchain_tool(create_builtin_tool(tool_class)))
+                continue
+            if tool_type == 'http':
+                try:
+                    config = HttpApiToolConfig(
+                        tool_id=tool_id,
+                        name=tool_spec['name'],
+                        description=tool_spec['description'],
+                        parameters=tool_spec.get('parameters', []),
+                        input_schema=tool_spec['input_schema'],
+                        url=tool_spec['config']['url'],
+                        method=tool_spec['config'].get('method', 'GET'),
+                        parameter_mapping=tool_spec['config'].get(
+                            'parameter_mapping',
+                        ),
+                        headers=tool_spec['config'].get('headers'),
+                        response_mode=tool_spec['config'].get('response_mode', 'auto'),
+                        timeout=tool_spec['config'].get('timeout', 30),
+                    )
+                    tools.append(to_langchain_tool(create_http_tool(config)))
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise UnsupportedResourceError('invalid HTTP tool spec') from exc
+                continue
+            raise UnsupportedResourceError('unsupported tool type')
+        return tools
 
     @staticmethod
     def _model_config(

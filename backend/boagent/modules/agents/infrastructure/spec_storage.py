@@ -139,15 +139,18 @@ class AgentSpecStorage:
                 'developer': prompt.get('developer'),
             },
             'agent_config': normalize_agent_config(snapshot.get('agent_config')),
-            'tools': [],
+            'tools': list(snapshot.get('tools') or []),
             'mcps': [],
             'skills': [],
         }
 
     @staticmethod
-    def snapshot_from_agent(agent: AgentORM) -> dict[str, Any]:
+    def snapshot_from_agent(
+        agent: AgentORM,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         """提取路线 A 发布所需的 Agent 配置快照。"""
-        return {
+        payload = {
             'name': agent.name,
             'description': agent.description,
             'agent_type': agent.agent_type,
@@ -156,6 +159,9 @@ class AgentSpecStorage:
             'agent_config': normalize_agent_config(agent.agent_config),
             'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
         }
+        if tools is not None:
+            payload['tools'] = list(tools)
+        return payload
 
     @staticmethod
     def _payload(

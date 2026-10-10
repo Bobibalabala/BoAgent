@@ -58,6 +58,26 @@ class ToolUpdateRequest(BaseModel):
     config: HttpToolConfig | None = None
 
 
+class ToolTestRequest(BaseModel):
+    """已保存工具的一次测试调用。"""
+
+    model_config = ConfigDict(extra='forbid')
+
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolTestResponse(BaseModel):
+    """工具测试结果，不包含请求配置或凭据。"""
+
+    tool_id: str
+    success: bool
+    status_code: int | None = None
+    duration_ms: int
+    response: Any = None
+    truncated: bool = False
+    error: str | None = None
+
+
 class ToolResponse(BaseModel):
     """工具目录安全响应。"""
 
@@ -72,6 +92,27 @@ class ToolResponse(BaseModel):
     version: int
 
 
+def _safe_config(config: dict[str, Any]) -> dict[str, Any]:
+    """返回不含明文认证值的工具配置。"""
+    safe = dict(config)
+    headers = safe.get('headers')
+    if isinstance(headers, dict):
+        safe['headers'] = {
+            key: '[configured]'
+            if key.lower() in {'authorization', 'proxy-authorization', 'x-api-key', 'api-key'}
+            else value
+            for key, value in headers.items()
+        }
+    auth = safe.get('auth')
+    if isinstance(auth, dict):
+        safe['auth'] = {
+            key: value
+            for key, value in auth.items()
+            if key.endswith('_ref')
+        }
+    return safe
+
+
 def tool_to_response(tool: Any) -> ToolResponse:
     """将工具目录记录转换为安全响应。"""
     return ToolResponse(
@@ -80,7 +121,7 @@ def tool_to_response(tool: Any) -> ToolResponse:
         name=tool.name,
         description=tool.description,
         input_schema=tool.input_schema or {},
-        config=tool.config or {},
+        config=_safe_config(tool.config or {}),
         enabled=bool(tool.enabled),
         implementation_available=bool(tool.implementation_available),
         version=tool.version,
@@ -92,6 +133,8 @@ __all__ = [
     'HttpToolConfig',
     'ToolCreateRequest',
     'ToolResponse',
+    'ToolTestRequest',
+    'ToolTestResponse',
     'ToolType',
     'ToolUpdateRequest',
     'tool_to_response',

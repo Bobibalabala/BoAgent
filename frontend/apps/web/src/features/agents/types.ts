@@ -118,6 +118,7 @@ export interface ResourceOption {
   id: string
   name: string
   description?: string | null
+  available?: boolean
 }
 
 export interface ResourceService {

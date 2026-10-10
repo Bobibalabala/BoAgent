@@ -1,6 +1,8 @@
 import { api } from '@/shared/utils/api'
 
-import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse } from './types'
+import { toolService } from '@/features/tools/services'
+import type { Tool } from '@/features/tools/types'
+import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse, ResourceKind, ResourceOption } from './types'
 
 function toQuery(params: AgentListParams) {
   const query = new URLSearchParams()
@@ -62,8 +64,16 @@ export const agentService = {
 }
 
 export const agentResourceService = {
-  async list(_kind: 'tool' | 'mcp' | 'skill', _token: string) {
-    // Resource catalog endpoints are not available yet; keep the selector boundary replaceable.
+  async list(kind: ResourceKind, token: string): Promise<ResourceOption[]> {
+    if (kind === 'tool') {
+      const result = await toolService.list(token)
+      return result.items.map((tool: Tool) => ({
+        id: tool.tool_id,
+        name: tool.name,
+        description: `${tool.tool_type === 'builtin' ? '内置' : 'HTTP'} · ${tool.description}`,
+      }))
+    }
+    // MCP and Skill catalog endpoints are not available yet.
     return []
   },
 }

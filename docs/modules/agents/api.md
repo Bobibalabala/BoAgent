@@ -25,7 +25,7 @@
 Agent CRUD、发布版本、版本历史、回滚、启用/禁用、归档和复制路由已经实现。资源 ID 字段可以随编辑态保存，但工具、MCP、Skill 目录和运行时装配尚未实现；execution 当前只装配模型和 Agent Runtime。
 
 
-发布前需要有启用且可用的 chat 模型。路线 A 快照固化 Agent 名称、描述、类型、`model_id`、模型参数、Agent 参数和 Prompt，不保存密钥或解析后的模型配置。Agent 的 `tool_ids`、`mcp_ids`、`skill_ids` 仍作为编辑态资源引用保存，但当前不解析为发布运行配置；发布和执行阶段暂不支持这些资源。
+发布前需要有启用且可用的 chat 模型。路线 A 快照固化 Agent 名称、描述、类型、`model_id`、模型参数、Agent 参数和 Prompt，不保存密钥或解析后的模型配置。Agent 的 `tool_ids`、`mcp_ids`、`skill_ids` 作为编辑态资源引用保存；发布时会校验每个工具存在、已启用且实现可用，并将工具元数据和配置固化到该版本的不可变 snapshot。工具目录后续编辑或禁用不会改变历史发布快照，但会阻止新的发布使用不可用工具。
 
 发布记录写入 `boagent_agent_published` 后，从该记录的 snapshot 查询模型并生成 `AI_DIR/agents/{agent_id}/published/spec.json`。该文件与 `draft/spec.json` 具有相同运行时结构。只有文件原子写入成功后，`boagent_agents.published_version` 才切换到新记录 ID。失败时旧指针和旧 published spec 继续有效，新记录保留为未激活历史记录。
 

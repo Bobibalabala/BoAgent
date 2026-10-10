@@ -6,8 +6,10 @@ from fastapi import Request
 
 from boagent.core.http.responses import ok
 from boagent.modules.tools.application.service import ToolService
+from boagent.modules.tools.presentation.deps import admin_only
 from boagent.modules.tools.presentation.deps import get_tool_service
 from boagent.modules.tools.presentation.schemas import ToolCreateRequest
+from boagent.modules.tools.presentation.schemas import ToolTestRequest
 from boagent.modules.tools.presentation.schemas import ToolUpdateRequest
 from boagent.modules.tools.presentation.schemas import tool_to_response
 from boagent.modules.users.presentation.deps import get_current_user
@@ -21,24 +23,22 @@ async def list_tools(
     service: ToolService = Depends(get_tool_service),
     _user=Depends(get_current_user),
 ):
-    """查询工具目录。"""
+    """查询普通用户可绑定的工具目录。"""
     tools = await service.alist()
     return ok(request, {'items': [tool_to_response(tool).model_dump() for tool in tools]})
 
 
-@router.get('/{tool_id}')
-async def get_tool(
+@router.get('/admin', dependencies=[admin_only])
+async def list_admin_tools(
     request: Request,
-    tool_id: str,
     service: ToolService = Depends(get_tool_service),
-    _user=Depends(get_current_user),
 ):
-    """查询单个工具。"""
-    tool = await service.aget(tool_id)
-    return ok(request, tool_to_response(tool).model_dump())
+    """查询管理员可管理的全部未删除工具。"""
+    tools = await service.alist(admin=True)
+    return ok(request, {'items': [tool_to_response(tool).model_dump() for tool in tools]})
 
 
-@router.post('/')
+@router.post('/admin', dependencies=[admin_only])
 async def create_http_tool(
     request: Request,
     data: ToolCreateRequest,
@@ -55,13 +55,35 @@ async def create_http_tool(
     return ok(request, tool_to_response(tool).model_dump())
 
 
-@router.patch('/{tool_id}')
+@router.get('/admin/{tool_id}', dependencies=[admin_only])
+async def get_admin_tool(
+    request: Request,
+    tool_id: str,
+    service: ToolService = Depends(get_tool_service),
+):
+    """查询管理员工具详情。"""
+    tool = await service.aget(tool_id)
+    return ok(request, tool_to_response(tool).model_dump())
+
+
+@router.get('/{tool_id}')
+async def get_tool(
+    request: Request,
+    tool_id: str,
+    service: ToolService = Depends(get_tool_service),
+    _user=Depends(get_current_user),
+):
+    """查询普通用户可见的单个工具。"""
+    tool = await service.aget(tool_id, admin=False)
+    return ok(request, tool_to_response(tool).model_dump())
+
+
+@router.patch('/admin/{tool_id}', dependencies=[admin_only])
 async def update_http_tool(
     request: Request,
     tool_id: str,
     data: ToolUpdateRequest,
     service: ToolService = Depends(get_tool_service),
-    _user=Depends(get_current_user),
 ):
     """更新自定义 HTTP 工具。"""
     tool = await service.aupdate_http(
@@ -73,24 +95,34 @@ async def update_http_tool(
     return ok(request, tool_to_response(tool).model_dump())
 
 
-@router.post('/{tool_id}/enable')
+@router.post('/admin/{tool_id}/test', dependencies=[admin_only])
+async def test_tool(
+    request: Request,
+    tool_id: str,
+    data: ToolTestRequest,
+    service: ToolService = Depends(get_tool_service),
+):
+    """执行一次已保存工具测试。"""
+    result = await service.atest(tool_id, data.arguments)
+    return ok(request, result.model_dump())
+
+
+@router.post('/admin/{tool_id}/enable', dependencies=[admin_only])
 async def enable_tool(
     request: Request,
     tool_id: str,
     service: ToolService = Depends(get_tool_service),
-    _user=Depends(get_current_user),
 ):
     """启用工具。"""
     tool = await service.aset_enabled(tool_id, True)
     return ok(request, tool_to_response(tool).model_dump())
 
 
-@router.post('/{tool_id}/disable')
+@router.post('/admin/{tool_id}/disable', dependencies=[admin_only])
 async def disable_tool(
     request: Request,
     tool_id: str,
     service: ToolService = Depends(get_tool_service),
-    _user=Depends(get_current_user),
 ):
     """禁用工具。"""
     tool = await service.aset_enabled(tool_id, False)

@@ -42,5 +42,15 @@ class ToolRepository(BaseRepository[ToolORM]):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def alist_usable(self) -> list[ToolORM]:
+        """查询普通用户可绑定的工具。"""
+        stmt = select(ToolORM).where(
+            ToolORM.deleted_at.is_(None),
+            ToolORM.enabled == 1,
+            ToolORM.implementation_available == 1,
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
 
 __all__ = ['ToolRepository']

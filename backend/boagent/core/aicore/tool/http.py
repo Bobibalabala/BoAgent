@@ -65,6 +65,11 @@ class HttpApiTool(BaseAgentTool):
 
     async def arun(self, **kwargs: Any) -> Any:
         """校验参数并异步调用外部 HTTP API。"""
+        response = await self.arun_response(**kwargs)
+        return _response_value(response)
+
+    async def arun_response(self, **kwargs: Any) -> HttpResponse:
+        """执行请求并保留状态码和截断信息供诊断调用。"""
         arguments = self.args_schema.model_validate(kwargs).model_dump(exclude_unset=True)
         request_kwargs: dict[str, Any] = {
             'headers': self._config.headers,
@@ -75,12 +80,11 @@ class HttpApiTool(BaseAgentTool):
         mapped = self._map_arguments(arguments)
         request_kwargs.update(mapped)
         async with AsyncHttpClient() as client:
-            response = await client.request(
+            return await client.request(
                 self._config.method,
                 request_kwargs.pop('url', self._config.url),
                 **request_kwargs,
             )
-        return _response_value(response)
 
     def _map_arguments(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """将已校验参数放入配置声明的 HTTP 位置。"""

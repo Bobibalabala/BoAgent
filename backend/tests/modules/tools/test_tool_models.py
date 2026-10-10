@@ -5,7 +5,9 @@ import pytest
 from boagent.builtin_tools.registry import build_builtin_registry
 from boagent.builtin_tools.time import TimeTool
 from boagent.core.aicore.tool.http_models import build_input_model
+from boagent.modules.tools.application.service import validate_http_url
 from boagent.modules.tools.presentation.schemas import HttpParameterDefinition
+from boagent.modules.tools.presentation.schemas import ToolTestRequest
 
 
 def test_builtin_registry_uses_fixed_tool_id() -> None:
@@ -39,3 +41,18 @@ def test_dynamic_input_model_rejects_python_keyword() -> None:
                 type='string',
             ),
         ])
+
+
+def test_tool_test_request_rejects_runtime_overrides() -> None:
+    """测试工具测试请求不能覆盖已保存运行配置。"""
+    with pytest.raises(ValueError):
+        ToolTestRequest.model_validate({
+            'arguments': {},
+            'url': 'https://example.com',
+        })
+
+
+def test_http_tool_url_rejects_private_targets() -> None:
+    """测试工具地址拒绝回环和私网目标。"""
+    with pytest.raises(ValueError):
+        validate_http_url('http://127.0.0.1/test')

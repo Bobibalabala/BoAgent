@@ -1,4 +1,4 @@
-import { Bot, Boxes, Settings2 } from 'lucide-react'
+import { Bot, Boxes, Settings2, Wrench } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 import { useAuthStore } from '@/shared/stores/auth'
@@ -24,6 +24,22 @@ export function AppSidebar() {
           <Boxes className="h-4 w-4 text-primary" />
           模型目录
         </NavLink>
+        <NavLink
+          to="/tools"
+          className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
+        >
+          <Wrench className="h-4 w-4 text-primary" />
+          工具目录
+        </NavLink>
+        {role === 'admin' && (
+          <NavLink
+            to="/admin/tools"
+            className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
+          >
+            <Settings2 className="h-4 w-4 text-amber-400" />
+            工具管理
+          </NavLink>
+        )}
         {role === 'admin' && (
           <NavLink
             to="/admin/models"

@@ -26,9 +26,10 @@ function MessageBubble({ message }: { message: DebugMessage }) {
   if (message.kind === 'assistant') {
     return <div className="flex gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[88%] rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm"><MarkdownContent content={message.content || (message.status === 'streaming' ? '正在生成…' : '')} />{message.finishReason && <p className="mt-2 text-xs text-muted-foreground">{message.finishReason}</p>}</div></div>
   }
-  if (message.kind === 'tool-call' || message.kind === 'tool-result') {
-    return <details className="ml-11 rounded-lg border bg-muted/50 px-3 py-2 text-xs"><summary className="cursor-pointer text-muted-foreground">{message.kind === 'tool-call' ? `正在调用${message.name ? `：${message.name}` : ''}` : `工具结果${message.name ? `：${message.name}` : ''}`}</summary><pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words">{message.kind === 'tool-call' ? message.argumentsText : message.content}</pre></details>
+  if (message.kind === 'tool-call') {
+    return <details className="ml-11 rounded-lg border bg-muted/50 px-3 py-2 text-xs"><summary className="cursor-pointer text-muted-foreground">{message.name ? `工具：${message.name}` : '工具调用'}</summary><div className="mt-2 space-y-2"><div><p className="font-medium text-muted-foreground">参数</p><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{message.argumentsText || '无参数'}</pre></div>{message.result && <div><p className="font-medium text-muted-foreground">结果</p><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{message.result}</pre></div>}</div></details>
   }
+  if (message.kind === 'tool-result') return null
   if (message.kind === 'reasoning') return null
   return <div role="status" className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"><CircleAlert className="h-4 w-4" />{message.content}</div>
 }

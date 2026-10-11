@@ -37,8 +37,30 @@ export interface Tool {
   version: number
 }
 
+export interface ToolCatalogItem {
+  tool_id: string
+  tool_type: ToolType
+  name: string
+  description: string
+  enabled: boolean
+  implementation_available: boolean
+  version: number
+}
+
+export interface ToolListParams {
+  keyword?: string
+  page?: number
+  page_size?: number
+}
+
 export interface ToolListResponse {
   items: Tool[]
+  total: number
+}
+
+export interface ToolCatalogResponse {
+  items: ToolCatalogItem[]
+  total: number
 }
 
 export interface ToolFormValues {

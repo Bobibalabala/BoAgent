@@ -28,11 +28,16 @@ class AgentSpecStorage:
             raise ValueError('unsupported Agent spec version')
         return self._ai_dir / 'agents' / agent_id / version / 'spec.json'
 
-    def save(self, agent: AgentORM, model: ModelORM | None = None) -> None:
+    def save(
+        self,
+        agent: AgentORM,
+        model: ModelORM | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> None:
         """以原子方式保存 Agent 当前草稿运行时配置。"""
         self.save_payload(
             agent.agent_id,
-            self._payload(agent, model),
+            self._payload(agent, model, tools=tools),
             version='draft',
         )
 
@@ -94,11 +99,27 @@ class AgentSpecStorage:
         self,
         agents: list[AgentORM],
         models: dict[str, ModelORM] | None = None,
+        tools_by_agent: dict[str, list[dict[str, Any]]] | None = None,
+        published_snapshots: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         """保存所有 Agent 的运行时 spec。"""
         model_by_id = models or {}
+        tool_snapshots = tools_by_agent or {}
+        versions = published_snapshots or {}
         for agent in agents:
-            self.save(agent, model_by_id.get(agent.model_id))
+            version_snapshot = versions.get(agent.published_version or '')
+            if agent.status != 'draft' and version_snapshot is not None:
+                self.save_published(
+                    agent.agent_id,
+                    version_snapshot,
+                    model_by_id.get(version_snapshot.get('model_id')),
+                )
+                continue
+            self.save(
+                agent,
+                model_by_id.get(agent.model_id),
+                tools=tool_snapshots.get(agent.agent_id, []),
+            )
 
     def delete_all(self) -> None:
         """删除 AI 目录下所有 Agent 的 draft 和 published spec。"""
@@ -158,6 +179,7 @@ class AgentSpecStorage:
             'model_config': dict(agent.model_config or {}),
             'agent_config': normalize_agent_config(agent.agent_config),
             'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
+            'tool_ids': list(agent.tool_ids or []),
         }
         if tools is not None:
             payload['tools'] = list(tools)
@@ -167,6 +189,8 @@ class AgentSpecStorage:
     def _payload(
         agent: AgentORM,
         model: ModelORM | None = None,
+        *,
+        tools: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         agent_type = (agent.agent_type or '').strip()
         if not agent_type:
@@ -193,7 +217,7 @@ class AgentSpecStorage:
                 'developer': prompt.get('developer'),
             },
             'agent_config': normalize_agent_config(agent.agent_config),
-            'tools': [],
+            'tools': list(tools or []),
             'mcps': [],
             'skills': [],
         }

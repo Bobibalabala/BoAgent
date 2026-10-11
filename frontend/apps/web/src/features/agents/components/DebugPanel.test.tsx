@@ -74,6 +74,27 @@ describe('DebugPanel', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('shows one loading tool row and expands completed details', async () => {
+    const user = userEvent.setup()
+    session.messages = [{ id: 'tool-call:call-1', kind: 'tool-call', callId: 'call-1', name: 'lookup', argumentsText: '{"city":"Shanghai"}', result: '20°C', status: 'completed' }]
+    const { rerender } = render(<DebugPanel agentId="agent-1" token="token" />)
+    expect(screen.getByText('lookup')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '展开lookup详情' })).toHaveAttribute('aria-expanded', 'false')
+    await user.click(screen.getByRole('button', { name: '展开lookup详情' }))
+    expect(screen.getByText('{"city":"Shanghai"}')).toBeInTheDocument()
+    expect(screen.getByText('20°C')).toBeInTheDocument()
+    session.messages = [{ id: 'tool-call:call-1', kind: 'tool-call', callId: 'call-1', name: 'lookup', argumentsText: '{}', status: 'running' }]
+    rerender(<DebugPanel agentId="agent-1" token="token" />)
+    expect(screen.getByRole('status', { name: 'lookup运行中' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'lookup运行中' }).querySelector('svg')).toHaveClass('animate-spin')
+  })
+
+  it('does not render a separate tool result row', () => {
+    session.messages = [{ id: 'tool-call:call-1', kind: 'tool-call', callId: 'call-1', name: 'lookup', argumentsText: '{}', result: 'ok', status: 'completed' }]
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    expect(screen.queryByText('工具结果')).not.toBeInTheDocument()
+  })
+
   it('shows a new waiting state on each turn until its first output arrives', () => {
     session.isRunning = true
     session.messages = [

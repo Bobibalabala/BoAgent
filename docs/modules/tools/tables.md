@@ -20,6 +20,6 @@
 | `updated_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `deleted_at` | BIGINT | NULL | 软删除时间 |
 
-内置工具由显式代码注册表按固定 `tool_id` 同步元数据，不修改 `tool_id`、`tool_type` 和创建者。HTTP 工具配置中的认证只能保存凭据引用，不能保存明文秘密。普通用户目录过滤 `enabled=1`、`implementation_available=1` 和 `deleted_at IS NULL`；管理员目录可查看所有未删除状态。
+内置工具由显式代码注册表按固定 `tool_id` 同步元数据，不修改 `tool_id`、`tool_type` 和创建者。HTTP 工具配置中的认证只能保存凭据引用，不能保存明文秘密。Agent 绑定目录过滤 `enabled=1` 和 `deleted_at IS NULL`，但仍返回 `implementation_available=0` 的记录用于展示；只有 `implementation_available=1` 的工具允许新绑定。管理员目录可查看所有未删除状态。
 
 工具测试不新增持久化表。测试只读取已保存配置并执行一次运行时调用，不把测试参数或响应写回工具目录；响应只能返回受限、非秘密的诊断结果。

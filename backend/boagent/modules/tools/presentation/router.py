@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 from fastapi import Depends
+from fastapi import Query
 from fastapi import Request
 
 from boagent.core.http.responses import ok
@@ -11,6 +12,7 @@ from boagent.modules.tools.presentation.deps import get_tool_service
 from boagent.modules.tools.presentation.schemas import ToolCreateRequest
 from boagent.modules.tools.presentation.schemas import ToolTestRequest
 from boagent.modules.tools.presentation.schemas import ToolUpdateRequest
+from boagent.modules.tools.presentation.schemas import tool_to_catalog_item
 from boagent.modules.tools.presentation.schemas import tool_to_response
 from boagent.modules.users.presentation.deps import get_current_user
 
@@ -20,12 +22,25 @@ router = APIRouter(prefix='/api/v1/tools', tags=['tools'])
 @router.get('/')
 async def list_tools(
     request: Request,
+    keyword: str | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
     service: ToolService = Depends(get_tool_service),
     _user=Depends(get_current_user),
 ):
-    """查询普通用户可绑定的工具目录。"""
-    tools = await service.alist()
-    return ok(request, {'items': [tool_to_response(tool).model_dump() for tool in tools]})
+    """查询 Agent 工具绑定候选目录。"""
+    tools, total = await service.alist(
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
+    return ok(
+        request,
+        {
+            'items': [tool_to_catalog_item(tool).model_dump() for tool in tools],
+            'total': total,
+        },
+    )
 
 
 @router.get('/admin', dependencies=[admin_only])
@@ -34,7 +49,7 @@ async def list_admin_tools(
     service: ToolService = Depends(get_tool_service),
 ):
     """查询管理员可管理的全部未删除工具。"""
-    tools = await service.alist(admin=True)
+    tools, _ = await service.alist(admin=True)
     return ok(request, {'items': [tool_to_response(tool).model_dump() for tool in tools]})
 
 

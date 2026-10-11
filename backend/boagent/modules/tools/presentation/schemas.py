@@ -92,6 +92,38 @@ class ToolResponse(BaseModel):
     version: int
 
 
+class ToolCatalogItem(BaseModel):
+    """工具绑定目录中的安全展示项。"""
+
+    tool_id: str
+    tool_type: ToolType
+    name: str
+    description: str
+    enabled: bool
+    implementation_available: bool
+    version: int
+
+
+class ToolCatalogResponse(BaseModel):
+    """分页工具目录响应。"""
+
+    items: list[ToolCatalogItem]
+    total: int
+
+
+def tool_to_catalog_item(tool: Any) -> ToolCatalogItem:
+    """将目录记录转换为不包含运行配置的展示项。"""
+    return ToolCatalogItem(
+        tool_id=tool.tool_id,
+        tool_type=tool.tool_type,
+        name=tool.name,
+        description=tool.description,
+        enabled=bool(tool.enabled),
+        implementation_available=bool(tool.implementation_available),
+        version=tool.version,
+    )
+
+
 def _safe_config(config: dict[str, Any]) -> dict[str, Any]:
     """返回不含明文认证值的工具配置。"""
     safe = dict(config)
@@ -131,11 +163,14 @@ def tool_to_response(tool: Any) -> ToolResponse:
 __all__ = [
     'HttpParameterDefinition',
     'HttpToolConfig',
+    'ToolCatalogItem',
+    'ToolCatalogResponse',
     'ToolCreateRequest',
     'ToolResponse',
     'ToolTestRequest',
     'ToolTestResponse',
     'ToolType',
     'ToolUpdateRequest',
+    'tool_to_catalog_item',
     'tool_to_response',
 ]

@@ -32,11 +32,26 @@ class ToolService:
     def __init__(self, session: AsyncSession) -> None:
         self._tools = ToolRepository(session)
 
-    async def alist(self, *, admin: bool = False) -> list[ToolORM]:
-        """查询工具目录，普通用户只看到可绑定工具。"""
+    async def alist(
+        self,
+        *,
+        admin: bool = False,
+        keyword: str | None = None,
+        page: int = 1,
+        page_size: int = 50,
+    ) -> tuple[list[ToolORM], int]:
+        """查询工具目录，普通目录包含所有已启用工具。"""
         if admin:
-            return await self._tools.alist_active()
-        return await self._tools.alist_usable()
+            return await self._tools.alist_active_page(
+                keyword=keyword,
+                page=page,
+                page_size=page_size,
+            )
+        return await self._tools.alist_enabled_page(
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
 
     async def aget(self, tool_id: str, *, admin: bool = True) -> ToolORM:
         """按 ID 获取工具，普通用户只能读取可用工具。"""

@@ -18,6 +18,33 @@ function replaceMessage(messages: DebugMessage[], id: string, update: (message: 
   return messages.map((message) => message.id === id ? update(message) : message)
 }
 
+function insertToolMessage(messages: DebugMessage[], message: DebugMessage) {
+  const assistantIndex = messages.findIndex((item) => item.kind === 'assistant')
+  if (assistantIndex < 0) return [...messages, message]
+  return [...messages.slice(0, assistantIndex), message, ...messages.slice(assistantIndex)]
+}
+
+function toolMessageId(callId: string) {
+  return `tool-call:${callId}`
+}
+
+function findToolMessage(messages: DebugMessage[], callId: string | undefined, index: number | undefined, name: string | undefined) {
+  if (callId) {
+    const exact = messages.find((message) => message.kind === 'tool-call' && message.callId === callId)
+    if (exact) return exact
+  }
+  if (index !== undefined) {
+    const indexed = messages.find((message) => message.kind === 'tool-call' && message.index === index)
+    if (indexed) return indexed
+  }
+  if (name) {
+    const named = messages.filter((message) => message.kind === 'tool-call' && message.name === name)
+    if (named.length === 1) return named[0]
+  }
+  const pending = messages.filter((message) => message.kind === 'tool-call' && (message.status === 'streaming' || message.status === 'running'))
+  return !callId && pending.length === 1 ? pending[0] : undefined
+}
+
 export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): DebugState {
   const data = event.data ?? {}
   let messages = state.messages
@@ -50,24 +77,90 @@ export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): D
       break
     case 'tool.call.delta': {
       const callId = String(data.tool_call_id ?? data.call_id ?? `${event.turn_id}:${data.index ?? 0}`)
-      const id = `tool-call:${callId}`
       const delta = String(data.arguments_delta ?? '')
-      const existing = messages.find((message) => message.id === id)
-      if (existing?.kind === 'tool-call') messages = replaceMessage(messages, id, (message) => message.kind === 'tool-call' ? { ...message, name: message.name ?? (typeof data.name === 'string' ? data.name : undefined), argumentsText: message.argumentsText + delta } : message)
-      else messages = [...messages, { id, kind: 'tool-call', callId, name: typeof data.name === 'string' ? data.name : undefined, argumentsText: delta, status: 'streaming' }]
+      const name = typeof data.name === 'string' ? data.name : undefined
+      const matched = findToolMessage(messages, callId, data.index, name)
+      const id = matched?.id ?? toolMessageId(callId)
+      const existing = matched ?? messages.find((message) => message.id === id)
+      if (existing?.kind === 'tool-call') {
+        messages = replaceMessage(messages, existing.id, (message) => message.kind === 'tool-call' ? {
+          ...message,
+          callId,
+          name: message.name ?? name,
+          index: data.index,
+          argumentsText: message.argumentsText + delta,
+          status: 'streaming',
+        } : message)
+      } else {
+        messages = insertToolMessage(messages, {
+          id,
+          kind: 'tool-call',
+          callId,
+          name,
+          index: data.index,
+          argumentsText: delta,
+          status: 'streaming',
+        })
+      }
       break
     }
     case 'tool.call.completed': {
       const callId = String(data.tool_call_id ?? data.call_id ?? `${event.turn_id}:${data.index ?? 0}`)
-      const id = `tool-call:${callId}`
-      if (messages.some((message) => message.id === id)) messages = replaceMessage(messages, id, (message) => message.kind === 'tool-call' ? { ...message, name: message.name ?? (typeof data.name === 'string' ? data.name : undefined), arguments: data.arguments, status: 'completed' } : message)
-      else messages = [...messages, { id, kind: 'tool-call', callId, name: typeof data.name === 'string' ? data.name : undefined, argumentsText: textValue(data.arguments), arguments: data.arguments, status: 'completed' }]
+      const name = typeof data.name === 'string' ? data.name : undefined
+      const matched = findToolMessage(messages, callId, data.index, name)
+      const id = matched?.id ?? toolMessageId(callId)
+      if (matched?.kind === 'tool-call') {
+        messages = replaceMessage(messages, matched.id, (message) => message.kind === 'tool-call' ? {
+          ...message,
+          callId,
+          name: message.name ?? name,
+          index: data.index,
+          argumentsText: message.argumentsText || textValue(data.arguments),
+          arguments: data.arguments,
+          status: 'running',
+        } : message)
+      } else {
+        messages = insertToolMessage(messages, {
+          id,
+          kind: 'tool-call',
+          callId,
+          name,
+          index: data.index,
+          argumentsText: textValue(data.arguments),
+          arguments: data.arguments,
+          status: 'running',
+        })
+      }
       break
     }
     case 'tool.message': {
       const toolMessage = data.message
-      const callId = data.tool_call_id ?? data.call_id ?? toolMessage?.tool_call_id
-      messages = [...messages, { id: `tool-result:${event.event_id}`, kind: 'tool-result', callId: typeof callId === 'string' ? callId : undefined, name: typeof data.name === 'string' ? data.name : toolMessage?.name ?? undefined, content: textValue(toolMessage?.content ?? data.content ?? data.output), status: data.status === 'failed' ? 'failed' : 'completed' }]
+      const rawCallId = data.tool_call_id ?? data.call_id ?? toolMessage?.tool_call_id
+      const callId = typeof rawCallId === 'string' ? rawCallId : undefined
+      const name = typeof data.name === 'string' ? data.name : toolMessage?.name ?? undefined
+      const existing = findToolMessage(messages, callId, data.index, name)
+      const id = existing?.id ?? (callId ? toolMessageId(callId) : `tool-call:${event.event_id}`)
+      const content = textValue(toolMessage?.content ?? data.content ?? data.output)
+      const status = data.status === 'failed' ? 'failed' : 'completed'
+      if (existing?.kind === 'tool-call') {
+        messages = replaceMessage(messages, existing.id, (message) => message.kind === 'tool-call' ? {
+          ...message,
+          callId: callId ?? message.callId,
+          name: message.name ?? name,
+          result: content,
+          status,
+        } : message)
+      } else {
+        messages = insertToolMessage(messages, {
+          id,
+          kind: 'tool-call',
+          callId: callId ?? event.event_id,
+          name,
+          argumentsText: '',
+          result: content,
+          status,
+        })
+      }
       break
     }
     case 'turn.failed':

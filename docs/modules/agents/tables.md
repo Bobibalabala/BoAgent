@@ -21,9 +21,9 @@
 | `model_config` | JSON | NOT NULL | 模型参数对象 |
 | `agent_config` | JSON | NOT NULL | Agent 参数对象 |
 | `prompt` | JSON | NOT NULL | Prompt 对象 |
-| `tool_ids` | JSON | NOT NULL | 编辑态工具 ID 列表；当前不解析为发布运行配置 |
-| `mcp_ids` | JSON | NOT NULL | 编辑态 MCP ID 列表；当前不解析为发布运行配置 |
-| `skill_ids` | JSON | NOT NULL | 编辑态 Skill ID 列表；当前不解析为发布运行配置 |
+| `tool_ids` | JSON | NOT NULL | 编辑态工具 ID 列表；工具运行配置不冗余存入 Agent 记录，保存时按 ID 生成 draft spec 工具快照 |
+| `mcp_ids` | JSON | NOT NULL | 编辑态 MCP ID 列表；当前运行时装配不支持 MCP |
+| `skill_ids` | JSON | NOT NULL | 编辑态 Skill ID 列表；当前运行时装配不支持 Skill |
 | `created_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `updated_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `deleted_at` | BIGINT | NULL | 软删除时间 |
@@ -39,7 +39,7 @@
 | `published_by` | VARCHAR(32) | NOT NULL | 发布用户 ID |
 | `published_at` | BIGINT | NOT NULL | 发布时间；发布记录不可变，因此不单独设置 `created_at` |
 
-`(agent_id, version)` 唯一。发布记录创建后不更新、不删除。snapshot 只保存 Agent 配置和 `model_id` 等引用，不保存凭证、运行时对象或解析后的模型密钥。生成 spec 时通过 `model_id` 查询模型记录。
+`(agent_id, version)` 唯一。发布记录创建后不更新、不删除。snapshot 保存 Agent 配置、资源 ID 和不可变工具运行时快照，不保存模型凭证或解析后的模型密钥。生成 published spec 时通过 `model_id` 查询模型记录，通过 snapshot 内的工具快照直接装配工具。
 
 ## 状态与版本语义
 

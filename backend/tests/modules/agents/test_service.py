@@ -8,6 +8,8 @@ from boagent.core.http.exceptions import NotFoundError
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
+from boagent.modules.models.infrastructure.orm import ModelORM
+from boagent.modules.tools.infrastructure.orm import ToolORM
 
 
 @pytest.mark.asyncio
@@ -16,6 +18,7 @@ async def test_create_agent_forces_owner_and_draft(
     tmp_path,
 ) -> None:
     async with async_session_factory() as session:
+        session.add(_tool('tool.one'))
         agent = await AgentService(
             session,
             AgentSpecStorage(tmp_path),
@@ -40,6 +43,8 @@ async def test_create_agent_forces_owner_and_draft(
     assert agent.enabled == 1
     assert agent.agent_type == 'planning'
     assert agent.model_config == {'temperature': 0.7}
+    spec = AgentSpecStorage(tmp_path).path_for(agent.agent_id).read_text()
+    assert 'tool.one' in spec
     assert AgentSpecStorage(tmp_path).path_for(agent.agent_id).exists()
 
 
@@ -49,6 +54,8 @@ async def test_update_resets_published_agent_to_draft(
 ) -> None:
     async with async_session_factory() as session:
         source = _agent('agent.saved', 'user.one', status='published')
+        session.add(_tool('tool.one'))
+        source.tool_ids = ['tool.one']
         session.add(source)
         await session.commit()
 
@@ -59,7 +66,52 @@ async def test_update_resets_published_agent_to_draft(
         )
 
     assert updated.status == 'draft'
-    assert updated.agent_config == {'max_iterations': 20}
+    assert updated.agent_config == {'context': {'history_turns': 10}, 'max_iterations': 20}
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_duplicate_tool_ids_without_changing_agent(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with async_session_factory() as session:
+        source = _agent('agent.saved', 'user.one')
+        source.tool_ids = ['tool.one']
+        session.add_all([source, _tool('tool.one')])
+        await session.commit()
+
+        with pytest.raises(Exception, match='duplicate selected tool'):
+            await AgentService(session).aupdate(
+                'agent.saved',
+                actor_id='user.one',
+                changes={'tool_ids': ['tool.one', 'tool.one']},
+            )
+
+        assert source.tool_ids == ['tool.one']
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_unavailable_tool_before_saving_agent(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with async_session_factory() as session:
+        unavailable = _tool('tool.unavailable')
+        unavailable.implementation_available = 0
+        session.add(unavailable)
+
+        with pytest.raises(Exception, match='selected tool is unavailable'):
+            await AgentService(session).acreate(
+                actor_id='user.one',
+                name='Assistant',
+                description=None,
+                agent_type='react',
+                model_id=None,
+                model_config={},
+                agent_config={},
+                prompt={},
+                tool_ids=['tool.unavailable'],
+                mcp_ids=[],
+                skill_ids=[],
+            )
 
 
 @pytest.mark.asyncio
@@ -109,6 +161,7 @@ async def test_duplicate_copies_configuration_for_new_owner(
         source.model_config = {'temperature': 0.5}
         source.agent_config = {'max_iterations': 5}
         source.tool_ids = ['tool.one']
+        session.add(_tool('tool.one'))
         session.add(source)
         await session.commit()
 
@@ -126,7 +179,7 @@ async def test_duplicate_copies_configuration_for_new_owner(
     assert duplicate.agent_type == 'planning'
     assert duplicate.model_id == 'model.one'
     assert duplicate.model_config == {'temperature': 0.5}
-    assert duplicate.agent_config == {'max_iterations': 5}
+    assert duplicate.agent_config == {'context': {'history_turns': 10}, 'max_iterations': 5}
     assert duplicate.tool_ids == ['tool.one']
 
 
@@ -207,6 +260,22 @@ def _agent(
         tool_ids=[],
         mcp_ids=[],
         skill_ids=[],
+        created_at=1,
+        updated_at=1,
+    )
+
+
+def _tool(tool_id: str) -> ToolORM:
+    return ToolORM(
+        tool_id=tool_id,
+        tool_type='builtin',
+        name='get_time',
+        description='Get current time',
+        input_schema={},
+        config={},
+        enabled=1,
+        implementation_available=1,
+        version=1,
         created_at=1,
         updated_at=1,
     )

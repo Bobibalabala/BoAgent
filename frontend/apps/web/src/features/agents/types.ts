@@ -1,3 +1,5 @@
+import type { ToolListParams } from '@/features/tools/types'
+
 export type AgentStatus = 'draft' | 'published' | 'archived'
 export type AgentType = 'react' | 'planning'
 
@@ -121,6 +123,13 @@ export interface ResourceOption {
   available?: boolean
 }
 
+export interface ToolResourcePage {
+  items: ResourceOption[]
+  total: number
+  implementationAvailableById: Map<string, boolean>
+}
+
 export interface ResourceService {
   list(kind: ResourceKind, token: string): Promise<ResourceOption[]>
+  searchTools(params: ToolListParams, token: string): Promise<ToolResourcePage>
 }

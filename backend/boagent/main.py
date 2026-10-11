@@ -21,6 +21,7 @@ from boagent.core.logging import set_trace_id
 from boagent.core.logging import setup_logging
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
 from boagent.core.middleware.session import SessionMiddleware
+from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
@@ -31,6 +32,7 @@ from boagent.modules.models.infrastructure.repo import ModelRepository
 from boagent.modules.models.presentation.router import router as models_router
 from boagent.modules.tools.presentation.router import router as tools_router
 from boagent.modules.tools.application.builtin_sync import BuiltinToolSynchronizer
+from boagent.modules.tools.infrastructure.repo import ToolRepository
 from boagent.modules.users.presentation.router import router as users_router
 
 logger = logging.getLogger(__name__)
@@ -63,23 +65,41 @@ async def lifespan(app: FastAPI):
             version.version_id: version
             for version in await AgentPublishedRepository(session).alist_by_ids(published_ids)
         }
+        tools_by_agent: dict[str, list[dict[str, object]]] = {}
+        for agent in agents:
+            selected_tools = await ToolRepository(session).alist_by_tool_ids(
+                agent.tool_ids or [],
+            )
+            tools_by_id = {tool.tool_id: tool for tool in selected_tools}
+            tools_by_agent[agent.agent_id] = [
+                AgentService._tool_snapshot(tools_by_id[tool_id])
+                for tool_id in agent.tool_ids or []
+                if tool_id in tools_by_id
+                and tools_by_id[tool_id].enabled
+                and tools_by_id[tool_id].implementation_available
+                and tools_by_id[tool_id].deleted_at is None
+            ]
     storage = AgentSpecStorage()
     model_by_id = {model.model_id: model for model in models}
-    storage.save_all(agents, model_by_id)
-    for agent in agents:
-        if not agent.published_version:
-            continue
-        version = published_versions.get(agent.published_version)
-        if version is None:
-            continue
-        model_id = version.snapshot.get('model_id')
+    snapshots_by_version = {
+        version.version_id: version.snapshot
+        for version in published_versions.values()
+        if any(agent.published_version == version.version_id for agent in agents)
+    }
+    for version_snapshot in snapshots_by_version.values():
+        model_id = version_snapshot.get('model_id')
         if model_id and model_id not in model_by_id:
             async with db.acreate_session() as session:
                 model = await ModelRepository(session).aget_by_model_id(model_id)
             if model is not None:
                 model_by_id[model_id] = model
-        storage.save_published(agent.agent_id, version.snapshot, model_by_id.get(model_id))
-    logger.info("✓ Agent 运行时 spec 已同步")
+    storage.save_all(
+        agents,
+        model_by_id,
+        tools_by_agent,
+        snapshots_by_version,
+    )
+    logger.info('✓ Agent 运行时 spec 已同步')
 
     cache = RedisClient()
     await cache.startup()

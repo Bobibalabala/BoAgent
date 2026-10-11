@@ -95,10 +95,12 @@ export interface ToolCallDebugMessage {
   id: string
   kind: 'tool-call'
   callId: string
+  index?: number
   name?: string
   argumentsText: string
   arguments?: Record<string, unknown>
-  status: 'streaming' | 'completed' | 'failed'
+  result?: string
+  status: 'streaming' | 'running' | 'completed' | 'failed'
 }
 
 export interface ToolResultDebugMessage {

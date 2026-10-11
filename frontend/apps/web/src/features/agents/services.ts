@@ -1,8 +1,9 @@
 import { api } from '@/shared/utils/api'
 
+import type { ToolCatalogItem } from '@/features/tools/types'
+import type { ToolListParams } from '@/features/tools/types'
 import { toolService } from '@/features/tools/services'
-import type { Tool } from '@/features/tools/types'
-import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse, ResourceKind, ResourceOption } from './types'
+import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse, ResourceKind, ResourceOption, ToolResourcePage } from './types'
 
 function toQuery(params: AgentListParams) {
   const query = new URLSearchParams()
@@ -65,15 +66,25 @@ export const agentService = {
 
 export const agentResourceService = {
   async list(kind: ResourceKind, token: string): Promise<ResourceOption[]> {
-    if (kind === 'tool') {
-      const result = await toolService.list(token)
-      return result.items.map((tool: Tool) => ({
+    if (kind !== 'tool') return []
+    const result = await this.searchTools({}, token)
+    return result.items
+  },
+
+  async searchTools(params: ToolListParams, token: string): Promise<ToolResourcePage> {
+    const result = await toolService.list(token, params)
+    const implementationAvailableById = new Map(
+      result.items.map((tool) => [tool.tool_id, tool.implementation_available]),
+    )
+    return {
+      items: result.items.map((tool: ToolCatalogItem) => ({
         id: tool.tool_id,
         name: tool.name,
         description: `${tool.tool_type === 'builtin' ? '内置' : 'HTTP'} · ${tool.description}`,
-      }))
+        available: tool.implementation_available,
+      })),
+      total: result.total,
+      implementationAvailableById,
     }
-    // MCP and Skill catalog endpoints are not available yet.
-    return []
   },
 }

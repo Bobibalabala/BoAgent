@@ -13,7 +13,7 @@ vi.mock('@/features/agents/services', () => ({
   agentService: {
     listModels: vi.fn(async () => ({ items: [{ model_id: 'model.1', provider: 'openai', model_kind: 'chat', model_name: 'gpt', model_alias: 'GPT', description: null, enabled: true }] })),
   },
-  agentResourceService: { list: vi.fn(async () => []) },
+  agentResourceService: { list: vi.fn(async () => []), searchTools: vi.fn(async () => ({ items: [], total: 0, implementationAvailableById: new Map() })) },
 }))
 
 describe('AgentEditorPage', () => {

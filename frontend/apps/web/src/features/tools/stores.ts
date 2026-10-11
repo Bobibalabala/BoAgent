@@ -23,10 +23,10 @@ export const useToolStore = create<ToolState>((set) => ({
   error: null,
   filters: { keyword: '', type: 'all', enabled: 'all' },
   setFilters: (filters) => set({ filters }),
-  fetchTools: async (token, admin = false) => {
+  fetchTools: async (token, _admin = false) => {
     set({ isLoading: true, error: null })
     try {
-      const data = admin ? await toolService.listAdmin(token) : await toolService.list(token)
+      const data = await toolService.listAdmin(token)
       set({ tools: data.items, isLoading: false })
     } catch (error) {
       set({ error: toError(error), isLoading: false })

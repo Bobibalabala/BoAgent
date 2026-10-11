@@ -40,7 +40,7 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
             'config': {},
         },
         'prompt': {'system': None, 'developer': None},
-        'agent_config': {},
+        'agent_config': {'context': {'history_turns': 10}},
         'tools': [],
         'mcps': [],
         'skills': [],

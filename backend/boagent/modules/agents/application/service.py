@@ -84,6 +84,7 @@ class AgentService:
         skill_ids: list[str],
     ) -> AgentORM:
         """创建当前用户拥有的草稿 Agent。"""
+        tools = await self._tool_snapshots(list(tool_ids))
         timestamp = now_ms()
         agent = AgentORM(
             agent_id=new_id('agent'),
@@ -105,7 +106,7 @@ class AgentService:
         )
         await self._agents.asave(agent)
         model = await self._get_model(agent.model_id)
-        self._spec_storage.save(agent, model)
+        self._spec_storage.save(agent, model, tools=tools)
         return agent
 
     async def aupdate(
@@ -118,6 +119,8 @@ class AgentService:
     ) -> AgentORM:
         """更新 Agent 编辑态字段并重置为草稿。"""
         agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        candidate_tool_ids = list(changes.get('tool_ids', agent.tool_ids or []))
+        tools = await self._tool_snapshots(candidate_tool_ids)
         for field in (
             'name',
             'description',
@@ -151,7 +154,7 @@ class AgentService:
         agent.status = 'draft'
         agent.updated_at = now_ms()
         model = await self._get_model(agent.model_id)
-        self._spec_storage.save(agent, model)
+        self._spec_storage.save(agent, model, tools=tools)
         return agent
 
     async def aarchive(
@@ -208,6 +211,8 @@ class AgentService:
     ) -> AgentORM:
         """复制 Agent 编辑态配置为当前用户的草稿。"""
         source = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        copied_tool_ids = list(source.tool_ids or [])
+        tools = await self._tool_snapshots(copied_tool_ids)
         timestamp = now_ms()
         copied = AgentORM(
             agent_id=new_id('agent'),
@@ -229,8 +234,33 @@ class AgentService:
         )
         await self._agents.asave(copied)
         model = await self._get_model(copied.model_id)
-        self._spec_storage.save(copied, model)
+        self._spec_storage.save(copied, model, tools=tools)
         return copied
+
+    async def _tool_snapshots(
+        self,
+        tool_ids: list[str],
+        *,
+        require_available: bool = True,
+    ) -> list[dict[str, Any]]:
+        """按绑定 ID 顺序生成可供运行时装配的工具快照。"""
+        if len(tool_ids) != len(set(tool_ids)):
+            raise ConflictError('duplicate selected tool', code=40920)
+        records = await self._tools.alist_by_tool_ids(tool_ids)
+        records_by_id = {tool.tool_id: tool for tool in records}
+        if len(records_by_id) != len(tool_ids):
+            raise ConflictError('selected tool does not exist', code=40920)
+        snapshots: list[dict[str, Any]] = []
+        for tool_id in tool_ids:
+            tool = records_by_id[tool_id]
+            if require_available and (
+                not tool.enabled
+                or not tool.implementation_available
+                or tool.deleted_at is not None
+            ):
+                raise ConflictError('selected tool is unavailable', code=40920)
+            snapshots.append(self._tool_snapshot(tool))
+        return snapshots
 
     async def apublish(
         self,
@@ -250,12 +280,10 @@ class AgentService:
         ):
             raise ConflictError('a enabled chat model is required', code=40910)
         tool_ids = list(agent.tool_ids or [])
-        tool_records = await self._tools.alist_by_tool_ids(tool_ids)
-        if len(tool_records) != len(set(tool_ids)):
-            raise ConflictError('selected tool does not exist', code=40920)
+        tool_snapshots = await self._tool_snapshots(tool_ids)
         snapshot = self._spec_storage.snapshot_from_agent(
             agent,
-            tools=[self._tool_snapshot(tool) for tool in tool_records],
+            tools=tool_snapshots,
         )
         published = AgentPublishedORM(
             version_id=new_id('agent_version'),
@@ -282,7 +310,19 @@ class AgentService:
         ):
             raise ConflictError('selected tool is unavailable', code=40920)
         config = dict(tool.config or {})
-        auth = config.get('auth')
+        headers = config.get('headers')
+        if isinstance(headers, dict):
+            config['headers'] = {
+                key: value
+                for key, value in headers.items()
+                if key.lower() not in {
+                    'authorization',
+                    'proxy-authorization',
+                    'x-api-key',
+                    'api-key',
+                }
+            }
+        auth = config.pop('auth', None)
         if isinstance(auth, dict):
             config['auth'] = {
                 key: value
@@ -348,20 +388,27 @@ class AgentService:
             'model_config',
             'agent_config',
             'prompt',
+            'tool_ids',
         ):
             if field in snapshot:
                 value = snapshot[field]
-                if field in {'model_config', 'agent_config', 'prompt'}:
+                if field in {'model_config', 'agent_config', 'prompt', 'tool_ids'}:
                     value = (
                         normalize_agent_config(value)
                         if field == 'agent_config'
+                        else list(value)
+                        if field == 'tool_ids'
                         else dict(value or {})
                     )
                 setattr(agent, field, value)
         agent.status = 'draft'
         agent.updated_at = now_ms()
         model = await self._get_model(agent.model_id)
-        self._spec_storage.save(agent, model)
+        self._spec_storage.save(
+            agent,
+            model,
+            tools=list(snapshot.get('tools') or []),
+        )
         return agent
 
     async def _get_model(self, model_id: str | None) -> ModelORM | None:

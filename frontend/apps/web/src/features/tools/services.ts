@@ -1,10 +1,26 @@
 import { api } from '@/shared/utils/api'
 
-import type { Tool, ToolFormValues, ToolListResponse, ToolTestArguments, ToolTestResult, ToolUpdateRequest } from './types'
+import type { ToolFormValues } from './types'
+import type { Tool } from './types'
+import type { ToolCatalogResponse } from './types'
+import type { ToolListParams } from './types'
+import type { ToolListResponse } from './types'
+import type { ToolTestArguments } from './types'
+import type { ToolTestResult } from './types'
+import type { ToolUpdateRequest } from './types'
+
+function toQuery(params: ToolListParams = {}) {
+  const query = new URLSearchParams()
+  if (params.keyword?.trim()) query.set('keyword', params.keyword.trim())
+  if (params.page) query.set('page', String(params.page))
+  if (params.page_size) query.set('page_size', String(params.page_size))
+  const value = query.toString()
+  return value ? `?${value}` : ''
+}
 
 export const toolService = {
-  list(token: string) {
-    return api.get<ToolListResponse>('/tools/', token)
+  list(token: string, params: ToolListParams = {}) {
+    return api.get<ToolCatalogResponse>(`/tools/${toQuery(params)}`, token)
   },
 
   listAdmin(token: string) {

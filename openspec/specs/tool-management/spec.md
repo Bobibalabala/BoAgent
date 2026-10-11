@@ -1,14 +1,22 @@
 ## ADDED Requirements
 
 ### Requirement: Tool catalog reads expose only usable tools to regular users
-The system SHALL expose authenticated tool catalog read operations under `/api/v1/tools/` and `/api/v1/tools/{tool_id}`. For a non-admin caller, the response SHALL include only non-deleted tools whose `enabled` and `implementation_available` values are true. A non-admin request for a disabled, unavailable, or deleted tool SHALL not reveal its configuration and SHALL use the platform's not-found behavior.
+The system SHALL expose authenticated tool catalog read operations under `/api/v1/tools/` and `/api/v1/tools/{tool_id}`. For the Agent-binding catalog list, the response SHALL include all non-deleted tools whose `enabled` value is true, including tools whose `implementation_available` value is false, and SHALL provide `implementation_available` so clients can distinguish display from bindability. The list SHALL support optional case-insensitive partial matching over tool name and description and page-based pagination with a total count. A non-admin request for a disabled, unavailable, or deleted individual tool SHALL not reveal its configuration and SHALL use the platform's not-found behavior. Administrator catalog reads SHALL continue to include all non-deleted tools with enabled and implementation-availability state.
 
-#### Scenario: Regular user lists usable tools
+#### Scenario: Regular user lists enabled tools including unavailable implementations
 - **WHEN** an authenticated non-admin user requests `GET /api/v1/tools/`
-- **THEN** the response contains only enabled, implementation-available, non-deleted builtin and HTTP tools
+- **THEN** the response contains enabled, non-deleted builtin and HTTP tools, including those with `implementation_available=0`, and exposes their implementation-availability state without exposing secrets
 
-#### Scenario: Regular user cannot inspect disabled tool details
-- **WHEN** an authenticated non-admin user requests `GET /api/v1/tools/{tool_id}` for a disabled or unavailable tool
+#### Scenario: Search enabled tools by partial keyword
+- **WHEN** an authenticated non-admin user requests `GET /api/v1/tools/?keyword=<keyword>`
+- **THEN** the response contains enabled, non-deleted tools whose name or description contains the keyword using case-insensitive partial matching, with pagination metadata
+
+#### Scenario: Disabled tools are excluded from binding catalog
+- **WHEN** an authenticated non-admin user requests the tool catalog and a tool is disabled or deleted
+- **THEN** that tool is not included in the catalog response
+
+#### Scenario: Regular user cannot inspect unavailable tool details
+- **WHEN** a non-admin user requests an individual tool that is disabled, implementation-unavailable, or deleted
 - **THEN** the API returns a not-found response without exposing its configuration
 
 #### Scenario: Administrator lists all active catalog records
@@ -88,16 +96,20 @@ The frontend SHALL provide `/tools` for authenticated users to browse usable too
 - **THEN** the UI disables duplicate submission, shows progress, and renders success or failure with status, duration, truncation, and safe response content
 
 ### Requirement: Agent tool binding uses the real usable tool catalog
-The frontend SHALL load tool options for Agent editing from the authenticated tool catalog rather than a placeholder empty resource service. New selections SHALL be limited to enabled and implementation-available tools. Existing selected tools that become unavailable SHALL remain visible with an explicit warning and SHALL not be silently removed.
+The frontend SHALL load Agent tool options from the authenticated tool catalog and SHALL display a searchable, scrollable list of enabled, non-deleted tools. Each item SHALL show whether it is bound based on the Agent's `tool_ids`. New selections SHALL be limited to implementation-available tools. Existing selected tools that become unavailable SHALL remain visible with an explicit warning and SHALL not be silently removed; users SHALL be able to remove such a binding. The Agent edit-state SHALL persist only tool IDs.
 
-#### Scenario: Agent editor loads available tools
-- **WHEN** a user opens the tools section of an Agent editor
-- **THEN** the editor requests the real tool catalog and displays selectable usable tools with type and description
+#### Scenario: Agent editor loads and searches enabled tools
+- **WHEN** a user opens the tools section or enters a search keyword
+- **THEN** the editor requests the default or matching enabled catalog page and displays each result's type, description, implementation state, and binding checkbox
 
-#### Scenario: Existing unavailable binding is visible
-- **WHEN** an Agent draft contains a tool ID that is no longer enabled or implementation-available
-- **THEN** the editor preserves that selected ID in the form and displays that the tool is unavailable
+#### Scenario: Existing unavailable binding is visible and removable
+- **WHEN** an Agent draft contains a tool ID that is no longer implementation-available
+- **THEN** the editor preserves that selected ID, displays an explicit warning, permits unbinding, and does not permit binding it again
 
 #### Scenario: Agent cannot publish unavailable binding
 - **WHEN** a user attempts to publish an Agent whose selected tool is disabled, unavailable, or missing
 - **THEN** the backend rejects publication without changing the current published version or published snapshot
+
+#### Scenario: Agent saves tool IDs without definitions
+- **WHEN** a user saves an Agent with selected tools
+- **THEN** the create or update request persists the selected IDs only and does not accept client-provided tool definitions as authoritative configuration

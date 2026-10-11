@@ -12,6 +12,7 @@ from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 from boagent.modules.models.infrastructure.orm import ModelORM
+from boagent.modules.tools.infrastructure.orm import ToolORM
 
 
 @pytest.mark.asyncio
@@ -20,9 +21,27 @@ async def test_publish_creates_immutable_snapshot_and_advances_version(
     tmp_path: Path,
 ) -> None:
     async with async_session_factory() as session:
+        tool = ToolORM(
+            tool_id='tool.saved',
+            tool_type='http',
+            name='example',
+            description='HTTP tool',
+            input_schema={},
+            config={
+                'url': 'https://example.com',
+                'headers': {'Authorization': 'secret-token', 'Accept': 'application/json'},
+                'auth': {'token': 'plain-secret', 'token_ref': 'credential.ref'},
+            },
+            enabled=1,
+            implementation_available=1,
+            version=4,
+            created_at=1,
+            updated_at=1,
+        )
         agent = _agent()
         model = _model()
-        session.add_all([agent, model])
+        agent.tool_ids = ['tool.saved']
+        session.add_all([agent, model, tool])
         await session.commit()
         service = AgentService(session, AgentSpecStorage(tmp_path))
 
@@ -36,6 +55,14 @@ async def test_publish_creates_immutable_snapshot_and_advances_version(
         assert first.snapshot == first_snapshot
         assert first.snapshot['model_id'] == model.model_id
         assert 'api_key_ciphertext' not in first.snapshot
+        assert first.snapshot['tool_ids'] == ['tool.saved']
+        assert first.snapshot['tools'][0]['version'] == 4
+        snapshot_text = str(first.snapshot['tools'])
+        assert 'secret-token' not in snapshot_text
+        assert 'plain-secret' not in snapshot_text
+        assert first.snapshot['tools'][0]['config']['auth'] == {
+            'token_ref': 'credential.ref',
+        }
         assert agent.published_version == second.version_id
         assert agent.status == 'published'
         assert AgentSpecStorage(tmp_path).path_for('agent.saved', 'published').exists()

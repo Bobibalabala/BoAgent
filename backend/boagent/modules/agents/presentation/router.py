@@ -105,6 +105,7 @@ async def discover_agent_mcp(
     return ok(request, discovery.model_dump())
 
 
+@router.post('/{agent_id}/publish')
 async def publish_agent(
     request: Request,
     agent_id: str,

@@ -153,8 +153,8 @@ def _stream_response(
                 ),
             )
 
+        assembly = await turn_service.aassemble(spec)
         try:
-            assembly = turn_service.assemble(spec)
             yield encode(
                 'turn.started',
                 {
@@ -262,6 +262,8 @@ def _stream_response(
                     'message': error_message(TURN_EXECUTION_FAILED),
                 },
             )
+        finally:
+            await assembly.aclose()
 
     return StreamingResponse(
         events(),

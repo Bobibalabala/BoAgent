@@ -34,11 +34,12 @@ class AgentSpecStorage:
         agent: AgentORM,
         model: ModelORM | None = None,
         tools: list[dict[str, Any]] | None = None,
+        mcps: list[dict[str, Any]] | None = None,
     ) -> None:
         """以原子方式保存 Agent 当前草稿运行时配置。"""
         self.save_payload(
             agent.agent_id,
-            self._payload(agent, model, tools=tools),
+            self._payload(agent, model, tools=tools, mcps=mcps),
             version='draft',
         )
 
@@ -102,11 +103,13 @@ class AgentSpecStorage:
         models: dict[str, ModelORM] | None = None,
         tools_by_agent: dict[str, list[dict[str, Any]]] | None = None,
         published_snapshots: dict[str, dict[str, Any]] | None = None,
+        mcp_snapshots_by_agent: dict[str, list[dict[str, Any]]] | None = None,
     ) -> None:
         """保存所有 Agent 的运行时 spec。"""
         model_by_id = models or {}
         tool_snapshots = tools_by_agent or {}
         versions = published_snapshots or {}
+        mcp_snapshots = mcp_snapshots_by_agent or {}
         for agent in agents:
             version_snapshot = versions.get(agent.published_version or '')
             if agent.status != 'draft' and version_snapshot is not None:
@@ -120,6 +123,7 @@ class AgentSpecStorage:
                 agent,
                 model_by_id.get(agent.model_id),
                 tools=tool_snapshots.get(agent.agent_id, []),
+                mcps=mcp_snapshots.get(agent.agent_id, []),
             )
 
     def delete_all(self) -> None:
@@ -196,6 +200,7 @@ class AgentSpecStorage:
         model: ModelORM | None = None,
         *,
         tools: list[dict[str, Any]] | None = None,
+        mcps: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         agent_type = (agent.agent_type or '').strip()
         if not agent_type:
@@ -223,6 +228,6 @@ class AgentSpecStorage:
             },
             'agent_config': normalize_agent_config(agent.agent_config),
             'tools': list(tools or []),
-            'mcps': agent_mcp_bindings(agent),
+            'mcps': list(mcps or []),
             'skills': [],
         }

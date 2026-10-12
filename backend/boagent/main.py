@@ -67,6 +67,8 @@ async def lifespan(app: FastAPI):
             for version in await AgentPublishedRepository(session).alist_by_ids(published_ids)
         }
         tools_by_agent: dict[str, list[dict[str, object]]] = {}
+        mcp_snapshots_by_agent: dict[str, list[dict[str, object]]] = {}
+        agent_service = AgentService(session)
         for agent in agents:
             selected_tools = await ToolRepository(session).alist_by_tool_ids(
                 agent.tool_ids or [],
@@ -80,6 +82,9 @@ async def lifespan(app: FastAPI):
                 and tools_by_id[tool_id].implementation_available
                 and tools_by_id[tool_id].deleted_at is None
             ]
+            mcp_bindings = await agent_service._snapshot_mcp_bindings(agent)
+            if mcp_bindings:
+                mcp_snapshots_by_agent[agent.agent_id] = mcp_bindings
     storage = AgentSpecStorage()
     model_by_id = {model.model_id: model for model in models}
     snapshots_by_version = {
@@ -99,6 +104,7 @@ async def lifespan(app: FastAPI):
         model_by_id,
         tools_by_agent,
         snapshots_by_version,
+        mcp_snapshots_by_agent,
     )
     logger.info('✓ Agent 运行时 spec 已同步')
 

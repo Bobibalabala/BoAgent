@@ -105,26 +105,32 @@ class AgentSpecStorage:
         published_snapshots: dict[str, dict[str, Any]] | None = None,
         mcp_snapshots_by_agent: dict[str, list[dict[str, Any]]] | None = None,
     ) -> None:
-        """保存所有 Agent 的运行时 spec。"""
+        """保存所有 Agent 的运行时 spec。
+
+        每个未删除 Agent 始终重建 draft spec（来自编辑态）；
+        只要 ``published_version`` 非空且能查到对应发布快照，
+        额外重建 published spec（来自不可变快照），与 ``status`` 无关。
+        这样即便草稿被编辑过（``status`` 重置为 ``draft``），
+        只要仍持有发布指针，published spec 就会保留。
+        """
         model_by_id = models or {}
         tool_snapshots = tools_by_agent or {}
         versions = published_snapshots or {}
         mcp_snapshots = mcp_snapshots_by_agent or {}
         for agent in agents:
-            version_snapshot = versions.get(agent.published_version or '')
-            if agent.status != 'draft' and version_snapshot is not None:
-                self.save_published(
-                    agent.agent_id,
-                    version_snapshot,
-                    model_by_id.get(version_snapshot.get('model_id')),
-                )
-                continue
             self.save(
                 agent,
                 model_by_id.get(agent.model_id),
                 tools=tool_snapshots.get(agent.agent_id, []),
                 mcps=mcp_snapshots.get(agent.agent_id, []),
             )
+            version_snapshot = versions.get(agent.published_version or '')
+            if version_snapshot is not None:
+                self.save_published(
+                    agent.agent_id,
+                    version_snapshot,
+                    model_by_id.get(version_snapshot.get('model_id')),
+                )
 
     def delete_all(self) -> None:
         """删除 AI 目录下所有 Agent 的 draft 和 published spec。"""

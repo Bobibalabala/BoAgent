@@ -73,6 +73,22 @@ class NotFoundError(AppError):
         )
 
 
+class BadRequestError(AppError):
+    """Input failed domain validation that Pydantic cannot express. Default code 40000."""
+
+    def __init__(
+        self,
+        message: str = 'bad request',
+        *,
+        code: int = 40000,
+    ) -> None:
+        super().__init__(
+            status=400,
+            code=code,
+            message=message,
+        )
+
+
 class ConflictError(AppError):
     """State conflict such as a duplicate resource. Default code 40900."""
 

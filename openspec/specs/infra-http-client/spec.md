@@ -1,4 +1,9 @@
-## ADDED Requirements
+# infra-http-client Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: HTTP client supports synchronous and asynchronous requests
 The infrastructure layer SHALL provide separate synchronous and asynchronous clients for outbound HTTP requests, and both clients SHALL support the same common HTTP method semantics.

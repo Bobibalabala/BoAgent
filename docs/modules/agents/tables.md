@@ -22,7 +22,7 @@
 | `agent_config` | JSON | NOT NULL | Agent 参数对象 |
 | `prompt` | JSON | NOT NULL | Prompt 对象 |
 | `tool_ids` | JSON | NOT NULL | 编辑态工具 ID 列表；工具运行配置不冗余存入 Agent 记录，保存时按 ID 生成 draft spec 工具快照 |
-| `mcp_ids` | JSON | NOT NULL | 编辑态 MCP ID 列表；当前运行时装配不支持 MCP |
+| `mcp_bindings` | JSON | NOT NULL | 编辑态 MCP 绑定数组，每项为 `mcp_id` + `allowed_tools`；具体名称为 MCP 原始工具名，`["*"]` 表示全部，空数组表示不暴露；兼容旧 `mcp_ids` 读取但新写入统一使用该字段 |
 | `skill_ids` | JSON | NOT NULL | 编辑态 Skill ID 列表；当前运行时装配不支持 Skill |
 | `created_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `updated_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |

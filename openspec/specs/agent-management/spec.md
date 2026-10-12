@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-management Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Agent edit-state records must be persisted
 The system SHALL persist each Agent edit-state record in `boagent_agents` with an `agent_id`, `owner_id`, `name`, optional `description`, `status`, non-null `enabled` boolean-semantic state, optional `model_id`, `model_config` JSON object, `agent_config` JSON object, JSON object `prompt`, `tool_ids` JSON list, `mcp_ids` JSON list, `skill_ids` JSON list, `created_at`, `updated_at`, and optional `deleted_at`.

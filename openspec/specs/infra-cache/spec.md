@@ -1,4 +1,9 @@
-## ADDED Requirements
+# infra-cache Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Cache store abstraction
 The system SHALL provide an abstract base class `BaseCacheStore` that defines the interface for all cache implementations.

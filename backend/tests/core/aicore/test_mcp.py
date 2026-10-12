@@ -199,6 +199,61 @@ async def test_allowlist_matches_original_names_and_empty_means_none() -> None:
 
 
 @pytest.mark.asyncio
+async def test_wildcard_allowlist_exposes_all_tools() -> None:
+    adapter = FakeAdapter([_tool('search'), _tool('read')])
+    runtime = MCPRuntime(
+        MCPConfig(mcp_id='docs', transport='sse', url='https://example.com/mcp'),
+        adapter,
+    )
+
+    selected = await runtime.aget_tools(allowed_tools=['*'])
+
+    assert [tool.name for tool in selected] == ['search', 'read']
+
+
+@pytest.mark.asyncio
+async def test_mixed_wildcard_allowlist_is_rejected() -> None:
+    runtime = MCPRuntime(
+        MCPConfig(mcp_id='docs', transport='sse', url='https://example.com/mcp'),
+        FakeAdapter([_tool('search')]),
+    )
+
+    with pytest.raises(MCPToolSelectionError, match='wildcard'):
+        await runtime.aget_tools(allowed_tools=['*', 'search'])
+
+
+@pytest.mark.asyncio
+async def test_factory_passes_timeout_to_client_and_transport(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeTransport:
+        def __init__(self, **kwargs: object) -> None:
+            captured['transport_kwargs'] = kwargs
+
+    class FakeClient:
+        def __init__(self, transport: object, name: str, timeout: float | None) -> None:
+            captured['client_transport'] = transport
+            captured['name'] = name
+            captured['timeout'] = timeout
+
+    monkeypatch.setattr('boagent.core.aicore.mcp.runtime.SSETransport', FakeTransport)
+    monkeypatch.setattr('boagent.core.aicore.mcp.runtime.Client', FakeClient)
+    config = MCPConfig(
+        mcp_id='docs',
+        transport='sse',
+        url='https://example.com/mcp',
+        timeout=12.5,
+    )
+
+    MCPFactory._create_client(config, auth='token')
+
+    assert captured['timeout'] == 12.5
+    assert captured['transport_kwargs']['sse_read_timeout'] == 12.5
+
+
+@pytest.mark.asyncio
 async def test_unknown_allowlist_name_raises_selection_error() -> None:
     runtime = MCPRuntime(
         MCPConfig(mcp_id='docs', transport='sse', url='https://example.com/mcp'),

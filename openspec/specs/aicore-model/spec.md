@@ -1,3 +1,8 @@
+# aicore-model Specification
+
+## Purpose
+TBD
+
 ## Requirements
 
 ### Requirement: 运行时模型配置

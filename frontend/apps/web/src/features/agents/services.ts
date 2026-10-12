@@ -3,6 +3,7 @@ import { api } from '@/shared/utils/api'
 import type { ToolCatalogItem } from '@/features/tools/types'
 import type { ToolListParams } from '@/features/tools/types'
 import { toolService } from '@/features/tools/services'
+import { mcpService } from '@/features/mcps/services'
 import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse, ResourceKind, ResourceOption, ToolResourcePage } from './types'
 
 function toQuery(params: AgentListParams) {
@@ -66,6 +67,10 @@ export const agentService = {
 
 export const agentResourceService = {
   async list(kind: ResourceKind, token: string): Promise<ResourceOption[]> {
+    if (kind === 'mcp') {
+      const result = await mcpService.list(token)
+      return result.items.map((mcp) => ({ id: mcp.mcp_id, name: mcp.name, description: `${mcp.tool_namespace} · ${mcp.description ?? ''}`, available: mcp.enabled }))
+    }
     if (kind !== 'tool') return []
     const result = await this.searchTools({}, token)
     return result.items

@@ -1,4 +1,9 @@
-## ADDED Requirements
+# published-agent-sessions Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Published Agent sessions SHALL be persisted and owner-scoped
 The system SHALL persist a Session for each formal published Agent conversation. A Session SHALL belong to the authenticated owner and one Agent. Session list, detail, continuation, and deletion operations SHALL verify ownership and SHALL NOT expose another user's session. Debug execution SHALL NOT create or modify persisted Sessions.

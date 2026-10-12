@@ -1,4 +1,9 @@
-## ADDED Requirements
+# infra-vector Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Vector store abstraction
 The system SHALL provide an abstract base class `BaseVectorStore` that defines the interface for all vector database implementations.

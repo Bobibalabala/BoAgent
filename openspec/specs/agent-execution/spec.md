@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-execution Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Execution SHALL assemble a runnable AgentRuntime from a selected spec
 The execution module SHALL accept a caller-selected runtime spec source, create the configured chat model through AICore, resolve `agent_info.agent_type` through the AICore Agent Creator, and return an AgentRuntime-backed assembly. The assembly process SHALL NOT choose draft versus published, query business ORM records, or accept arbitrary client filesystem paths.

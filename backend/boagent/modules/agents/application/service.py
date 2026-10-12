@@ -9,14 +9,23 @@ from boagent.core.common.clock import now_ms
 from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import ConflictError
 from boagent.core.http.exceptions import NotFoundError
+from boagent.core.aicore.mcp import MCPConfig
+from boagent.core.aicore.mcp import MCPFactory
+from boagent.core.aicore.mcp import MCPTransport
+from boagent.core.security.crypto import decrypt
 from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
 from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
 from boagent.modules.agents.domain.config import normalize_agent_config
+from boagent.modules.agents.domain.mcp import agent_mcp_bindings
+from boagent.modules.agents.domain.mcp import legacy_mcp_bindings
+from boagent.modules.agents.domain.mcp import normalize_mcp_bindings
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 from boagent.modules.models.infrastructure.orm import ModelORM
 from boagent.modules.models.infrastructure.repo import ModelRepository
+from boagent.modules.mcp.application.service import MCPService
+from boagent.modules.mcp.infrastructure.repo import MCPRepository
 from boagent.modules.tools.infrastructure.repo import ToolRepository
 
 _AGENT_NOT_FOUND = 40410
@@ -33,6 +42,8 @@ class AgentService:
         self._agents = AgentRepository(session)
         self._published = AgentPublishedRepository(session)
         self._tools = ToolRepository(session)
+        self._mcps = MCPRepository(session)
+        self._mcp_service = MCPService(session)
         self._spec_storage = spec_storage or AgentSpecStorage()
 
     async def aget(
@@ -80,10 +91,18 @@ class AgentService:
         agent_config: Mapping[str, Any],
         prompt: Mapping[str, Any],
         tool_ids: list[str],
-        mcp_ids: list[str],
-        skill_ids: list[str],
+        mcp_bindings: list[dict[str, Any]] | None = None,
+        mcp_ids: list[str] | None = None,
+        skill_ids: list[str] | None = None,
     ) -> AgentORM:
         """创建当前用户拥有的草稿 Agent。"""
+        normalized_bindings = (
+            normalize_mcp_bindings(mcp_bindings)
+            if mcp_bindings is not None
+            else legacy_mcp_bindings(mcp_ids or [])
+        )
+        await self._validate_mcp_bindings(normalized_bindings)
+        legacy_ids = [str(item['mcp_id']) for item in normalized_bindings]
         tools = await self._tool_snapshots(list(tool_ids))
         timestamp = now_ms()
         agent = AgentORM(
@@ -99,8 +118,9 @@ class AgentService:
             agent_config=normalize_agent_config(agent_config),
             prompt=dict(prompt or {'system': None, 'developer': None}),
             tool_ids=list(tool_ids),
-            mcp_ids=list(mcp_ids),
-            skill_ids=list(skill_ids),
+            mcp_ids=legacy_ids,
+            mcp_bindings=normalized_bindings,
+            skill_ids=list(skill_ids or []),
             created_at=timestamp,
             updated_at=timestamp,
         )
@@ -120,6 +140,13 @@ class AgentService:
         """更新 Agent 编辑态字段并重置为草稿。"""
         agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
         candidate_tool_ids = list(changes.get('tool_ids', agent.tool_ids or []))
+        if 'mcp_bindings' in changes:
+            normalized_bindings = normalize_mcp_bindings(changes['mcp_bindings'])
+        elif 'mcp_ids' in changes:
+            normalized_bindings = legacy_mcp_bindings(changes['mcp_ids'])
+        else:
+            normalized_bindings = agent_mcp_bindings(agent)
+        await self._validate_mcp_bindings(normalized_bindings)
         tools = await self._tool_snapshots(candidate_tool_ids)
         for field in (
             'name',
@@ -131,6 +158,7 @@ class AgentService:
             'prompt',
             'tool_ids',
             'mcp_ids',
+            'mcp_bindings',
             'skill_ids',
         ):
             if field not in changes:
@@ -144,13 +172,21 @@ class AgentService:
                 )
             elif field == 'prompt':
                 value = dict(value or {'system': None, 'developer': None})
-            elif field in {'tool_ids', 'mcp_ids', 'skill_ids'}:
+            elif field == 'mcp_bindings':
+                value = normalize_mcp_bindings(value)
+            elif field == 'mcp_ids':
+                value = [str(item['mcp_id']) for item in normalized_bindings]
+            elif field in {'tool_ids', 'skill_ids'}:
                 value = list(value)
             elif field == 'name':
                 value = value.strip()
             elif field == 'description' and value:
                 value = value.strip()
             setattr(agent, field, value)
+        agent.mcp_bindings = normalized_bindings
+        agent.mcp_ids = [str(item['mcp_id']) for item in normalized_bindings]
+        agent.mcp_bindings = normalized_bindings
+        agent.mcp_ids = [str(item['mcp_id']) for item in normalized_bindings]
         agent.status = 'draft'
         agent.updated_at = now_ms()
         model = await self._get_model(agent.model_id)
@@ -227,7 +263,8 @@ class AgentService:
             agent_config=normalize_agent_config(source.agent_config or {}),
             prompt=dict(source.prompt or {}),
             tool_ids=list(source.tool_ids or []),
-            mcp_ids=list(source.mcp_ids or []),
+            mcp_ids=[str(item['mcp_id']) for item in agent_mcp_bindings(source)],
+            mcp_bindings=agent_mcp_bindings(source),
             skill_ids=list(source.skill_ids or []),
             created_at=timestamp,
             updated_at=timestamp,
@@ -236,6 +273,73 @@ class AgentService:
         model = await self._get_model(copied.model_id)
         self._spec_storage.save(copied, model, tools=tools)
         return copied
+
+    async def adiscover_mcp(
+        self,
+        agent_id: str,
+        mcp_id: str,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ):
+        """检查 Agent 操作权限后实时发现 MCP 工具。"""
+        await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        return await self._mcp_service.adiscover(mcp_id)
+
+    async def _validate_mcp_bindings(
+        self,
+        bindings: list[dict[str, object]],
+    ) -> None:
+        """校验 MCP 绑定引用存在、启用且 namespace 合法。"""
+        namespaces: set[str] = set()
+        for binding in bindings:
+            mcp_id = str(binding['mcp_id'])
+            mcp = await self._mcps.aget_by_mcp_id(mcp_id)
+            if mcp is None or mcp.deleted_at is not None:
+                raise NotFoundError('mcp not found', code=40430)
+            if not mcp.enabled:
+                raise ConflictError('mcp is disabled', code=40930)
+            if mcp.tool_namespace in namespaces:
+                raise ConflictError('duplicate mcp tool namespace', code=40934)
+            namespaces.add(mcp.tool_namespace)
+
+    async def _mcp_snapshots(
+        self,
+        bindings: list[dict[str, object]],
+    ) -> list[dict[str, Any]]:
+        """生成不含明文凭据的 MCP 连接快照。"""
+        snapshots: list[dict[str, Any]] = []
+        for binding in bindings:
+            mcp = await self._mcps.aget_by_mcp_id(str(binding['mcp_id']))
+            if mcp is None:
+                raise NotFoundError('mcp not found', code=40430)
+            auth = dict(mcp.auth_config or {})
+            auth_ref = auth.get('token_ref') or auth.get('api_key_ref')
+            auth_snapshot = {
+                key: value
+                for key, value in auth.items()
+                if not key.endswith('_ref')
+            }
+            snapshot = {
+                'mcp_id': mcp.mcp_id,
+                'allowed_tools': list(binding['allowed_tools']),
+                'config': {
+                    'transport': mcp.transport,
+                    'tool_namespace': mcp.tool_namespace,
+                    'url': mcp.url,
+                    'command': mcp.command,
+                    'args': list(mcp.args or []),
+                    'env': dict(mcp.env or {}),
+                    'cwd': mcp.cwd,
+                    'headers': dict(mcp.headers or {}),
+                    'auth_config': auth_snapshot,
+                    'timeout': mcp.timeout,
+                },
+            }
+            if auth_ref:
+                snapshot['auth_ref'] = auth_ref
+            snapshots.append(snapshot)
+        return snapshots
 
     async def _tool_snapshots(
         self,
@@ -271,6 +375,9 @@ class AgentService:
     ) -> AgentPublishedORM:
         """固化 Agent 草稿并物化当前发布 spec。"""
         agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        normalized_bindings = agent_mcp_bindings(agent)
+        await self._validate_mcp_bindings(normalized_bindings)
+        mcp_snapshots = await self._mcp_snapshots(normalized_bindings)
         model = await self._get_model(agent.model_id)
         if (
             model is None
@@ -284,6 +391,7 @@ class AgentService:
         snapshot = self._spec_storage.snapshot_from_agent(
             agent,
             tools=tool_snapshots,
+            mcps=mcp_snapshots,
         )
         published = AgentPublishedORM(
             version_id=new_id('agent_version'),

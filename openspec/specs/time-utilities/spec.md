@@ -1,4 +1,9 @@
-## ADDED Requirements
+# time-utilities Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Get current UTC datetime object
 系统必须提供获取当前 UTC datetime 对象的函数。

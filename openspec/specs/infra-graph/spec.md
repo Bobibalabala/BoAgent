@@ -1,4 +1,9 @@
-## ADDED Requirements
+# infra-graph Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Graph store abstraction
 The system SHALL provide an abstract base class `BaseGraphStore` that defines the interface for all graph database implementations.

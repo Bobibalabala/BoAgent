@@ -1,4 +1,9 @@
-## ADDED Requirements
+# unified-logging Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Unified log format
 

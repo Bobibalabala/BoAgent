@@ -8,6 +8,7 @@ from typing import Any
 
 from boagent.core.config.settings import settings
 from boagent.modules.agents.domain.config import normalize_agent_config
+from boagent.modules.agents.domain.mcp import agent_mcp_bindings
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.models.infrastructure.orm import ModelORM
 
@@ -161,7 +162,7 @@ class AgentSpecStorage:
             },
             'agent_config': normalize_agent_config(snapshot.get('agent_config')),
             'tools': list(snapshot.get('tools') or []),
-            'mcps': [],
+            'mcps': list(snapshot.get('mcps') or snapshot.get('mcp_bindings') or []),
             'skills': [],
         }
 
@@ -169,6 +170,7 @@ class AgentSpecStorage:
     def snapshot_from_agent(
         agent: AgentORM,
         tools: list[dict[str, Any]] | None = None,
+        mcps: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """提取路线 A 发布所需的 Agent 配置快照。"""
         payload = {
@@ -180,9 +182,12 @@ class AgentSpecStorage:
             'agent_config': normalize_agent_config(agent.agent_config),
             'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
             'tool_ids': list(agent.tool_ids or []),
+            'mcp_bindings': agent_mcp_bindings(agent),
         }
         if tools is not None:
             payload['tools'] = list(tools)
+        if mcps is not None:
+            payload['mcps'] = list(mcps)
         return payload
 
     @staticmethod
@@ -218,6 +223,6 @@ class AgentSpecStorage:
             },
             'agent_config': normalize_agent_config(agent.agent_config),
             'tools': list(tools or []),
-            'mcps': [],
+            'mcps': agent_mcp_bindings(agent),
             'skills': [],
         }

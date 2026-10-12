@@ -1,4 +1,9 @@
-## MODIFIED Requirements
+# infra-database Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Database connection management
 The system SHALL provide `DatabaseManager` to manage database connections and lifecycle.
@@ -60,7 +65,7 @@ The system SHALL provide `BaseRepository` for database operations.
 - **WHEN** repository modifies data
 - **THEN** it SHALL NOT call commit (transaction managed by UnitOfWork)
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Module location change
 The database module SHALL be located at `core/infra/database/` instead of `core/db/`.

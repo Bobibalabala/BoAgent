@@ -1,4 +1,9 @@
-## ADDED Requirements
+# jwt-token Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Create JWT access token
 系统必须生成 HS256 算法的 JWT 访问令牌，包含 `sub`（user_id）、`iat`（签发时间）、`exp`（过期时间）声明。

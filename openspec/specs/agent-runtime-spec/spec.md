@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-runtime-spec Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Agent runtime spec files must be persisted
 The system SHALL persist the runtime-loadable configuration of each non-deleted Agent at `AI_DIR/agents/{agent_id}/draft/spec.json`, where `AI_DIR` defaults to `.data` and a relative `AI_DIR` is resolved against the process current working directory. For an Agent with a non-null `published_version`, the system SHALL also persist the runtime configuration for that pointed version at `AI_DIR/agents/{agent_id}/published/spec.json`. Draft specs SHALL be derived from the current Agent edit-state; published specs SHALL be derived from the immutable snapshot identified by `published_version`. Service startup SHALL rebuild draft specs and SHALL reconcile published specs from their pointed snapshots without changing the pointer.

@@ -44,7 +44,7 @@ class FakeTurnService:
         return (
             TurnContext(
                 session_id='session.one',
-                run_id='run.one',
+                turn_id='turn.one',
                 agent_id='agent.one',
                 message='hello',
                 mode='stream',
@@ -93,4 +93,4 @@ async def test_stream_response_emits_identity_ai_usage_and_tool_events() -> None
     assert '"kind":"message.delta"' in content
     assert '"kind":"usage"' in content
     assert '"kind":"tool.call.delta"' in content
-    assert '"kind":"run.completed"' in content
+    assert '"kind":"turn.completed"' in content

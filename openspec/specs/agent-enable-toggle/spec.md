@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-enable-toggle Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Agent enable state must be persisted independently from lifecycle status
 The system SHALL persist a non-null boolean-semantic `enabled` field for every Agent independently from `status`. New and migrated Agents SHALL default to enabled, and `enabled` SHALL NOT change the meaning or allowed values of `status`. The `enabled` field SHALL be enforced for normal published stream execution but SHALL NOT prevent draft debug execution.

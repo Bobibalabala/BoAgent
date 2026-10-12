@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-editor-debug-workspace Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Debug workspace SHALL expose first-token feedback and structured message presentation
 调试工作区 SHALL 在首 token 到达前提供动态等待反馈，并 SHALL 将 reasoning 放在对应 assistant 输出之前。该展示优化 SHALL 保持既有 SSE 消费、session_id 复用、消息聚合、自动跟随滚动、独立 composer 和取消能力不变。

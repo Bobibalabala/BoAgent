@@ -1,5 +1,10 @@
 # Frontend User Authentication
 
+
+# frontend-user-auth Specification
+
+## Purpose
+TBD
 ## Requirements
 
 ### Requirement: Provide accessible login and registration pages

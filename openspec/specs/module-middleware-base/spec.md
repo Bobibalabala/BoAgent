@@ -1,4 +1,9 @@
-## ADDED Requirements
+# module-middleware-base Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: ModuleMiddlewareBase provides lifecycle hooks
 The system SHALL provide a `ModuleMiddlewareBase` class that defines standard lifecycle hooks for module middleware: `before_request`, `after_response`, `on_error`, and `cleanup`.

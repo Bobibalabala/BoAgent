@@ -1,4 +1,9 @@
-## ADDED Requirements
+# import-checking Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Detect module path errors
 检查脚本 SHALL 能够检测到错误的模块导入路径，特别是已知的错误模式（如 `boagent.core.http.errors` 应为 `boagent.core.http.exceptions`）。

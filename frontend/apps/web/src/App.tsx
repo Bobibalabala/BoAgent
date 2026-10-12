@@ -14,6 +14,7 @@ import { AgentsPage } from '@/pages/agents'
 import { ModelAdminPage } from '@/pages/model-admin'
 import { ModelsPage } from '@/pages/models'
 import { ToolCatalogPage } from '@/pages/tools'
+import { McpManagementPage } from '@/pages/mcps'
 import { NotFoundPage } from '@/pages/404'
 import { IndexPage } from '@/pages/index'
 import { RegisterPage } from '@/pages/register'
@@ -60,6 +61,18 @@ function App() {
                 <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
                   <ToolCatalogPage />
                 </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/mcps"
+            element={
+              <ProtectedRoute>
+                <AdminRoute>
+                  <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                    <McpManagementPage />
+                  </AppLayout>
+                </AdminRoute>
               </ProtectedRoute>
             }
           />

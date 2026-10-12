@@ -1,4 +1,9 @@
-## ADDED Requirements
+# user-auth Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Persist user accounts with unique login identifiers
 

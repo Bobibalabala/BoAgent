@@ -1,4 +1,9 @@
-## ADDED Requirements
+# infra-storage Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Storage abstraction
 The system SHALL provide an abstract base class `BaseStorageClient` that defines the interface for all object storage implementations.

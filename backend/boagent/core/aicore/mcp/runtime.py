@@ -81,18 +81,35 @@ class MCPRuntime:
         """
         tools = await self._aget_discovered_tools()
         available_names = {tool.name for tool in tools}
-        if allowed_tools is None:
-            selected = tools
-        else:
+        selected = tools
+        if allowed_tools is not None:
             requested_names = set(allowed_tools)
-            missing = requested_names - available_names
-            if missing:
-                names = ', '.join(sorted(missing))
-                raise MCPToolSelectionError(
-                    f'unknown tools for MCP {self.config.mcp_id!r}: {names}'
-                )
-            selected = [tool for tool in tools if tool.name in requested_names]
-        return [self._namespace_tool(tool) for tool in selected]
+            if '*' in requested_names:
+                if len(requested_names) != 1:
+                    concrete_names = ', '.join(sorted(requested_names - {'*'}))
+                    raise MCPToolSelectionError(
+                        f'wildcard cannot be combined with tools for MCP '
+                        f'{self.config.mcp_id!r}: {concrete_names}'
+                    )
+            else:
+                missing = requested_names - available_names
+                if missing:
+                    names = ', '.join(sorted(missing))
+                    raise MCPToolSelectionError(
+                        f'unknown tools for MCP {self.config.mcp_id!r}: {names}'
+                    )
+                selected = [tool for tool in tools if tool.name in requested_names]
+        executable_tools = [self._namespace_tool(tool) for tool in selected]
+        exposed_names = [tool.name for tool in executable_tools]
+        if len(exposed_names) != len(set(exposed_names)):
+            duplicates = sorted(
+                name for name in set(exposed_names) if exposed_names.count(name) > 1
+            )
+            raise MCPToolConversionError(
+                f'duplicate exposed MCP tool names for {self.config.mcp_id!r}: '
+                f'{", ".join(duplicates)}'
+            )
+        return executable_tools
 
     async def aclose(self) -> None:
         """释放 MCP 适配器资源。"""
@@ -192,11 +209,14 @@ class MCPFactory:
         auth: Any,
     ) -> Client[Any]:
         if config.transport is MCPTransport.SSE:
-            transport = SSETransport(
-                url=config.url,
-                headers=dict(config.headers),
-                auth=auth,
-            )
+            transport_kwargs: dict[str, Any] = {
+                'url': config.url,
+                'headers': dict(config.headers),
+                'auth': auth,
+            }
+            if config.timeout is not None:
+                transport_kwargs['sse_read_timeout'] = config.timeout
+            transport = SSETransport(**transport_kwargs)
         elif config.transport is MCPTransport.STREAMABLE_HTTP:
             transport = StreamableHttpTransport(
                 url=config.url,
@@ -210,7 +230,9 @@ class MCPFactory:
                 env=dict(config.env),
                 cwd=config.cwd,
             )
-        return Client(transport, name=config.mcp_id)
+        if config.timeout is None:
+            return Client(transport, name=config.mcp_id)
+        return Client(transport, name=config.mcp_id, timeout=config.timeout)
 
 
 def create(

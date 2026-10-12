@@ -1,4 +1,5 @@
 import type { ToolListParams } from '@/features/tools/types'
+import type { McpBinding } from '@/features/mcps/types'
 
 export type AgentStatus = 'draft' | 'published' | 'archived'
 export type AgentType = 'react' | 'planning'
@@ -51,6 +52,7 @@ export interface Agent {
   prompt: AgentPrompt
   tool_ids: string[]
   mcp_ids: string[]
+  mcp_bindings?: McpBinding[]
   skill_ids: string[]
   created_at: number
   updated_at: number
@@ -98,6 +100,7 @@ export interface AgentValues {
   prompt: AgentPrompt
   tool_ids: string[]
   mcp_ids: string[]
+  mcp_bindings: McpBinding[]
   skill_ids: string[]
 }
 
@@ -111,6 +114,7 @@ export type AgentMutationValues = {
   prompt?: AgentPrompt | null
   tool_ids?: string[]
   mcp_ids?: string[]
+  mcp_bindings?: McpBinding[]
   skill_ids?: string[]
 }
 

@@ -1,4 +1,9 @@
-## ADDED Requirements
+# elasticsearch-client Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: 生命周期管理
 客户端 SHALL 提供显式的启动和关闭方法，用于建立和释放 Elasticsearch 连接。

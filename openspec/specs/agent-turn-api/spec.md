@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-turn-api Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Agent turn APIs SHALL stream execution events over SSE
 The system SHALL provide authenticated `POST /api/v1/agents/{agent_id}/turn/debug` and `POST /api/v1/agents/{agent_id}/turn/stream` endpoints. Both endpoints SHALL use the common execution pipeline and return `text/event-stream`; debug mode MAY include additional redacted diagnostic events while stream mode SHALL expose only public execution events. Debug SHALL execute only the draft spec and SHALL NOT be rejected because of the Agent's `enabled` value or absent `published_version`. Stream SHALL execute only `published/spec.json`, SHALL require `enabled = true` and non-null `published_version`, and SHALL NOT require `status = published` or accept a draft version selector.

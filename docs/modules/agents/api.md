@@ -19,8 +19,27 @@
 | GET | `/{agent_id}/versions` | 按版本号倒序查询发布历史 |
 | GET | `/{agent_id}/versions/{version_id}` | 查询单个发布版本及配置快照 |
 | POST | `/{agent_id}/rollback` | 将请求体指定版本恢复到草稿，不切换线上版本 |
+| POST | `/{agent_id}/mcps/{mcp_id}/discover` | 校验 Agent 权限后实时发现 MCP 原始工具 |
 
-## 工具绑定与保存
+## MCP 绑定、发布与运行边界
+
+Agent 编辑态的 MCP 绑定使用对象数组，而不是只保存 MCP ID：
+
+```json
+{
+  "mcp_bindings": [
+    {"mcp_id": "mcp_docs", "allowed_tools": ["search", "fetch"]},
+    {"mcp_id": "mcp_calendar", "allowed_tools": ["*"]}
+  ]
+}
+```
+
+`allowed_tools` 的名称始终是 MCP Server 返回的原始工具名；`["*"]` 表示该 MCP 在本次 discovery 中的全部工具，`[]` 表示不向 Agent 暴露工具，通配符不能和具体名称混用。前端选择器展示原始名称，不提交带 `tool_namespace` 的名称。旧 `mcp_ids` 数据兼容转换为每项 `allowed_tools: ["*"]`，新的保存格式统一使用 `mcp_bindings`。
+
+MCP 工具目录不落库。编辑时可实时 discovery；发布前必须再次 discovery 并校验 MCP 未删除、已启用、具体白名单仍存在以及加 namespace 后的最终工具名不冲突。发布快照保存可重建的 transport、连接地址/参数、`tool_namespace` 和原始白名单，不保存 `FastMCP Client`、`MCPAdapter`、LangChain 工具实例或凭据明文；Server 后续工具变化不改历史 published spec。
+
+执行只读取 published spec，在 execution 内解析执行期凭据，创建短生命周期 MCP Runtime，重新 discovery 后筛选工具，并以 `tool_namespace_original_name` 暴露给 Agent。Runtime 必须覆盖工具发现、Agent 构造和调用，执行结束在 `finally` 中关闭；连接、探测、白名单、转换和下游错误返回稳定业务错误，不泄露 headers、凭据或堆栈。Debug 仍只读取 draft spec，且不因此绕过 MCP 的发布/权限边界。
+
 
 Agent 创建和更新请求中的 `tool_ids` 是编辑态绑定事实来源，只包含工具 ID，不接受客户端传入的工具运行配置。保存前服务端按 ID 顺序查询工具目录并校验 ID 不重复、存在、未删除、已启用且实现可用；无效绑定返回 `40920`。成功保存后，draft `spec.json` 的 `tools` 数组由服务端目录记录生成，包含执行器实例化所需的 builtin / HTTP 工具字段。敏感认证 header 的值不会复制进 spec；认证 `*_ref` 只在安全引用形式下保留。
 

@@ -1,4 +1,9 @@
-## ADDED Requirements
+# published-agent-invoke-h5 Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Agent 列表提供正式调用入口
 

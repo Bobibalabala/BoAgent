@@ -101,6 +101,12 @@ class Settings(BaseSettings):
     http_retry_status_codes: list[int] = [429, 500, 502, 503, 504]
     http_retry_non_idempotent: bool = False
 
+    # MCP 运行时安全开关
+    # 是否允许远程 MCP 指向私网/回环地址；仅本地联调开启，生产必须为 false。
+    mcp_allow_private_hosts: bool = False
+    # STDIO MCP 允许执行的命令白名单，逗号分隔；留空表示不限制。
+    mcp_stdio_allowed_commands: str = ''
+
     cors_origins: list[str] = ['http://localhost:7777']
 
 

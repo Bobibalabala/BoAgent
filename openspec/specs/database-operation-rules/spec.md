@@ -1,4 +1,9 @@
-## ADDED Requirements
+# database-operation-rules Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Backend rules must document BaseRepository usage
 The `.cursor/rules/backend.mdc` file SHALL include a section documenting how to use `BaseRepository` for implementing module repositories.

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 
 import { agentService } from './services'
 import type { Agent, AgentListParams, AgentMutationValues, AgentValues } from './types'
+import { normalizeMcpBindings } from '@/features/mcps/types'
 
 export const DEFAULT_SYSTEM_PROMPT = `你是一个可靠、专业的 AI Agent。请遵循以下原则：
 
@@ -76,6 +77,7 @@ export function agentToValues(agent?: Agent | null): AgentValues {
     prompt: agent?.prompt ?? { system: isNewAgent ? DEFAULT_SYSTEM_PROMPT : null, developer: null },
     tool_ids: agent?.tool_ids ?? [],
     mcp_ids: agent?.mcp_ids ?? [],
+    mcp_bindings: normalizeMcpBindings(agent?.mcp_bindings, agent?.mcp_ids),
     skill_ids: agent?.skill_ids ?? [],
   }
 }
@@ -94,7 +96,7 @@ export function toAgentMutation(values: AgentValues): AgentMutationValues {
     agent_config: values.agent_config,
     prompt: values.prompt,
     tool_ids: values.tool_ids,
-    mcp_ids: values.mcp_ids,
+    mcp_bindings: values.mcp_bindings,
     skill_ids: values.skill_ids,
   }
 }

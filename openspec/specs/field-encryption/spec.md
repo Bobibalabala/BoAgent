@@ -1,4 +1,9 @@
-## ADDED Requirements
+# field-encryption Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Encrypt plaintext with Fernet
 系统必须使用 Fernet（AES-128-CBC + HMAC）算法加密字符串，返回 URL-safe base64 编码的密文。

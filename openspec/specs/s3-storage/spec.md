@@ -1,4 +1,9 @@
-## ADDED Requirements
+# s3-storage Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Upload file to storage
 The system SHALL allow uploading files to S3/MinIO storage with both synchronous and asynchronous interfaces.

@@ -1,3 +1,8 @@
+# aicore-thinking-messages Specification
+
+## Purpose
+TBD
+
 ## Requirements
 
 ### Requirement: Thinking 配置

@@ -1,4 +1,9 @@
-## ADDED Requirements
+# service-management-script Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Script shall provide service lifecycle management
 The script SHALL provide commands to start, stop, restart, and query status of frontend and backend services.

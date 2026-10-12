@@ -1,4 +1,9 @@
-## ADDED Requirements
+# database-manager Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: DatabaseManager must be a singleton
 The DatabaseManager class SHALL implement the singleton pattern to ensure only one instance exists per process.

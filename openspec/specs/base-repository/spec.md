@@ -1,4 +1,9 @@
-## ADDED Requirements
+# base-repository Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: BaseRepository must be generic over entity type
 The BaseRepository class SHALL be generic (Generic[T]) to support type-safe operations with any ORM model.

@@ -104,3 +104,13 @@ J 提取记忆
 - L 与 E 都用 MinIO：基础设施撞车，不是上传和技能必须合成一块。
 - K 被各处写入：可观测旁路。
 - M 的 Celery 监控、定时任务：平台运维。
+
+## MCP 配置、发布与运行边界
+
+MCP 是货架能力，不是 Agent 的运行时对象。`mcp` 模块只保存可重建的连接配置和安全引用；不保存 MCP 工具目录、`FastMCP Client`、`MCPAdapter` 或 LangChain `BaseTool` 实例。MCP Server 的工具集合是动态能力，管理页和 Agent 编辑器通过实时 discovery 展示，最近一次 discovery 摘要（如保存）只用于展示，不能作为授权依据。
+
+- **配置期**：管理员创建或维护 MCP 连接，传输只能是 `sse`、`streamable_http` 或受策略控制的 `stdio`。远程连接只使用 HTTP(S) URL 和 headers；STDIO 只使用 command/args/env/cwd。凭据使用加密字段或 credential reference，API、日志和快照只表达已配置状态。
+- **绑定期**：Agent 保存 `{mcp_id, allowed_tools}`。白名单使用 MCP Server 的原始工具名；`["*"]` 表示该 MCP 本次发现的全部工具，空列表表示不暴露工具，通配符不得与具体名称混用。编辑器的选择结果不是工具目录持久化。
+- **发布期**：发布前重新 discovery，校验 MCP 存在、启用、传输配置、具体白名单仍存在以及所有最终暴露名唯一。发布快照冻结可重建连接配置、namespace 和绑定语义，但不写入凭据明文或运行时对象。MCP Server 后续变化不改历史快照。
+- **运行期**：execution 仅从已发布快照创建短生命周期 `MCPRuntime`，执行期解析凭据，重新 discovery 后按白名单取得工具，并以 `tool_namespace_original_name` 暴露给 Agent。Runtime 生命周期覆盖 discovery、Agent 装配和调用，执行结束必须 `aclose()`；连接、探测、筛选、转换和下游错误转换为稳定业务事件，不泄露凭据或堆栈。
+- **边界**：`modules/mcp` 负责目录、权限、安全校验和 discovery API；`agents` 负责绑定、发布快照和版本语义；`execution` 负责本轮装配与资源回收；`core/aicore/mcp` 只负责 FastMCP transport/client 和 LangChain 适配，不访问业务表、不判断权限、不管理发布或对话循环。

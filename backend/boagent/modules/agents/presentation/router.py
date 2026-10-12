@@ -87,7 +87,24 @@ async def update_agent(
     return ok(request, agent_to_response(agent).model_dump(by_alias=True))
 
 
-@router.post('/{agent_id}/publish')
+@router.post('/{agent_id}/mcps/{mcp_id}/discover')
+async def discover_agent_mcp(
+    request: Request,
+    agent_id: str,
+    mcp_id: str,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    """按 Agent 权限实时发现绑定 MCP 工具。"""
+    discovery = await service.adiscover_mcp(
+        agent_id,
+        mcp_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(request, discovery.model_dump())
+
+
 async def publish_agent(
     request: Request,
     agent_id: str,

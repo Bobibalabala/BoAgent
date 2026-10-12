@@ -1,5 +1,8 @@
-## ADDED Requirements
+# aicore-mcp-runtime Specification
 
+## Purpose
+TBD
+## Requirements
 ### Requirement: MCP runtime accepts explicit connection configuration
 The AICore MCP factory SHALL create an MCP runtime from caller-provided explicit configuration without receiving a prebuilt MCP client, adapter, or opaque target. The configuration SHALL include an opaque MCP identifier, a supported transport discriminator, transport-specific connection fields, ordinary connection headers where supported, and an optional stable `tool_namespace`. Execution-time authentication MAY be supplied to the factory separately and SHALL NOT be part of the persisted configuration or safe diagnostic representation.
 
@@ -31,10 +34,10 @@ The MCP runtime SHALL provide an asynchronous catalog interface that discovers a
 - **THEN** the runtime raises a stable MCP connection or discovery error and does not return a partial catalog
 
 ### Requirement: Runtime filters tools by Agent binding allowlist
-The runtime SHALL provide an asynchronous executable-tool interface accepting `allowed_tools` as a collection of original MCP tool names or `None`. `None` SHALL expose all discovered tools, an empty collection SHALL expose no tools, and a non-empty collection SHALL expose only exact name matches. A configured name that is not advertised by the MCP Server SHALL cause a stable configuration error.
+The runtime SHALL provide an asynchronous executable-tool interface accepting `allowed_tools` as a collection of original MCP tool names. A collection containing exactly `'*'` SHALL expose all tools discovered from the MCP Server, an empty collection SHALL expose no tools, and a collection of concrete names SHALL expose only exact name matches. `'*'` SHALL NOT be combined with concrete names. A configured concrete name that is not advertised by the MCP Server SHALL cause a stable configuration error.
 
-#### Scenario: Default exposes all tools
-- **WHEN** `allowed_tools` is `None`
+#### Scenario: Wildcard exposes all tools
+- **WHEN** `allowed_tools` is `['*']` and the MCP Server advertises multiple tools
 - **THEN** the runtime returns executable LangChain tools for every discovered MCP tool
 
 #### Scenario: Allowlist exposes selected tools
@@ -45,23 +48,27 @@ The runtime SHALL provide an asynchronous executable-tool interface accepting `a
 - **WHEN** `allowed_tools` is an empty collection
 - **THEN** the runtime returns an empty tool list without invoking any MCP tool
 
+#### Scenario: Reject mixed wildcard allowlist
+- **WHEN** `allowed_tools` contains `'*'` together with a concrete tool name
+- **THEN** the runtime raises a stable MCP tool selection or configuration error
+
 #### Scenario: Unknown allowlist name fails
-- **WHEN** `allowed_tools` contains a name absent from the discovered catalog
+- **WHEN** `allowed_tools` contains a concrete name absent from the discovered catalog
 - **THEN** the runtime raises a stable MCP tool selection error naming the missing tool
 
 ### Requirement: Runtime applies stable tool namespace
-The runtime SHALL apply the configured `tool_namespace` after allowlist filtering. If the namespace is absent, each executable tool SHALL retain its original name; if present, each name SHALL be formed as `{tool_namespace}_{original_name}`. The runtime SHALL validate generated names and SHALL not dynamically regenerate a namespace during execution.
+The runtime SHALL apply the configured `tool_namespace` after wildcard or concrete allowlist filtering. If the namespace is absent, each executable tool SHALL retain its original name; if present, each name SHALL be formed as `{tool_namespace}_{original_name}`. The runtime SHALL validate generated names and SHALL not dynamically regenerate a namespace during execution.
 
 #### Scenario: Preserve names without namespace
 - **WHEN** a selected MCP tool is named `search` and `tool_namespace` is absent
 - **THEN** the executable LangChain tool is named `search`
 
 #### Scenario: Prefix names with namespace
-- **WHEN** a selected MCP tool is named `search` and `tool_namespace` is `docs`
-- **THEN** the executable LangChain tool is named `docs_search`
+- **WHEN** a selected MCP tool is named `search` and `tool_namespace` is `code_a1b2c3d4`
+- **THEN** the executable LangChain tool is named `code_a1b2c3d4_search`
 
 #### Scenario: Reject invalid generated name
-- **WHEN** the namespace and original name produce a name that violates the supported tool-name format
+- **WHEN** the namespace and an advertised tool name produce a name that violates the supported tool-name format
 - **THEN** the runtime raises a stable MCP tool conversion error before returning executable tools
 
 ### Requirement: Runtime returns executable LangChain tools
@@ -85,3 +92,15 @@ The MCP runtime SHALL expose an asynchronous close operation and SHALL release M
 #### Scenario: Close after failure
 - **WHEN** discovery or Agent execution raises an exception and the caller closes the runtime in cleanup
 - **THEN** resource release is attempted without hiding the original execution failure
+
+### Requirement: Runtime honors MCP connection timeout
+The runtime factory SHALL pass the configured positive timeout to the underlying FastMCP client or transport for remote connection and discovery operations, and SHALL reject non-positive timeout configuration before creating a client.
+
+#### Scenario: Apply configured timeout
+- **WHEN** a caller creates an MCP runtime with a positive timeout
+- **THEN** the underlying client or transport is configured with that timeout
+
+#### Scenario: Reject invalid timeout
+- **WHEN** a caller creates an MCP runtime with a zero or negative timeout
+- **THEN** the factory raises a stable MCP configuration error without opening a connection
+

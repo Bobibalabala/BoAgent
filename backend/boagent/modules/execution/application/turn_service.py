@@ -130,16 +130,16 @@ class TurnService:
             session_id=session_id,
             mode=mode,
         )
-        assembly = self._assembler.assemble(spec)
-        yield turn, RuntimeEvent(
-            kind='turn.started',
-            data={
-                'agent_id': turn.agent_id,
-                'agent_type': assembly.agent_type,
-                'version': assembly.version,
-            },
-        )
+        assembly = await self._assembler.aassemble(spec)
         try:
+            yield turn, RuntimeEvent(
+                kind='turn.started',
+                data={
+                    'agent_id': turn.agent_id,
+                    'agent_type': assembly.agent_type,
+                    'version': assembly.version,
+                },
+            )
             async for event in assembly.runtime.astream(messages):
                 yield turn, event
             yield turn, RuntimeEvent(kind='turn.completed', data={'status': 'completed'})
@@ -153,6 +153,8 @@ class TurnService:
                 },
             )
             raise exc from exc
+        finally:
+            await assembly.aclose()
 
     async def invoke(
         self,
@@ -170,5 +172,8 @@ class TurnService:
             session_id=session_id,
             mode='debug',
         )
-        assembly = self._assembler.assemble(spec)
-        return turn, await assembly.runtime.ainvoke(messages)
+        assembly = await self._assembler.aassemble(spec)
+        try:
+            return turn, await assembly.runtime.ainvoke(messages)
+        finally:
+            await assembly.aclose()

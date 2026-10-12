@@ -62,6 +62,7 @@ api = APIRouter(
 | 情况 | `status` | `code` | 默认 `message` | 类型 |
 |------|----------|--------|----------------|------|
 | 成功 | `200` | `0` | `ok` | `ok()` / `page()` |
+| 输入校验失败 | `400` | `40000` | `bad request` | `BadRequestError` |
 | 未找到 | `404` | `40400` | `not found` | `NotFoundError` |
 | 冲突 | `409` | `40900` | `conflict` | `ConflictError` |
 | 未登录或凭证无效 | `401` | `40100` | `unauthorized` | `UnauthorizedError` |

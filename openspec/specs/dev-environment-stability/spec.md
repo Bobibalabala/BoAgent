@@ -1,4 +1,9 @@
-## ADDED Requirements
+# dev-environment-stability Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Frontend dependencies SHALL be locked to exact versions
 The project SHALL use exact version numbers (without ^ or ~) for all frontend core dependencies to prevent automatic upgrades that could introduce breaking changes.

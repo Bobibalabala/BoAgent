@@ -1,4 +1,9 @@
-## ADDED Requirements
+# password-hashing Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Hash password with bcrypt
 系统必须使用 bcrypt 算法对明文密码进行哈希，生成包含盐的哈希字符串。

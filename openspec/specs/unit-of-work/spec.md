@@ -1,4 +1,9 @@
-## ADDED Requirements
+# unit-of-work Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: UnitOfWork must manage Session lifecycle
 The UnitOfWork class SHALL create a Session on enter and close it on exit.

@@ -1,4 +1,9 @@
-## ADDED Requirements
+# tool-management Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Tool catalog reads expose only usable tools to regular users
 The system SHALL expose authenticated tool catalog read operations under `/api/v1/tools/` and `/api/v1/tools/{tool_id}`. For the Agent-binding catalog list, the response SHALL include all non-deleted tools whose `enabled` value is true, including tools whose `implementation_available` value is false, and SHALL provide `implementation_available` so clients can distinguish display from bindability. The list SHALL support optional case-insensitive partial matching over tool name and description and page-based pagination with a total count. A non-admin request for a disabled, unavailable, or deleted individual tool SHALL not reveal its configuration and SHALL use the platform's not-found behavior. Administrator catalog reads SHALL continue to include all non-deleted tools with enabled and implementation-availability state.

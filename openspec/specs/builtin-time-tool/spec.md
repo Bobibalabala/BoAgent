@@ -1,4 +1,9 @@
-## ADDED Requirements
+# builtin-time-tool Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Platform time tool provides UTC date and time
 

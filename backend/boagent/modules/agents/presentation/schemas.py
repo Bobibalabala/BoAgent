@@ -6,9 +6,12 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import field_validator
 
 from boagent.modules.agents.domain.config import DEFAULT_HISTORY_TURNS
 from boagent.modules.agents.domain.config import MAX_HISTORY_TURNS
+from boagent.modules.agents.domain.mcp import agent_mcp_bindings
+from boagent.modules.agents.domain.mcp import normalize_mcp_bindings
 
 AgentStatus = Literal['draft', 'published', 'archived']
 AgentType = Literal['react', 'planning']
@@ -29,8 +32,13 @@ class AgentCreateRequest(BaseModel):
     })
     prompt: dict[str, Any] | None = Field(default=None)
     tool_ids: list[str] = Field(default_factory=list)
-    mcp_ids: list[str] = Field(default_factory=list)
+    mcp_bindings: list[dict[str, object]] = Field(default_factory=list)
     skill_ids: list[str] = Field(default_factory=list)
+
+    @field_validator('mcp_bindings')
+    @classmethod
+    def validate_mcp_bindings(cls, value: list[dict[str, object]]) -> list[dict[str, object]]:
+        return normalize_mcp_bindings(value)
 
 
 class AgentUpdateRequest(BaseModel):
@@ -46,8 +54,13 @@ class AgentUpdateRequest(BaseModel):
     agent_config: dict[str, Any] | None = Field(default=None)
     prompt: dict[str, Any] | None = Field(default=None)
     tool_ids: list[str] | None = None
-    mcp_ids: list[str] | None = None
+    mcp_bindings: list[dict[str, object]] | None = None
     skill_ids: list[str] | None = None
+
+    @field_validator('mcp_bindings')
+    @classmethod
+    def validate_mcp_bindings(cls, value: list[dict[str, object]] | None) -> list[dict[str, object]] | None:
+        return None if value is None else normalize_mcp_bindings(value)
 
 
 class AgentVersionResponse(BaseModel):
@@ -99,7 +112,7 @@ class AgentResponse(BaseModel):
     agent_config: dict[str, Any]
     prompt: dict[str, Any]
     tool_ids: list[str]
-    mcp_ids: list[str]
+    mcp_bindings: list[dict[str, object]]
     skill_ids: list[str]
     created_at: int
     updated_at: int
@@ -121,7 +134,7 @@ def agent_to_response(agent: Any) -> AgentResponse:
         agent_config=agent.agent_config or {},
         prompt=agent.prompt or {'system': None, 'developer': None},
         tool_ids=agent.tool_ids or [],
-        mcp_ids=agent.mcp_ids or [],
+        mcp_bindings=agent_mcp_bindings(agent),
         skill_ids=agent.skill_ids or [],
         created_at=agent.created_at,
         updated_at=agent.updated_at,

@@ -81,6 +81,35 @@ modules/models, tools, mcp, skills, memory, agents
 
 运行时事件也由平台定义，再由 `aicore` 适配框架事件；LangGraph 等框架的原始事件不直接成为 WebSocket 或持久化协议。至少需要覆盖 Agent 开始、文本增量、工具调用、审批等待、暂停/恢复、完成、失败和取消等生命周期。
 
+### MCP 配置、发布与运行边界
+
+MCP 连接配置、Agent MCP 绑定、发布快照和运行时连接分属不同边界，不能互相替代：
+
+```text
+modules/mcp（可重建连接配置、权限、凭据引用、实时 discovery）
+                         │
+                         ▼
+modules/agents（mcp_id + allowed_tools → 发布时冻结连接/namespace/白名单）
+                         │ 不可变 published snapshot
+                         ▼
+modules/execution（执行期解析凭据、重新 discovery、装配并回收 Runtime）
+                         │ 稳定 AICore API
+                         ▼
+core/aicore/mcp（FastMCP Client/Transport + langchain.mcp.MCPAdapter）
+```
+
+- MCP 目录不持久化工具目录、Schema、`FastMCP Client`、`MCPAdapter` 或 LangChain 工具实例。实时 discovery 是编辑、发布和执行的边界校验；可保存的最近探测摘要仅供展示，不作为授权依据。
+- Agent 编辑态保存 `{mcp_id, allowed_tools}`。`allowed_tools=["*"]` 表示当前 MCP 的全部工具，空列表表示无工具，具体值必须是 MCP Server 原始名称，不能混入通配符。运行时再以 `tool_namespace_original_name` 生成最终工具名。
+- 发布必须重新 discovery，拒绝已禁用/删除的 MCP、缺失的具体工具和最终名称冲突；快照只保存可安全重建的连接配置、namespace 和白名单语义，凭据仅保存加密值或引用。目录后续变化不得改写已发布版本。
+- 执行期 `MCPRuntime` 的生命周期覆盖 discovery、Agent 构造和工具调用，结束时必须 `aclose()`。连接、超时、筛选、转换和下游异常由 execution 转成平台稳定错误/事件，不能泄露凭据或堆栈。
+- `modules/mcp` 负责业务 CRUD、权限、SSRF/STDIO 策略和探测入口；`modules/agents` 负责绑定、发布校验与快照；`modules/execution` 负责本轮装配和资源回收；`core/aicore/mcp` 只负责技术适配，不读取业务模块、ORM 或权限。
+
+### 依赖与 beta API 回归记录
+
+当前锁定依赖（`backend/uv.lock`）为 `langchain==1.4.3`、`langchain-core==1.6.6`、`fastmcp==4.0.10`、其传递依赖 `mcp==2.2.0`，另有 `deepagents==0.7.21`。项目显式使用 LangChain 的 beta 入口 `langchain.mcp.MCPAdapter`，以及 FastMCP 4.0.10 的 `Client`、`SSETransport`、`StreamableHttpTransport` 和 `StdioTransport`；当前环境导入时会产生 `LangChainBetaWarning`，这不是可忽略的兼容性承诺。
+
+升级上述任一包时，必须在同一变更中重新确认：`MCPAdapter(target)` 的构造及 `async with`/`list_tools()` 生命周期、FastMCP 三种 transport 的参数和 timeout 行为、工具返回对象能否继续映射为 `BaseTool`、工具重命名后的 Schema/调用行为，以及异常和 `aclose()` 资源释放。不得未经回归直接升级或引入独立 `langchain-mcp-adapters` 替代当前 beta API。至少覆盖远程 SSE、Streamable HTTP、STDIO（按策略）、wildcard/空/具体白名单、namespace 冲突、超时、连接失败和关闭失败；真实 Server 场景标记为集成测试。
+
 
 ```
 BoAgent/

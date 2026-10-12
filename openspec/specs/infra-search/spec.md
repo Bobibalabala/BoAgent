@@ -1,4 +1,9 @@
-## ADDED Requirements
+# infra-search Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Search client abstraction
 The system SHALL provide an abstract base class `BaseSearchClient` that defines the interface for all full-text search implementations.

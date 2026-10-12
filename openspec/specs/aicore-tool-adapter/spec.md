@@ -1,4 +1,9 @@
-## ADDED Requirements
+# aicore-tool-adapter Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: BaseAgentTool defines a complete platform tool contract
 

@@ -4,18 +4,25 @@ from dataclasses import dataclass
 from typing import Any
 
 from boagent.core.aicore.agent import AgentRuntime
+from boagent.core.aicore.mcp import MCPRuntime
 from boagent.core.aicore.model.protocol import LangChainModel
 
 
 @dataclass(frozen=True, slots=True)
 class AgentAssembly:
-    """保存一次 Agent 装配产生的模型和运行时。"""
+    """保存一次 Agent 装配产生的模型、运行时和 MCP 资源。"""
 
     agent_id: str
     agent_type: str
     version: str
     model: LangChainModel
     runtime: AgentRuntime
+    mcp_runtimes: tuple[MCPRuntime, ...] = ()
+
+    async def aclose(self) -> None:
+        """释放本次装配创建的 MCP 连接。"""
+        for runtime in reversed(self.mcp_runtimes):
+            await runtime.aclose()
 
 
 @dataclass(frozen=True, slots=True)

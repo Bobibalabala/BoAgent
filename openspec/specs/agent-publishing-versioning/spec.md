@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-publishing-versioning Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Agent publishing must preserve immutable version snapshots
 The system SHALL persist every successful Agent publication as an immutable row in `boagent_agent_published` with `version_id`, `agent_id`, per-Agent integer `version`, JSON `snapshot`, `published_by`, and `published_at`. It SHALL enforce uniqueness for `(agent_id, version)`. The Agent edit-state row SHALL contain nullable `published_version` referencing the latest successfully materialized publication's `version_id`. The supported `agent_config.context.history_turns` value SHALL be validated as a non-negative integer, default to `10` when omitted, and be limited to the platform maximum of `50`; the validated value SHALL be included in the immutable snapshot and SHALL NOT be overrideable by a Session or turn request.

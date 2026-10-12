@@ -9,7 +9,11 @@ from boagent.core.aicore.agent import get_creator
 from boagent.core.aicore.model import ModelConfig
 from boagent.core.aicore.model import ThinkingConfig
 from boagent.core.aicore.model import create as create_model
-from boagent.core.aicore.model.protocol import LangChainModel
+from boagent.core.aicore.mcp import MCPConfig
+from boagent.core.aicore.mcp import MCPFactory
+from boagent.core.aicore.mcp import MCPRuntime
+from boagent.core.aicore.mcp import MCPTransport
+from boagent.core.aicore.mcp import MCPError
 from boagent.core.aicore.tool import HttpApiToolConfig
 from boagent.core.aicore.tool import create_builtin_tool
 from boagent.core.aicore.tool import create_http_tool
@@ -18,6 +22,13 @@ from boagent.core.security.crypto import decrypt
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.errors import UnsupportedResourceError
 from boagent.modules.execution.domain.runtime import AgentAssembly
+
+
+def _is_secret_header(key: str) -> bool:
+    return key.lower().replace('-', '_') in {
+        'authorization', 'proxy_authorization', 'api_key', 'x_api_key',
+        'token', 'access_token', 'secret', 'password',
+    }
 
 
 class AgentAssembler:
@@ -35,7 +46,12 @@ class AgentAssembler:
         self._agent_creator_resolver = agent_creator_resolver
         self._decryptor = decryptor
 
-    def assemble(self, spec: Mapping[str, Any]) -> AgentAssembly:
+    def assemble(
+        self,
+        spec: Mapping[str, Any],
+        *,
+        extra_tools: list[Any] | None = None,
+    ) -> AgentAssembly:
         """创建 chat 模型并由 AICore Creator 创建 AgentRuntime。"""
         agent_info = spec['agent_info']
         model_spec = spec['model']
@@ -46,8 +62,10 @@ class AgentAssembler:
             raise RuntimeConfigurationError('agent_type is required')
         if model_spec.get('model_kind') != 'chat':
             raise RuntimeConfigurationError('agent runtime requires a chat model')
-        if any(spec[name] for name in ('mcps', 'skills')):
-            raise UnsupportedResourceError('runtime resource assembly is not supported yet')
+        if spec.get('mcps') or spec.get('skills'):
+            raise UnsupportedResourceError(
+                'MCP resources require asynchronous assembly; skills are unsupported'
+            )
 
         provider = model_spec.get('provider')
         model_name = model_spec.get('primary_model')
@@ -72,6 +90,8 @@ class AgentAssembler:
         try:
             model = self._model_creator(model_config)
             tools = self._create_tools(spec.get('tools') or [])
+            if extra_tools:
+                tools.extend(extra_tools)
             creator = self._agent_creator_resolver(agent_type.strip())
             runtime = creator(model=model, tools=tools)
         except RuntimeConfigurationError:
@@ -85,6 +105,105 @@ class AgentAssembler:
             model=model,
             runtime=runtime,
         )
+
+    async def aassemble(self, spec: Mapping[str, Any]) -> AgentAssembly:
+        """异步装配 MCP 工具并创建 Agent Runtime。"""
+        mcps = spec.get('mcps') or []
+        if not isinstance(mcps, list):
+            raise UnsupportedResourceError('mcp spec must be an array')
+        if not mcps:
+            return self.assemble(spec)
+        runtimes: list[MCPRuntime] = []
+        try:
+            mcp_tools: list[Any] = []
+            for mcp_spec in mcps:
+                if not isinstance(mcp_spec, Mapping):
+                    raise UnsupportedResourceError('mcp spec must be an object')
+                config = self._mcp_config(mcp_spec)
+                runtime = MCPFactory().create(config, auth=self._mcp_auth(mcp_spec))
+                runtimes.append(runtime)
+                allowed = mcp_spec.get('allowed_tools', ['*'])
+                mcp_tools.extend(await runtime.aget_tools(allowed_tools=allowed))
+            plain_spec = dict(spec)
+            plain_spec['mcps'] = []
+            assembly = self.assemble(plain_spec, extra_tools=mcp_tools)
+            return AgentAssembly(
+                agent_id=assembly.agent_id,
+                agent_type=assembly.agent_type,
+                version=assembly.version,
+                model=assembly.model,
+                runtime=assembly.runtime,
+                mcp_runtimes=tuple(runtimes),
+            )
+        except (RuntimeConfigurationError, UnsupportedResourceError):
+            for runtime in reversed(runtimes):
+                await runtime.aclose()
+            raise
+        except MCPError as exc:
+            for runtime in reversed(runtimes):
+                await runtime.aclose()
+            raise RuntimeConfigurationError('MCP runtime assembly failed') from exc
+        except Exception as exc:
+            for runtime in reversed(runtimes):
+                await runtime.aclose()
+            raise RuntimeConfigurationError('MCP runtime assembly failed') from exc
+
+    def _mcp_config(self, value: Mapping[str, Any]) -> MCPConfig:
+        config = value.get('config')
+        source = dict(config) if isinstance(config, Mapping) else dict(value)
+        try:
+            headers = {
+                key: self._decryptor(item)
+                if self._is_secret_key(key) and isinstance(item, str)
+                else item
+                for key, item in dict(source.get('headers') or {}).items()
+            }
+            return MCPConfig(
+                mcp_id=str(value['mcp_id']),
+                transport=MCPTransport(source['transport']),
+                tool_namespace=str(source.get('tool_namespace') or '') or None,
+                url=source.get('url'),
+                command=source.get('command'),
+                args=tuple(source.get('args') or ()),
+                env=dict(source.get('env') or {}),
+                cwd=source.get('cwd'),
+                headers=headers,
+                timeout=source.get('timeout'),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RuntimeConfigurationError('invalid MCP runtime configuration') from exc
+
+    @staticmethod
+    def _is_secret_key(key: str) -> bool:
+        return key.lower().replace('-', '_') in {
+            'authorization',
+            'proxy_authorization',
+            'api_key',
+            'x_api_key',
+            'token',
+            'access_token',
+            'secret',
+            'password',
+        }
+
+    def _mcp_auth(self, value: Mapping[str, Any]) -> str | None:
+        """还原 MCP 执行期认证，兼容密文和凭据引用。"""
+        auth = value.get('auth') or value.get('auth_ref')
+        config = value.get('config')
+        if isinstance(config, Mapping):
+            auth = auth or config.get('auth') or config.get('auth_ref')
+            auth_config = config.get('auth_config')
+            if not auth and isinstance(auth_config, Mapping):
+                auth = auth_config.get('token') or auth_config.get('api_key')
+                auth = auth or auth_config.get('token_ref') or auth_config.get('api_key_ref')
+        if not auth:
+            return None
+        if not isinstance(auth, str):
+            raise RuntimeConfigurationError('invalid MCP runtime credential')
+        try:
+            return self._decryptor(auth)
+        except Exception as exc:
+            raise RuntimeConfigurationError('MCP runtime credential is invalid') from exc
 
     @staticmethod
     def _create_tools(tool_specs: list[Any]) -> list[Any]:

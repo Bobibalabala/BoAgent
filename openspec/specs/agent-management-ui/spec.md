@@ -1,4 +1,9 @@
-## ADDED Requirements
+# agent-management-ui Specification
+
+## Purpose
+TBD
+
+## Requirements
 
 ### Requirement: Agent UI must provide an authenticated management entry
 The web application SHALL expose protected routes for Agent listing, creation, and edit-state detail under `/agents`, `/agents/new`, and `/agents/:agentId`, and SHALL render them inside the existing application layout.

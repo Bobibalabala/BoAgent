@@ -79,6 +79,7 @@ export interface HumanDebugMessage {
 export interface AssistantDebugMessage {
   id: string
   kind: 'assistant'
+  turnId?: string
   content: string
   finishReason?: string | null
   status: 'streaming' | 'completed'
@@ -87,6 +88,7 @@ export interface AssistantDebugMessage {
 export interface ReasoningDebugMessage {
   id: string
   kind: 'reasoning'
+  turnId?: string
   content: string
   collapsed: boolean
 }
@@ -94,6 +96,7 @@ export interface ReasoningDebugMessage {
 export interface ToolCallDebugMessage {
   id: string
   kind: 'tool-call'
+  turnId?: string
   callId: string
   index?: number
   name?: string
@@ -106,6 +109,7 @@ export interface ToolCallDebugMessage {
 export interface ToolResultDebugMessage {
   id: string
   kind: 'tool-result'
+  turnId?: string
   callId?: string
   name?: string
   content: string
@@ -115,6 +119,7 @@ export interface ToolResultDebugMessage {
 export interface StatusDebugMessage {
   id: string
   kind: 'status'
+  turnId?: string
   status: 'completed' | 'failed' | 'cancelled' | 'error'
   content: string
 }

@@ -40,6 +40,16 @@ function resetSession() {
 describe('DebugPanel', () => {
   beforeEach(resetSession)
 
+  it('keeps the message viewport scrollable and the composer separate', () => {
+    const { container } = render(<DebugPanel agentId="agent-1" token="token" />)
+    const viewport = screen.getByRole('log')
+    const composer = screen.getByRole('textbox', { name: '调试消息' })
+    expect(viewport.className).toContain('overflow-y-auto')
+    expect(viewport.className).toContain('overflow-x-hidden')
+    expect(viewport.className).toContain('min-h-0')
+    expect(composer.closest('form')?.className).toContain('shrink-0')
+    expect(container.querySelector('section')?.className).toContain('min-w-0')
+  })
   it('shows a dynamic waiting state before the first content delta', () => {
     session.isRunning = true
     session.messages = [{ id: 'human:1', kind: 'human', content: 'hello' }]

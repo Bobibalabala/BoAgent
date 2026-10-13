@@ -107,23 +107,14 @@ export function McpManagementPage() {
   }
 
   return (
-    <section className="mx-auto max-w-7xl space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">MCP 管理</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理外部 MCP 服务，实时发现原始工具名；认证信息仅显示掩码。</p>
-        </div>
-        <Button onClick={createNew}>
-          <Plus />
-          添加 MCP
-        </Button>
-      </header>
+    <section className="mcps-page max-w-7xl space-y-5">
+      <header className="page-head"><div><div className="page-head__eyebrow">管理 / MCP</div><h1 className="page-head__title">MCP 管理</h1><p className="page-head__desc">管理外部 MCP 服务，实时发现原始工具名；认证信息仅显示掩码。</p></div><Button onClick={createNew}><Plus />添加 MCP</Button></header>
 
       {loading && <p className="text-sm text-muted-foreground">正在加载…</p>}
 
       <div className="grid gap-3">
         {items.map((item) => (
-          <article key={item.mcp_id} className="rounded-lg border bg-card p-5">
+          <article key={item.mcp_id} className="glass-card p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-semibold">{item.name}</h2>

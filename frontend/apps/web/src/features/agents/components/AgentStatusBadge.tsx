@@ -16,6 +16,6 @@ const labels: Record<AgentStatus, string> = {
 
 export function AgentStatusBadge({ status }: AgentStatusBadgeProps) {
   const Icon = status === 'published' ? CircleDot : status === 'archived' ? CircleSlash : FileClock
-  const tone = status === 'published' ? 'success' : status === 'archived' ? 'neutral' : 'ai'
+  const tone = status === 'published' ? 'live' : status === 'archived' ? 'idle' : 'warn'
   return <Badge tone={tone}><Icon className="mr-1 h-3 w-3" />{labels[status]}</Badge>
 }

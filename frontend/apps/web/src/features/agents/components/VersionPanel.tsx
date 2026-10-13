@@ -67,7 +67,7 @@ export function VersionPanel({ agentId, token, currentVersionId, onChanged, onEr
       const rolledVersion = pendingRollback.version
       setPendingRollback(null)
       setIsOpen(false)
-      onSuccess(`已将 v${rolledVersion} 恢复为草稿`)
+      onSuccess(`已回滚到 v${rolledVersion}`)
       await onChanged(agentId)
     } catch (error) {
       onError(error instanceof Error ? error.message : '回滚失败，请稍后重试')
@@ -79,13 +79,13 @@ export function VersionPanel({ agentId, token, currentVersionId, onChanged, onEr
   return (
     <>
       <div className="flex items-center gap-2">
-        <Button type="button" size="sm" variant="outline" className="min-w-[76px] justify-center" onClick={() => { setIsOpen(true); void loadVersions() }}>
+        <Button type="button" size="sm" variant="outline" className="min-w-[92px] justify-center" onClick={() => { setIsOpen(true); void loadVersions() }}>
           <History />
-          版本
+          查看版本
         </Button>
-        <Button type="button" size="sm" className="min-w-[76px] justify-center" disabled={isPublishing} onClick={() => void publish()}>
+        <Button type="button" size="sm" className="min-w-[92px] justify-center" disabled={isPublishing} onClick={() => void publish()}>
           {isPublishing ? <LoaderCircle className="animate-spin" /> : <Rocket />}
-          {isPublishing ? '发布中…' : '发布'}
+          {isPublishing ? '发布中…' : '发布新版本'}
         </Button>
       </div>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -106,14 +106,14 @@ export function VersionPanel({ agentId, token, currentVersionId, onChanged, onEr
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-medium">v{item.version}</span>
-                      {isCurrent && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">当前线上</span>}
+                      {isCurrent && <span className="rounded-full bg-[var(--teal-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--teal)]">当前</span>}
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">{formatTime(item.published_at)}</p>
                   </div>
                   {!isCurrent && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => setPendingRollback(item)}>
                       <RotateCcw />
-                      回滚为草稿
+                      回滚
                     </Button>
                   )}
                 </div>

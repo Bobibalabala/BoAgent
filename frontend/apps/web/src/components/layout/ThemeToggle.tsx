@@ -1,22 +1,19 @@
 import { Moon, Sun } from 'lucide-react'
+
 import { useTheme } from '@/shared/providers/ThemeProvider'
-import { Button } from '@/components/ui/button'
 
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme()
 
   return (
-    <Button
-      variant="ghost"
-      size="icon"
+    <button
+      type="button"
+      className="theme-toggle"
       onClick={toggleTheme}
-      aria-label="Toggle theme"
+      aria-label={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
+      title="切换主题"
     >
-      {theme === 'dark' ? (
-        <Sun className="h-5 w-5" />
-      ) : (
-        <Moon className="h-5 w-5" />
-      )}
-    </Button>
+      {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+    </button>
   )
 }

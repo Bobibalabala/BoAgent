@@ -19,11 +19,8 @@ export function ModelsPage() {
   }, [fetchModels, filters.keyword, token])
 
   return (
-    <section className="mx-auto max-w-7xl space-y-5">
-      <header>
-        <h1 className="text-2xl font-semibold">模型目录</h1>
-        <p className="mt-1 text-sm text-muted-foreground">浏览管理员已开放的模型。</p>
-      </header>
+    <section className="models-page max-w-7xl space-y-5">
+      <header className="page-head"><div><div className="page-head__eyebrow">目录 / Models</div><h1 className="page-head__title">模型目录</h1><p className="page-head__desc">浏览管理员已开放的模型。</p></div></header>
       <ModelFilters filters={filters} onChange={setFilters} />
       {error && (
         <p

@@ -61,7 +61,18 @@ class AgentService:
         )
         if agent is None:
             raise NotFoundError('agent not found', code=_AGENT_NOT_FOUND)
+        await self._attach_published_version(agent)
         return agent
+
+    async def _attach_published_version(self, agent: AgentORM) -> None:
+        """为编辑态 Agent 附加当前发布版本元数据供响应层展示。"""
+        if not agent.published_version:
+            setattr(agent, '_published_version_record', None)
+            return
+        published = await self._published.aget_by_id(agent.published_version)
+        if published is None:
+            published = await self._published.aget_latest_for_agent(agent.agent_id)
+        setattr(agent, '_published_version_record', published)
 
     async def alist(
         self,
@@ -73,12 +84,15 @@ class AgentService:
         page_size: int = 20,
     ) -> tuple[list[AgentORM], int]:
         """分页查询当前用户可管理的 Agent。"""
-        return await self._agents.alist_page(
+        agents, total = await self._agents.alist_page(
             owner_id=None if is_admin else actor_id,
             keyword=keyword,
             page=page,
             page_size=page_size,
         )
+        for agent in agents:
+            await self._attach_published_version(agent)
+        return agents, total
 
     async def acreate(
         self,
@@ -450,9 +464,17 @@ class AgentService:
         *,
         actor_id: str,
         is_admin: bool = False,
+        release_note: str | None = None,
     ) -> AgentPublishedORM:
         """固化 Agent 草稿并物化当前发布 spec。"""
         agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        if agent.status != 'draft':
+            raise ConflictError('only draft agents can be published', code=40914)
+        normalized_note = release_note.strip() if release_note else None
+        if normalized_note == '':
+            normalized_note = None
+        if normalized_note is not None and len(normalized_note) > 500:
+            raise ConflictError('release note is too long', code=40915)
         normalized_bindings = agent_mcp_bindings(agent)
         await self._validate_mcp_bindings(normalized_bindings)
         mcp_snapshots = await self._mcp_snapshots(normalized_bindings)
@@ -477,6 +499,7 @@ class AgentService:
             agent_id=agent.agent_id,
             version=await self._published.aget_max_version(agent.agent_id) + 1,
             snapshot=snapshot,
+            release_note=normalized_note,
             published_by=actor_id,
             published_at=now_ms(),
         )

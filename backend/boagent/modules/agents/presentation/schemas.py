@@ -63,6 +63,14 @@ class AgentUpdateRequest(BaseModel):
         return None if value is None else normalize_mcp_bindings(value)
 
 
+class AgentPublishRequest(BaseModel):
+    """Agent 发布请求。"""
+
+    model_config = ConfigDict(extra='forbid')
+
+    release_note: str | None = Field(default=None, max_length=500)
+
+
 class AgentVersionResponse(BaseModel):
     """Agent 发布版本响应。"""
 
@@ -70,6 +78,7 @@ class AgentVersionResponse(BaseModel):
     agent_id: str
     version: int
     snapshot: dict[str, Any]
+    release_note: str | None = None
     published_by: str
     published_at: int
 
@@ -89,6 +98,7 @@ def published_to_response(version: Any) -> AgentVersionResponse:
         agent_id=version.agent_id,
         version=version.version,
         snapshot=version.snapshot or {},
+        release_note=version.release_note,
         published_by=version.published_by,
         published_at=version.published_at,
     )
@@ -106,6 +116,8 @@ class AgentResponse(BaseModel):
     status: AgentStatus
     enabled: bool
     published_version: str | None
+    published_name: str | None
+    published_version_number: int | None
     agent_type: AgentType
     model_id: str | None
     model_parameters: dict[str, Any] = Field(alias='model_config')
@@ -128,6 +140,16 @@ def agent_to_response(agent: Any) -> AgentResponse:
         status=agent.status,
         enabled=bool(agent.enabled),
         published_version=agent.published_version,
+        published_name=(
+            (getattr(agent, '_published_version_record', None).snapshot or {}).get('name')
+            if getattr(agent, '_published_version_record', None) is not None
+            else None
+        ),
+        published_version_number=(
+            getattr(agent, '_published_version_record', None).version
+            if getattr(agent, '_published_version_record', None) is not None
+            else None
+        ),
         agent_type=agent.agent_type,
         model_id=agent.model_id,
         model_config=agent.model_config or {},

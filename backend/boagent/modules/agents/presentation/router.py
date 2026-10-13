@@ -9,6 +9,7 @@ from boagent.core.http.responses import page as page_response
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.presentation.deps import get_agent_service
 from boagent.modules.agents.presentation.schemas import AgentCreateRequest
+from boagent.modules.agents.presentation.schemas import AgentPublishRequest
 from boagent.modules.agents.presentation.schemas import AgentRollbackRequest
 from boagent.modules.agents.presentation.schemas import AgentUpdateRequest
 from boagent.modules.agents.presentation.schemas import agent_to_response
@@ -109,6 +110,7 @@ async def discover_agent_mcp(
 async def publish_agent(
     request: Request,
     agent_id: str,
+    data: AgentPublishRequest,
     user=Depends(get_current_user),
     service: AgentService = Depends(get_agent_service),
 ):
@@ -117,6 +119,7 @@ async def publish_agent(
         agent_id,
         actor_id=user.user_id,
         is_admin=user.role == 'admin',
+        release_note=data.release_note,
     )
     return ok(request, published_to_response(version).model_dump())
 

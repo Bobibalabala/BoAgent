@@ -28,6 +28,9 @@ const agent: Agent = {
   skill_ids: [],
   created_at: 1,
   updated_at: 1,
+  published_version: 'version.1',
+  published_name: '客服助手线上版',
+  published_version_number: 3,
 }
 
 describe('AgentList', () => {
@@ -38,7 +41,9 @@ describe('AgentList', () => {
       </MemoryRouter>,
     )
     expect(screen.getAllByText('客服助手')).toHaveLength(1)
-    expect(screen.getAllByText('草稿')).toHaveLength(1)
+    expect(screen.getByText('发布版本名称：客服助手线上版')).toBeInTheDocument()
+    expect(screen.getByText('发布版本：v3')).toBeInTheDocument()
+    expect(screen.getAllByText('待发布')).toHaveLength(1)
     expect(screen.queryByText('模型')).not.toBeInTheDocument()
     expect(screen.queryByText('model.gpt')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '更多操作 客服助手' })).not.toBeInTheDocument()

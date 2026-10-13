@@ -15,7 +15,7 @@
 | POST | `/{agent_id}/archive` | 归档 Agent |
 | POST | `/{agent_id}/enable` | 启用 Agent |
 | POST | `/{agent_id}/disable` | 禁用 Agent |
-| POST | `/{agent_id}/publish` | 发布当前草稿并创建新版本 |
+| POST | `/{agent_id}/publish` | 发布当前 `draft` 并创建新版本；仅 `draft` 状态允许发布，支持可选发布备注 |
 | GET | `/{agent_id}/versions` | 按版本号倒序查询发布历史 |
 | GET | `/{agent_id}/versions/{version_id}` | 查询单个发布版本及配置快照 |
 | POST | `/{agent_id}/rollback` | 将请求体指定版本恢复到草稿，不切换线上版本 |
@@ -54,6 +54,16 @@ Agent 创建和更新请求中的 `tool_ids` 是编辑态绑定事实来源，�
 ```
 
 ## 发布与回滚
+
+发布请求体为可选 JSON：
+
+```json
+{
+  "release_note": "更新工具绑定和系统提示词"
+}
+```
+
+`release_note` 最多 500 个字符；省略、`null` 或仅包含空白时按 `null` 保存。发布响应、版本列表和版本详情均返回 `release_note`，历史记录没有备注时返回 `null`。只有 Agent 当前 `status` 为 `draft` 时允许发布；`published` 或 `archived` 状态返回冲突错误，不创建新版本。发布备注属于版本元数据，不写入 snapshot 或运行时 spec。
 
 发布前需要有启用且可用的 chat 模型。发布快照固化 Agent 配置、`tool_ids`、按 ID 读取的不可变工具配置快照，以及自包含的 MCP 连接快照（transport、连接字段、`tool_namespace`、`allowed_tools`、加密直接凭据）。工具与 MCP 目录之后变化不会改变历史 published spec；发布时再次校验工具与 MCP 可用、MCP 白名单工具仍存在、namespace 后暴露名跨 MCP 不冲突。回滚恢复 Agent 配置、工具 ID 与 `mcp_bindings`，并使用该发布快照中的工具与 MCP 定义重建 draft spec。
 

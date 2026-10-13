@@ -3,13 +3,16 @@ import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
 
 import { agentService } from '../services'
-import type { AgentVersion } from '../types'
+import type { AgentStatus, AgentVersion } from '../types'
 
 interface VersionPanelProps {
   agentId: string
   token: string
+  status: AgentStatus
+  draftName: string
   currentVersionId?: string | null
   onChanged: (agentId: string) => Promise<void>
   onError: (message: string) => void
@@ -20,11 +23,18 @@ function formatTime(timestamp: number) {
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp)
 }
 
-export function VersionPanel({ agentId, token, currentVersionId, onChanged, onError, onSuccess }: VersionPanelProps) {
+function snapshotName(version: AgentVersion | undefined) {
+  const name = version?.snapshot.name
+  return typeof name === 'string' && name.trim() ? name : '未命名 Agent'
+}
+
+export function VersionPanel({ agentId, token, status, draftName, currentVersionId, onChanged, onError, onSuccess }: VersionPanelProps) {
   const [versions, setVersions] = useState<AgentVersion[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
+  const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false)
+  const [releaseNote, setReleaseNote] = useState('')
   const [pendingRollback, setPendingRollback] = useState<AgentVersion | null>(null)
   const [isRollingBack, setIsRollingBack] = useState(false)
 
@@ -44,11 +54,17 @@ export function VersionPanel({ agentId, token, currentVersionId, onChanged, onEr
     void loadVersions()
   }, [agentId, token])
 
+  const nextVersion = Math.max(0, ...versions.map((item) => item.version)) + 1
+  const publishedVersion = versions.find((item) => item.version_id === currentVersionId)
+
   async function publish() {
-    if (isPublishing) return
+    if (isPublishing || status !== 'draft') return
     setIsPublishing(true)
     try {
-      await agentService.publish(agentId, {}, token)
+      const normalizedNote = releaseNote.trim()
+      await agentService.publish(agentId, { release_note: normalizedNote || null }, token)
+      setIsPublishDialogOpen(false)
+      setReleaseNote('')
       onSuccess('Agent 已发布新版本')
       await onChanged(agentId)
       await loadVersions()
@@ -83,11 +99,35 @@ export function VersionPanel({ agentId, token, currentVersionId, onChanged, onEr
           <History />
           查看版本
         </Button>
-        <Button type="button" size="sm" className="min-w-[92px] justify-center" disabled={isPublishing} onClick={() => void publish()}>
+        <Button type="button" size="sm" className="min-w-[92px] justify-center" disabled={isPublishing || status !== 'draft'} title={status === 'draft' ? undefined : '只有草稿状态的 Agent 可以发布'} onClick={() => setIsPublishDialogOpen(true)}>
           {isPublishing ? <LoaderCircle className="animate-spin" /> : <Rocket />}
           {isPublishing ? '发布中…' : '发布新版本'}
         </Button>
       </div>
+      <Dialog open={isPublishDialogOpen} onOpenChange={(open) => { if (!isPublishing) setIsPublishDialogOpen(open) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>发布 v{nextVersion}</DialogTitle>
+            <DialogDescription>确认发布当前草稿为 v{nextVersion}。发布备注可选，最多 500 个字符。</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2 rounded-md border bg-muted/30 p-3 text-sm">
+            <div className="flex items-start justify-between gap-3"><span className="text-muted-foreground">草稿版本</span><span className="max-w-[70%] break-words text-right font-medium">{draftName || '未命名 Agent'}</span></div>
+            <div className="flex items-start justify-between gap-3"><span className="text-muted-foreground">发布版本</span><span className="max-w-[70%] break-words text-right font-medium">{currentVersionId ? `v${publishedVersion?.version ?? '未知'} · ${snapshotName(publishedVersion)}` : '尚未发布'}</span></div>
+          </div>
+          <label className="block text-sm font-medium" htmlFor="release-note">
+            发布备注
+            <Textarea id="release-note" aria-label="发布备注" className="mt-2" maxLength={500} value={releaseNote} onChange={(event) => setReleaseNote(event.target.value)} placeholder="例如：更新 MCP 工具绑定和系统提示词" />
+            <span className="mt-1 block text-right text-xs font-normal text-muted-foreground">{releaseNote.length} / 500</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" disabled={isPublishing} onClick={() => setIsPublishDialogOpen(false)}>取消</Button>
+            <Button type="button" disabled={isPublishing} onClick={() => void publish()}>
+              {isPublishing ? <LoaderCircle className="animate-spin" /> : <Rocket />}
+              {isPublishing ? '发布中…' : '确认发布'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent>
           <DialogHeader>
@@ -106,9 +146,11 @@ export function VersionPanel({ agentId, token, currentVersionId, onChanged, onEr
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-medium">v{item.version}</span>
+                      <span className="max-w-[220px] truncate text-xs text-muted-foreground">{snapshotName(item)}</span>
                       {isCurrent && <span className="rounded-full bg-[var(--teal-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--teal)]">当前</span>}
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">{formatTime(item.published_at)}</p>
+                    <p className="mt-1 break-words text-xs text-muted-foreground">备注：{item.release_note || '无'}</p>
                   </div>
                   {!isCurrent && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => setPendingRollback(item)}>

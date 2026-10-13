@@ -57,6 +57,8 @@ export interface Agent {
   created_at: number
   updated_at: number
   published_version?: string | null
+  published_name?: string | null
+  published_version_number?: number | null
 }
 
 export interface AgentVersion {
@@ -65,6 +67,7 @@ export interface AgentVersion {
   version: number
   published_by: string
   published_at: number
+  release_note: string | null
   snapshot: Record<string, unknown>
 }
 
@@ -74,7 +77,7 @@ export interface AgentVersionListResponse {
 }
 
 export interface AgentPublishRequest {
-  description?: string | null
+  release_note?: string | null
 }
 
 export type AgentPublishResponse = AgentVersion

@@ -30,5 +30,6 @@ class AgentPublishedORM(Base):
         default=dict,
         nullable=False,
     )
+    release_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     published_by: Mapped[str] = mapped_column(String(32), nullable=False)
     published_at: Mapped[int] = mapped_column(BigInteger, nullable=False)

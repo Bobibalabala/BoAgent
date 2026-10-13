@@ -35,11 +35,14 @@
 | `version_id` | VARCHAR(32) | PK, NOT NULL | 发布记录 ID，存入 `boagent_agents.published_version` |
 | `agent_id` | VARCHAR(32) | NOT NULL, INDEX | 所属 Agent ID |
 | `version` | INTEGER | NOT NULL | Agent 内递增版本号，从 `1` 开始 |
-| `snapshot` | JSON | NOT NULL | 可重新生成 published spec 的 Agent 配置快照 |
+| `snapshot` | JSON | NOT NULL | 可重新生成 published spec 的 Agent 配置快照；不包含发布备注 |
+| `release_note` | VARCHAR(500) | NULL | 本次发布的可选备注；空白或历史记录为空时为 NULL，发布记录不可变 |
 | `published_by` | VARCHAR(32) | NOT NULL | 发布用户 ID |
 | `published_at` | BIGINT | NOT NULL | 发布时间；发布记录不可变，因此不单独设置 `created_at` |
 
-`(agent_id, version)` 唯一。发布记录创建后不更新、不删除。snapshot 保存 Agent 配置、资源 ID 和不可变工具运行时快照，不保存模型凭证或解析后的模型密钥。生成 published spec 时通过 `model_id` 查询模型记录，通过 snapshot 内的工具快照直接装配工具。
+`(agent_id, version)` 唯一。发布记录创建后不更新、不删除。snapshot 保存 Agent 配置、资源 ID 和不可变工具运行时快照，不保存发布备注、模型凭证或解析后的模型密钥。生成 published spec 时通过 `model_id` 查询模型记录，通过 snapshot 内的工具快照直接装配工具。
+
+只有 `status = draft` 的 Agent 可以创建新的发布记录；`published` 或 `archived` 状态的发布请求会被拒绝。备注不参与运行时 spec 生成。
 
 ## 状态与版本语义
 

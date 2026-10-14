@@ -182,10 +182,10 @@ __all__ = [
 
 - 每个模块只拥有自己的一级前缀，模块之间不得重复或直接使用对方前缀。
 - 对象存储读写由应用层通过 `core` 提供的客户端完成；存储客户端只负责通用读写，不感知业务模块。
-- 数据库保存最终的 `bucket` / `object_key`，不要依赖代码在读取时重新推导。
+- 数据库只保存最终的 `object_key`，不保存 `bucket`；桶由业务模块统一定义，默认使用 `boagent`。模块需要使用其他桶时，应在模块内明确配置，不要把桶名散落在业务代码中。
 - 跨模块对象由一个模块明确负责命名和生命周期，其他模块通过端口使用。
 
-例如：`agents/domain/storage_keys.py` 定义 `AgentStoragePrefix` 和 `AgentObjectKey`，应用层调用 `AgentObjectKey` 生成 Key 后，再使用 `core` 的 S3 客户端读写。
+例如：`agents/domain/storage_keys.py` 定义 `AgentStoragePrefix` 和 `AgentObjectKey`，应用层调用 `AgentObjectKey` 生成 Key 后，再使用 `core` 的 S3 客户端读写。业务模块可以在自己的领域配置文件中定义所用 Bucket；数据库只记录生成后的对象 Key。
 
 ## 开一个新模块
 

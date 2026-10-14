@@ -63,7 +63,7 @@ describe('AgentList', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: '禁用 客服助手' }))
     await waitFor(() => expect(agentService.setEnabled).toHaveBeenCalledWith('agent.1', false, 'token'))
-    expect(onChanged).toHaveBeenCalledWith('toggle', 'agent.1')
+    expect(onChanged).toHaveBeenCalledWith('toggle', 'agent.1', false)
     expect(onSuccess).toHaveBeenCalledWith('已禁用“客服助手”')
   })
 })

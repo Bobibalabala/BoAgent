@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/switch'
 interface AgentListProps {
   agents: Agent[]
   isLoading: boolean
-  onChanged: (action: Action, agentId: string) => Promise<void>
+  onChanged: (action: Action, agentId: string, enabled?: boolean) => Promise<void>
   onError: (message: string) => void
   onSuccess: (message: string) => void
   viewMode: 'card' | 'list'
@@ -33,19 +33,30 @@ export function AgentList({ agents, isLoading, onChanged, onError, onSuccess, vi
   const [selected, setSelected] = useState<{ agent: Agent; action: Exclude<Action, 'toggle'> } | null>(null)
   const [invoking, setInvoking] = useState<Agent | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set())
+  const [enabledOverrides, setEnabledOverrides] = useState<Record<string, boolean>>({})
 
   async function toggleEnabled(agent: Agent, enabled: boolean) {
-    if (!token || togglingId) return
-    setTogglingId(agent.agent_id)
+    if (!token || togglingIds.has(agent.agent_id)) return
+    setTogglingIds((current) => new Set(current).add(agent.agent_id))
+    setEnabledOverrides((current) => ({ ...current, [agent.agent_id]: enabled }))
     try {
       await agentService.setEnabled(agent.agent_id, enabled, token)
-      await onChanged('toggle', agent.agent_id)
+      await onChanged('toggle', agent.agent_id, enabled)
       onSuccess(enabled ? `已启用“${agent.name}”` : `已禁用“${agent.name}”`)
     } catch (error) {
+      setEnabledOverrides((current) => {
+        const next = { ...current }
+        delete next[agent.agent_id]
+        return next
+      })
       onError(error instanceof Error ? error.message : '切换 Agent 状态失败，请稍后重试')
     } finally {
-      setTogglingId(null)
+      setTogglingIds((current) => {
+        const next = new Set(current)
+        next.delete(agent.agent_id)
+        return next
+      })
     }
   }
 
@@ -83,7 +94,10 @@ export function AgentList({ agents, isLoading, onChanged, onError, onSuccess, vi
     archive: { title: '归档 Agent', description: '归档后它将不再出现在默认列表中。', confirm: '确认归档' },
     delete: { title: '删除 Agent', description: 'Agent 将被软删除，不会永久删除历史数据。', confirm: '删除 Agent' },
   }
-  const switchFor = (agent: Agent) => <Switch checked={agent.enabled} disabled={togglingId !== null} aria-label={`${agent.enabled ? '禁用' : '启用'} ${agent.name}`} onCheckedChange={(checked) => void toggleEnabled(agent, checked)} />
+  const switchFor = (agent: Agent) => {
+    const enabled = enabledOverrides[agent.agent_id] ?? agent.enabled
+    return <Switch checked={enabled} disabled={togglingIds.has(agent.agent_id)} aria-label={`${enabled ? '禁用' : '启用'} ${agent.name}`} onCheckedChange={(checked) => void toggleEnabled(agent, checked)} />
+  }
 
   if (viewMode === 'card') {
     return <><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{agents.map((agent) => <article key={agent.agent_id} className="glass-card glass-card--lift p-5"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 flex-col items-start gap-3"><div className="ac-icon"><Bot /></div><div className="min-w-0 w-full text-left"><h3 className="truncate font-semibold">{agent.name}</h3><p className="mt-1 line-clamp-2 min-h-10 text-sm text-muted-foreground">{agent.description || '暂无描述'}</p>{agent.published_version ? <div className="mt-2 space-y-0.5 text-xs"><p className="truncate text-[var(--teal)]">发布版本名称：{agent.published_name || agent.name}</p><p className="text-muted-foreground">发布版本：v{agent.published_version_number ?? '未知'}</p></div> : <p className="mt-2 text-xs text-amber-600 dark:text-amber-300">发布版本名称：待发布<br />发布版本：待发布</p>}</div></div><AgentStatusBadge status={agent.status} draftLabel="待发布" /></div><div className="mt-3 flex items-center justify-between text-xs text-muted-foreground"><span>{formatTime(agent.updated_at)}</span>{switchFor(agent)}</div><div className="mt-4 flex justify-end gap-1"><Button size="icon" variant="ghost" aria-label={`调用 ${agent.name}`} title="调用" onClick={() => setInvoking(agent)}><Play /></Button><Button size="icon" variant="ghost" aria-label={`编辑 ${agent.name}`} title="编辑" onClick={() => navigate(`/agents/${agent.agent_id}`)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label={`复制 ${agent.name}`} onClick={() => setSelected({ agent, action: 'duplicate' })}><Copy /></Button><Button size="icon" variant="ghost" aria-label={`删除 ${agent.name}`} onClick={() => setSelected({ agent, action: 'delete' })}><Trash2 /></Button></div></article>)}</div><Dialog open={selected !== null} onOpenChange={(open) => { if (!open && !isSubmitting) setSelected(null) }}><DialogContent><DialogHeader><DialogTitle>{selected && actionLabels[selected.action].title}</DialogTitle><DialogDescription>{selected && actionLabels[selected.action].description}</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="ghost" disabled={isSubmitting} onClick={() => setSelected(null)}>取消</Button><Button variant={selected?.action === 'delete' ? 'destructive' : 'default'} disabled={isSubmitting} onClick={() => void confirmAction()}>{isSubmitting ? '处理中…' : selected && actionLabels[selected.action].confirm}</Button></div></DialogContent></Dialog><InvokeDialog agent={invoking} open={invoking !== null} onOpenChange={(open) => { if (!open) setInvoking(null) }} /></>

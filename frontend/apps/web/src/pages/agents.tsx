@@ -22,6 +22,7 @@ export function AgentsPage() {
   const setPage = useAgentStore((state) => state.setPage)
   const fetchAgents = useAgentStore((state) => state.fetchAgents)
   const removeAgent = useAgentStore((state) => state.removeAgent)
+  const updateAgentEnabled = useAgentStore((state) => state.updateAgentEnabled)
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null)
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card')
   const pageCount = Math.max(1, Math.ceil(total / params.page_size))
@@ -34,8 +35,12 @@ export function AgentsPage() {
     setToast({ message, tone })
   }
 
-  async function refreshAfterAction(action: 'duplicate' | 'archive' | 'delete' | 'toggle', agentId: string) {
+  async function refreshAfterAction(action: 'duplicate' | 'archive' | 'delete' | 'toggle', agentId: string, enabled?: boolean) {
     if (action === 'delete') removeAgent(agentId)
+    if (action === 'toggle') {
+      if (enabled !== undefined) updateAgentEnabled(agentId, enabled)
+      return
+    }
     if (token) await fetchAgents(token)
   }
 

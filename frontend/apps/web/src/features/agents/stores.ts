@@ -21,6 +21,7 @@ interface AgentState {
   setPage: (page: number) => void
   fetchAgents: (token: string) => Promise<void>
   removeAgent: (agentId: string) => void
+  updateAgentEnabled: (agentId: string, enabled: boolean) => void
   clearError: () => void
 }
 
@@ -51,6 +52,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   removeAgent: (agentId) => set((state) => ({
     agents: state.agents.filter((agent) => agent.agent_id !== agentId),
     total: Math.max(0, state.total - 1),
+  })),
+
+  updateAgentEnabled: (agentId, enabled) => set((state) => ({
+    agents: state.agents.map((agent) => agent.agent_id === agentId ? { ...agent, enabled } : agent),
   })),
 
   clearError: () => set({ error: null }),

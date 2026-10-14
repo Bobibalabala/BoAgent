@@ -63,10 +63,10 @@ export function VersionPanel({ agentId, token, status, draftName, currentVersion
     try {
       const normalizedNote = releaseNote.trim()
       await agentService.publish(agentId, { release_note: normalizedNote || null }, token)
+      await onChanged(agentId)
       setIsPublishDialogOpen(false)
       setReleaseNote('')
       onSuccess('Agent 已发布新版本')
-      await onChanged(agentId)
       await loadVersions()
     } catch (error) {
       onError(error instanceof Error ? error.message : '发布失败，请稍后重试')

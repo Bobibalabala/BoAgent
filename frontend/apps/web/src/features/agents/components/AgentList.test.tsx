@@ -41,8 +41,8 @@ describe('AgentList', () => {
       </MemoryRouter>,
     )
     expect(screen.getAllByText('客服助手')).toHaveLength(1)
-    expect(screen.getByText('发布版本名称：客服助手线上版')).toBeInTheDocument()
-    expect(screen.getByText('发布版本：v3')).toBeInTheDocument()
+    expect(screen.getByText('客服助手线上版')).toBeInTheDocument()
+    expect(screen.getByText('v3')).toBeInTheDocument()
     expect(screen.getAllByText('待发布')).toHaveLength(1)
     expect(screen.queryByText('模型')).not.toBeInTheDocument()
     expect(screen.queryByText('model.gpt')).not.toBeInTheDocument()

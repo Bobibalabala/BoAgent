@@ -836,8 +836,13 @@
   padding: 6px 0 22px;
 }
 
+.sidebar.is-collapsed .brand-mark {
+  border-radius: 50%;
+}
+
 .sidebar.is-collapsed .sidebar-foot {
   justify-content: center;
+  gap: 0;
   padding: 10px;
 }
 

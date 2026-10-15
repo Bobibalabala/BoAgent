@@ -12,6 +12,7 @@ from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
+from boagent.modules.skills.infrastructure.orm import SkillORM
 from boagent.modules.mcp.infrastructure.orm import MCPORM
 from boagent.modules.models.infrastructure.orm import ModelORM
 from boagent.modules.tools.infrastructure.orm import ToolORM

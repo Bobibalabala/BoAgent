@@ -17,6 +17,25 @@ class SkillCreateRequest(BaseModel):
     is_public: bool = False
 
 
+class SkillDraftFileRequest(BaseModel):
+    """从前端编辑草稿创建 Skill 的文件。"""
+
+    model_config = ConfigDict(extra='forbid')
+
+    path: str = Field(min_length=1, max_length=1024)
+    content: str = Field(max_length=10 * 1024 * 1024)
+    content_type: str = Field(default='text/plain', max_length=128)
+
+
+class SkillDraftCreateRequest(BaseModel):
+    """保存前端编辑的完整 Skill 草稿。"""
+
+    model_config = ConfigDict(extra='forbid')
+
+    files: list[SkillDraftFileRequest] = Field(min_length=1, max_length=500)
+    is_public: bool = False
+
+
 class SkillVisibilityRequest(BaseModel):
     """更新 Skill 可见性请求。"""
 
@@ -82,6 +101,8 @@ def skill_to_response(skill: Any) -> SkillResponse:
 
 __all__ = [
     'SkillCreateRequest',
+    'SkillDraftCreateRequest',
+    'SkillDraftFileRequest',
     'SkillFileItem',
     'SkillFileRequest',
     'SkillFileResponse',

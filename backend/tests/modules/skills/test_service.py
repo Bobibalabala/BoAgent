@@ -45,6 +45,35 @@ async def async_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSessi
 
 
 @pytest.mark.asyncio
+async def test_create_draft_validates_and_uploads_all_files(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """前端完整草稿保存时应校验并一次上传全部文件。"""
+    from boagent.modules.skills.domain.validator import SkillSourceFile
+
+    storage = FakeStorage()
+    files = [
+        SkillSourceFile(
+            'SKILL.md',
+            b'---\nname: draft-skill\ndescription: Draft description\n---\n\n# Draft',
+            'text/markdown',
+        ),
+        SkillSourceFile('references/guide.md', b'guide', 'text/markdown'),
+    ]
+    async with async_session_factory() as session:
+        skill = await SkillService(session, storage).acreate_draft(
+            owner_id='user.one',
+            files=files,
+            is_public=False,
+        )
+        await session.commit()
+
+    assert skill.name == 'draft-skill'
+    assert {file['path'] for file in skill.files} == {'SKILL.md', 'references/guide.md'}
+    assert len(storage.objects) == 2
+
+
+@pytest.mark.asyncio
 async def test_create_template_uploads_files_and_persists_manifest(
     async_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

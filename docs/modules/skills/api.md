@@ -7,7 +7,8 @@
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/` | 查询当前用户拥有或可见的 Skill |
-| POST | `/` | 使用模板创建 Skill |
+| POST | `/` | 使用模板创建 Skill（兼容接口） |
+| POST | `/from-files` | 保存前端编辑的完整文件集合并创建 Skill |
 | POST | `/upload` | 上传 ZIP 并创建 Skill |
 | GET | `/{skill_id}` | 查询 Skill 详情和文件清单 |
 | PATCH | `/{skill_id}/visibility` | owner 修改公有/私有属性 |
@@ -26,7 +27,25 @@
 }
 ```
 
-## ZIP 上传请求
+## 文件集合创建请求
+
+新建页面先在前端编辑文件草稿，点击保存时使用 JSON 请求一次性提交完整文件集合。保存前不会创建 Skill 数据库记录，也不会上传对象存储文件。
+
+```json
+{
+  "is_public": false,
+  "files": [
+    {
+      "path": "SKILL.md",
+      "content": "---\nname: my-skill\ndescription: 示例\n---\n\n# My Skill\n",
+      "content_type": "text/markdown"
+    }
+  ]
+}
+```
+
+服务端会校验 `SKILL.md`、frontmatter、文件路径和文件限制；校验成功后才逐文件上传对象存储并创建一条 Skill 记录。任一步骤失败都会清理已上传对象且不返回成功记录。
+
 
 使用 `multipart/form-data`：
 

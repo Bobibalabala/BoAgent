@@ -1,5 +1,7 @@
-## ADDED Requirements
+## Purpose
 
+定义 Skill 的创建、存储、校验、访问权限和生命周期保护规则。
+## Requirements
 ### Requirement: Create a Skill from a template
 The system SHALL allow an authenticated user to create a Skill from a server-generated minimal valid Skill directory. The persisted Skill record MUST use `skill_id` as its primary identifier, default to private visibility, and record each stored file's relative path and object `object_key` in the Skill file manifest.
 
@@ -49,7 +51,7 @@ The system SHALL store Skill files in object storage under a Skills-owned namesp
 - **THEN** the system MUST delete its object and remove its manifest entry; deleting `SKILL.md` MUST be rejected
 
 ### Requirement: Manage Skill visibility and access
-The system SHALL support private and public Skills, defaulting new Skills to private. A private Skill SHALL be usable only by its owner; a public Skill SHALL be discoverable and bindable by other users, while modification, visibility changes, and deletion remain owner-only. Objects SHALL remain private in storage and require authenticated API access.
+The system SHALL support private and public Skills, defaulting new Skills to private. A private Skill SHALL be usable only by its owner; a public Skill SHALL be discoverable and bindable by other users, while modification, visibility changes, and deletion remain owner-only. Objects SHALL remain private in storage and require authenticated API access. The frontend SHALL present the resulting visibility and access state, expose owner-only management controls, and render accessible public Skills as read-only for non-owners.
 
 #### Scenario: Bind a public Skill from another user
 - **WHEN** a user binds a public Skill to an Agent they own
@@ -62,6 +64,14 @@ The system SHALL support private and public Skills, defaulting new Skills to pri
 #### Scenario: Non-owner manages a public Skill
 - **WHEN** a non-owner attempts to edit, change visibility, or delete a public Skill
 - **THEN** the system MUST reject the operation as unauthorized
+
+#### Scenario: Non-owner opens a public Skill in the management UI
+- **WHEN** a non-owner opens an accessible public Skill in the frontend
+- **THEN** the frontend MUST allow metadata and file content viewing while hiding or disabling file editing, visibility, and deletion controls
+
+#### Scenario: Owner changes visibility in the management UI
+- **WHEN** the owner confirms a visibility change in the frontend
+- **THEN** the frontend MUST call the visibility API and reflect the returned visibility, while displaying any authorization or reference conflict returned by the backend
 
 ### Requirement: Protect Skills referenced by Agents
 The system SHALL prevent destructive visibility changes and deletion while any Agent references the Skill through `skill_ids`.

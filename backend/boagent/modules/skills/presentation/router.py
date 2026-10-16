@@ -11,8 +11,10 @@ from fastapi import UploadFile
 from boagent.core.http.responses import ok
 from boagent.core.http.responses import page as page_response
 from boagent.modules.skills.application.service import SkillService
+from boagent.modules.skills.domain.validator import SkillSourceFile
 from boagent.modules.skills.presentation.deps import get_skill_service
 from boagent.modules.skills.presentation.schemas import SkillCreateRequest
+from boagent.modules.skills.presentation.schemas import SkillDraftCreateRequest
 from boagent.modules.skills.presentation.schemas import SkillFileRequest
 from boagent.modules.skills.presentation.schemas import SkillFileResponse
 from boagent.modules.skills.presentation.schemas import SkillVisibilityRequest
@@ -56,6 +58,26 @@ async def create_skill(
     skill = await service.acreate_template(
         owner_id=user.user_id,
         **data.model_dump(),
+    )
+    return ok(request, skill_to_response(skill).model_dump())
+
+
+@router.post('/from-files')
+async def create_skill_from_files(
+    request: Request,
+    data: SkillDraftCreateRequest,
+    user=Depends(get_current_user),
+    service: SkillService = Depends(get_skill_service),
+):
+    """保存前端编辑的完整 Skill 草稿。"""
+    files = [
+        SkillSourceFile(file.path, file.content.encode('utf-8'), file.content_type)
+        for file in data.files
+    ]
+    skill = await service.acreate_draft(
+        owner_id=user.user_id,
+        files=files,
+        is_public=data.is_public,
     )
     return ok(request, skill_to_response(skill).model_dump())
 

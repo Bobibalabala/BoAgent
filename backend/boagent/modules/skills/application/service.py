@@ -75,6 +75,23 @@ class SkillService:
             files=files,
         )
 
+    async def acreate_draft(
+        self,
+        *,
+        owner_id: str,
+        files: list[SkillSourceFile],
+        is_public: bool,
+    ) -> SkillORM:
+        """保存前端编辑的完整草稿并创建 Skill。"""
+        name, description = validate_skill_files({file.path: file.content for file in files})
+        return await self._create_from_files(
+            owner_id=owner_id,
+            name=name,
+            description=description,
+            is_public=is_public,
+            files=files,
+        )
+
     async def acreate_zip(
         self,
         *,
@@ -145,7 +162,7 @@ class SkillService:
         skill = await self._get(skill_id)
         self._ensure_owner(skill, actor_id)
         path = normalize_skill_path(path)
-        if path == 'SKILL.md' or any(file['path'] == 'SKILL.md' for file in skill.files or []):
+        if path == 'SKILL.md':
             raise ConflictError('SKILL.md cannot be deleted', code=40941)
         files = [file for file in skill.files or [] if file['path'] != path]
         if len(files) == len(skill.files or []):

@@ -4,6 +4,7 @@ import type { ToolCatalogItem } from '@/features/tools/types'
 import type { ToolListParams } from '@/features/tools/types'
 import { toolService } from '@/features/tools/services'
 import { mcpService } from '@/features/mcps/services'
+import { skillService } from '@/features/skills/services'
 import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse, ResourceKind, ResourceOption, ToolResourcePage } from './types'
 
 function toQuery(params: AgentListParams) {
@@ -70,6 +71,15 @@ export const agentResourceService = {
     if (kind === 'mcp') {
       const result = await mcpService.list(token)
       return result.items.map((mcp) => ({ id: mcp.mcp_id, name: mcp.name, description: `${mcp.tool_namespace} · ${mcp.description ?? ''}`, available: mcp.enabled }))
+    }
+    if (kind === 'skill') {
+      const result = await skillService.list(token)
+      return result.items.map((skill) => ({
+        id: skill.skill_id,
+        name: skill.name,
+        description: `${skill.is_public ? '公开' : '私有'} · ${skill.description}`,
+        available: true,
+      }))
     }
     if (kind !== 'tool') return []
     const result = await this.searchTools({}, token)

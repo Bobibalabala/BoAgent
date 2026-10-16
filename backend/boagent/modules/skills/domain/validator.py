@@ -98,7 +98,12 @@ def build_template(name: str, description: str) -> list[SkillSourceFile]:
         f'# {normalized_name}\n\n{normalized_description}\n'
     ).encode()
     validate_skill_files({'SKILL.md': content})
-    return [SkillSourceFile('SKILL.md', content, 'text/markdown')]
+    return [
+        SkillSourceFile('SKILL.md', content, 'text/markdown'),
+        SkillSourceFile('references/.keep', b'', 'application/octet-stream'),
+        SkillSourceFile('scripts/.keep', b'', 'application/octet-stream'),
+        SkillSourceFile('assets/.keep', b'', 'application/octet-stream'),
+    ]
 
 
 def _parse_skill_markdown(content: bytes) -> tuple[str, str]:

@@ -15,6 +15,8 @@ import { ModelAdminPage } from '@/pages/model-admin'
 import { ModelsPage } from '@/pages/models'
 import { ToolCatalogPage } from '@/pages/tools'
 import { McpManagementPage } from '@/pages/mcps'
+import { SkillsPage } from '@/pages/skills'
+import { SkillDetailPage } from '@/pages/skill-detail'
 import { NotFoundPage } from '@/pages/404'
 import { IndexPage } from '@/pages/index'
 import { RegisterPage } from '@/pages/register'
@@ -85,6 +87,36 @@ function App() {
                     <ToolCatalogPage admin />
                   </AppLayout>
                 </AdminRoute>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/skills"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <SkillsPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/skills/new"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <SkillDetailPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/skills/:skillId"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <SkillDetailPage />
+                </AppLayout>
               </ProtectedRoute>
             }
           />

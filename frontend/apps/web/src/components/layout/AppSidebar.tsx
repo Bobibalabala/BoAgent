@@ -1,4 +1,4 @@
-import { Bot, Boxes, Cable, Settings2, Wrench } from 'lucide-react'
+import { Bot, Boxes, Cable, Settings2, Sparkles, Wrench } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 
@@ -15,6 +15,7 @@ interface NavEntry {
 
 const NAV_ITEMS: NavEntry[] = [
   { to: '/agents', icon: <Bot />, label: 'Agent 管理', section: 'workspace' },
+  { to: '/skills', icon: <Sparkles />, label: 'Skill 管理', section: 'workspace' },
   { to: '/models', icon: <Boxes />, label: '模型目录', section: 'workspace' },
   { to: '/tools', icon: <Wrench />, label: '工具目录', section: 'workspace' },
   { to: '/mcps', icon: <Cable />, label: 'MCP 管理', section: 'admin', adminOnly: true },

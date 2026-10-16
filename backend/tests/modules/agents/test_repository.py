@@ -99,7 +99,7 @@ def _agent(
         agent_config={},
         prompt={'system': None, 'developer': None},
         tool_ids=[],
-        mcp_ids=[],
+        mcp_bindings=[],
         skill_ids=[],
         created_at=1,
         updated_at=1,

@@ -24,6 +24,23 @@ describe('agentService', () => {
     expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'GET' }))
   })
 
+  it('sends MCP bindings, but not the legacy MCP ID field, when creating', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ agent_id: 'agent.1' }))
+    await agentService.create({
+      name: 'MCP assistant',
+      agent_type: 'react',
+      model_id: null,
+      model_config: {},
+      agent_config: {},
+      prompt: { system: null, developer: null },
+      tool_ids: [],
+      mcp_bindings: [{ mcp_id: 'mcp.docs', allowed_tools: ['search'] }],
+      skill_ids: [],
+    }, 'token')
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<string, unknown>
+    expect(requestBody).toMatchObject({ mcp_bindings: [{ mcp_id: 'mcp.docs', allowed_tools: ['search'] }] })
+  })
+
   it('sends editable fields when updating', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ agent_id: 'agent.1' }))
     await agentService.update('agent.1', { name: 'Updated', model_config: { temperature: 0.5 } }, 'token')

@@ -40,22 +40,6 @@ def normalize_mcp_bindings(value: object) -> list[dict[str, object]]:
     return bindings
 
 
-def legacy_mcp_bindings(mcp_ids: object) -> list[dict[str, object]]:
-    """把旧版 MCP ID 列表转换成全工具绑定。"""
-    if not isinstance(mcp_ids, list):
-        return []
-    return normalize_mcp_bindings(
-        [
-            {'mcp_id': mcp_id, 'allowed_tools': ['*']}
-            for mcp_id in mcp_ids
-            if isinstance(mcp_id, str) and mcp_id.strip()
-        ]
-    )
-
-
 def agent_mcp_bindings(agent: object) -> list[dict[str, object]]:
-    """从 Agent ORM 读取新字段，并兼容尚未迁移的旧字段。"""
-    bindings = getattr(agent, 'mcp_bindings', None)
-    if bindings:
-        return normalize_mcp_bindings(bindings)
-    return legacy_mcp_bindings(getattr(agent, 'mcp_ids', []))
+    """从 Agent ORM 读取当前 MCP 绑定。"""
+    return normalize_mcp_bindings(getattr(agent, 'mcp_bindings', []))

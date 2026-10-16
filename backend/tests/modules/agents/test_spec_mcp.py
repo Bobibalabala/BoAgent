@@ -134,7 +134,6 @@ async def test_rollback_restores_mcp_bindings(
         session.add(_mcp('mcp.docs', namespace='docs', auth_config={}))
         agent = _agent('agent.saved', 'user.one')
         agent.mcp_bindings = [{'mcp_id': 'mcp.docs', 'allowed_tools': ['search']}]
-        agent.mcp_ids = ['mcp.docs']
         published = AgentPublishedORM(
             version_id='ver.one',
             agent_id='agent.saved',
@@ -168,7 +167,6 @@ async def test_rollback_restores_mcp_bindings(
     assert restored.mcp_bindings == [
         {'mcp_id': 'mcp.docs', 'allowed_tools': ['search', 'fetch']},
     ]
-    assert restored.mcp_ids == ['mcp.docs']
     spec_path = AgentSpecStorage(tmp_path).path_for('agent.saved')
     payload: dict[str, Any] = json.loads(spec_path.read_text(encoding='utf-8'))
     assert payload['mcps']
@@ -223,7 +221,6 @@ def _agent(
         agent_config={},
         prompt={'system': None, 'developer': None},
         tool_ids=[],
-        mcp_ids=[],
         mcp_bindings=[],
         skill_ids=[],
         created_at=1,

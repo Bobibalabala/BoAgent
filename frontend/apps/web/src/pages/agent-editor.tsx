@@ -84,7 +84,7 @@ export function AgentEditorPage() {
     if (!values.name.trim()) { setError('请输入 Agent 名称'); return }
     if (!token) return
     setIsSaving(true)
-    try { const result = isCreate ? await agentService.create(values, token) : await agentService.update(agentId as string, toAgentMutation(values), token); const saved = agentToValues(result); setAgent(result); setValues(saved); setSavedValues(saved); if (isCreate) navigate(`/agents/${result.agent_id}`, { replace: true }) } catch (caught) { setError(caught instanceof Error ? caught.message : '保存失败，请稍后重试') } finally { setIsSaving(false) }
+    try { const payload = toAgentMutation(values); const result = isCreate ? await agentService.create(payload, token) : await agentService.update(agentId as string, payload, token); const saved = agentToValues(result); setAgent(result); setValues(saved); setSavedValues(saved); if (isCreate) navigate(`/agents/${result.agent_id}`, { replace: true }) } catch (caught) { setError(caught instanceof Error ? caught.message : '保存失败，请稍后重试') } finally { setIsSaving(false) }
   }
 
   async function refreshAgent(agentIdValue: string) {

@@ -34,7 +34,7 @@ Agent 编辑态的 MCP 绑定使用对象数组，而不是只保存 MCP ID：
 }
 ```
 
-`allowed_tools` 的名称始终是 MCP Server 返回的原始工具名；`["*"]` 表示该 MCP 在本次 discovery 中的全部工具，`[]` 表示不向 Agent 暴露工具，通配符不能和具体名称混用。前端选择器展示原始名称，不提交带 `tool_namespace` 的名称。旧 `mcp_ids` 数据兼容转换为每项 `allowed_tools: ["*"]`，新的保存格式统一使用 `mcp_bindings`。
+`allowed_tools` 的名称始终是 MCP Server 返回的原始工具名；`["*"]` 表示该 MCP 在本次 discovery 中的全部工具，`[]` 表示不向 Agent 暴露工具，通配符不能和具体名称混用。前端选择器展示原始名称，不提交带 `tool_namespace` 的名称。保存格式统一使用 `mcp_bindings`。
 
 MCP 工具目录不落库。编辑时可实时 discovery；发布前必须再次 discovery 并校验 MCP 未删除、已启用、具体白名单仍存在以及加 namespace 后的最终工具名不冲突。发布快照保存可重建的 transport、连接地址/参数、`tool_namespace` 和原始白名单，不保存 `FastMCP Client`、`MCPAdapter`、LangChain 工具实例或凭据明文；Server 后续工具变化不改历史 published spec。
 

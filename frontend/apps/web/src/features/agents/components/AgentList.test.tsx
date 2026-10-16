@@ -24,7 +24,7 @@ const agent: Agent = {
   agent_config: {},
   prompt: { system: null, developer: null },
   tool_ids: [],
-  mcp_ids: [],
+  mcp_bindings: [],
   skill_ids: [],
   created_at: 1,
   updated_at: 1,

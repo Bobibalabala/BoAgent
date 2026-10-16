@@ -5,7 +5,7 @@ import type { ToolListParams } from '@/features/tools/types'
 import { toolService } from '@/features/tools/services'
 import { mcpService } from '@/features/mcps/services'
 import { skillService } from '@/features/skills/services'
-import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentValues, AgentVersion, ModelListResponse, ResourceKind, ResourceOption, ToolResourcePage } from './types'
+import type { Agent, AgentListParams, AgentListResponse, AgentMutationValues, AgentPublishRequest, AgentPublishResponse, AgentVersion, ModelListResponse, ResourceKind, ResourceOption, ToolResourcePage } from './types'
 
 function toQuery(params: AgentListParams) {
   const query = new URLSearchParams()
@@ -29,7 +29,7 @@ export const agentService = {
     return api.get<Agent>(`/agents/${encodeURIComponent(agentId)}`, token)
   },
 
-  create(values: AgentValues, token: string) {
+  create(values: AgentMutationValues, token: string) {
     return api.post<Agent>('/agents/', values, token)
   },
 

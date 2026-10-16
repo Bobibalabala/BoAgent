@@ -15,6 +15,18 @@ describe('agent editor state', () => {
     expect(agentToValues({ prompt: { system: null, developer: null } } as never).prompt.system).toBeNull()
   })
 
+  it('normalizes MCP bindings without legacy IDs in the mutation payload', () => {
+    const values = agentToValues()
+    values.name = 'MCP assistant'
+    values.mcp_bindings = [{ mcp_id: 'mcp.docs', allowed_tools: ['search'] }]
+
+    const payload = toAgentMutation(values)
+
+    expect(payload).toMatchObject({
+      name: 'MCP assistant',
+      mcp_bindings: [{ mcp_id: 'mcp.docs', allowed_tools: ['search'] }],
+    })
+  })
   it('detects and normalizes editable changes', () => {
     const values = agentToValues()
     values.name = '  Assistant  '

@@ -51,7 +51,6 @@ export interface Agent {
   agent_config: AgentConfig
   prompt: AgentPrompt
   tool_ids: string[]
-  mcp_ids: string[]
   mcp_bindings?: McpBinding[]
   skill_ids: string[]
   created_at: number
@@ -102,7 +101,6 @@ export interface AgentValues {
   agent_config: AgentConfig
   prompt: AgentPrompt
   tool_ids: string[]
-  mcp_ids: string[]
   mcp_bindings: McpBinding[]
   skill_ids: string[]
 }
@@ -116,7 +114,6 @@ export type AgentMutationValues = {
   agent_config?: AgentConfig
   prompt?: AgentPrompt | null
   tool_ids?: string[]
-  mcp_ids?: string[]
   mcp_bindings?: McpBinding[]
   skill_ids?: string[]
 }

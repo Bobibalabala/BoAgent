@@ -48,8 +48,14 @@ describe('AgentEditorPage', () => {
     const { container } = render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
     const navigation = screen.getByRole('navigation', { name: 'Agent 配置导航' })
     const form = container.querySelector('#agent-editor')
+    const editor = container.querySelector('.agent-editor')
+    const workspace = container.querySelector('.agent-editor__workspace')
     expect(navigation.className).toContain('lg:sticky')
     expect(form?.className).toContain('overflow-y-auto')
+    expect(form?.className).toContain('overflow-x-hidden')
+    expect(editor?.className).toContain('lg:h-full')
+    expect(workspace?.className).toContain('overflow-hidden')
+    expect(workspace?.className).toContain('lg:grid-cols-')
   })
 
   it('renders the Chinese system prompt template for a new Agent', () => {

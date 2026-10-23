@@ -152,3 +152,22 @@ def test_invalid_configuration_is_rejected(client: TestClient) -> None:
         json={'name': 'Invalid', 'model_config': []},
     )
     assert response.status_code == 422
+
+
+def test_publish_route_is_reachable(client: TestClient, db_manager) -> None:
+    """POST /agents/{id}/publish 已注册装饰器，HTTP 可达（缺模型时返回业务错误而非 404）。"""
+    headers = {'Authorization': f'Bearer {_token("user.normal")}'}
+    created = client.post(
+        '/api/v1/agents/',
+        headers=headers,
+        json={'name': 'Publishable', 'agent_type': 'react'},
+    )
+    agent_id = created.json()['data']['agent_id']
+
+    response = client.post(
+        f'/api/v1/agents/{agent_id}/publish',
+        headers=headers,
+    )
+    # 缺启用 chat 模型 → 409 业务错误；路由本身可达，不是 404/405。
+    assert response.status_code != 404
+    assert response.status_code != 405

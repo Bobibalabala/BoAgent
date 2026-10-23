@@ -70,6 +70,9 @@ class FakeTurnService:
             runtime=FakeRuntime(),
         )
 
+    async def aassemble(self, spec: dict[str, Any]) -> AgentAssembly:
+        return self.assemble(spec)
+
 
 @pytest.mark.asyncio
 async def test_stream_response_emits_identity_ai_usage_and_tool_events() -> None:

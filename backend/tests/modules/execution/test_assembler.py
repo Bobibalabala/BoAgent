@@ -105,7 +105,7 @@ def test_assembler_rejects_embedding_model_before_creator() -> None:
     assert not called
 
 
-@pytest.mark.parametrize('resource', ['tools', 'mcps', 'skills'])
+@pytest.mark.parametrize('resource', ['tools', 'skills'])
 def test_assembler_rejects_nonempty_resources(resource: str) -> None:
     spec = _spec()
     spec[resource] = [{'id': 'resource.one'}]
@@ -117,6 +117,21 @@ def test_assembler_rejects_nonempty_resources(resource: str) -> None:
 
     with pytest.raises(UnsupportedResourceError):
         assembler.assemble(spec)
+
+
+def test_assembler_no_longer_rejects_mcp_in_sync_path() -> None:
+    """同步 assemble 不再拒绝非空 mcps；MCP 由 aassemble 处理。"""
+    spec = _spec()
+    spec['mcps'] = [{'mcp_id': 'docs', 'allowed_tools': ['*'], 'config': {}}]
+    assembler = AgentAssembler(
+        model_creator=lambda _: object(),
+        agent_creator_resolver=lambda _: lambda **kwargs: FakeRuntime(),
+        decryptor=lambda value: value,
+    )
+
+    assembly = assembler.assemble(spec)
+
+    assert assembly.runtime is not None
 
 
 def test_assembler_redacts_decryption_failure() -> None:

@@ -1,6 +1,5 @@
 """Agent 已发布版本单表仓储。"""
 
-from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,13 +26,24 @@ class AgentPublishedRepository(BaseRepository[AgentPublishedORM]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def aget_max_version(self, agent_id: str) -> int:
-        """查询 Agent 已使用的最大版本号。"""
-        stmt = select(func.max(AgentPublishedORM.version)).where(
-            AgentPublishedORM.agent_id == agent_id,
+    async def aget_latest_for_agent(self, agent_id: str) -> AgentPublishedORM | None:
+        """查询 Agent 当前版本号最高的发布记录。"""
+        stmt = (
+            select(AgentPublishedORM)
+            .where(AgentPublishedORM.agent_id == agent_id)
+            .order_by(
+                AgentPublishedORM.version.desc(),
+                AgentPublishedORM.version_id.desc(),
+            )
+            .limit(1)
         )
         result = await self.session.execute(stmt)
-        return int(result.scalar_one() or 0)
+        return result.scalar_one_or_none()
+
+    async def aget_max_version(self, agent_id: str) -> int:
+        """查询 Agent 已使用的最大版本号。"""
+        latest = await self.aget_latest_for_agent(agent_id)
+        return latest.version if latest is not None else 0
 
     async def alist_by_ids(
         self,

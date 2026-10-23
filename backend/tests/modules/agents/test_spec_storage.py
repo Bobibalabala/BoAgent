@@ -128,6 +128,54 @@ def test_save_all_and_delete_all_manage_agent_specs(tmp_path: Path) -> None:
     assert not storage.path_for(second.agent_id).exists()
 
 
+def test_save_all_rebuilds_published_when_draft_edited(tmp_path: Path) -> None:
+    """草稿被编辑后 status=draft，但只要 published_version 指向可用快照，published spec 仍重建。
+
+    回归条件：旧实现用 ``status != 'draft'`` 判断是否写 published，
+    导致「发布过、又编辑过」的 Agent（status 被重置为 draft、指针保留）
+    重启后丢失 published/spec.json。正确依据是 published_version 非空。
+    """
+    agent = _agent()
+    agent.status = 'draft'
+    agent.published_version = 'agent_version.edited'
+    snapshot = {
+        'name': 'Assistant',
+        'agent_type': 'planning',
+        'model_id': None,
+        'model_config': {},
+        'prompt': {'system': None, 'developer': None},
+        'agent_config': {},
+        'tools': [],
+        'mcps': [],
+    }
+    storage = AgentSpecStorage(tmp_path)
+
+    storage.save_all([agent], published_snapshots={'agent_version.edited': snapshot})
+
+    # draft 始终重建
+    draft_payload = json.loads(
+        storage.path_for(agent.agent_id, 'draft').read_text(encoding='utf-8')
+    )
+    assert draft_payload['agent_info']['version'] == 'draft'
+    # published 即便 status=draft 也必须存在，来自不可变快照
+    published_path = storage.path_for(agent.agent_id, 'published')
+    assert published_path.exists()
+    published_payload = json.loads(published_path.read_text(encoding='utf-8'))
+    assert published_payload['agent_info']['version'] == 'published'
+
+
+def test_save_all_skips_published_when_pointer_missing(tmp_path: Path) -> None:
+    """published_version 非空但找不到对应快照时，仅重建 draft，不报错。"""
+    agent = _agent()
+    agent.published_version = 'agent_version.missing'
+    storage = AgentSpecStorage(tmp_path)
+
+    storage.save_all([agent], published_snapshots={})
+
+    assert storage.path_for(agent.agent_id, 'draft').exists()
+    assert not storage.path_for(agent.agent_id, 'published').exists()
+
+
 def _model() -> ModelORM:
     return ModelORM(
         model_id='model.saved',

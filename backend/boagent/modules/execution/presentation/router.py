@@ -153,11 +153,12 @@ def _stream_response(
                 ),
             )
 
+        assembly = None
         try:
             assembly = (
-                turn_service.assemble(spec, workspace=workspace)
+                await turn_service.aassemble(spec, workspace=workspace)
                 if workspace is not None
-                else turn_service.assemble(spec)
+                else await turn_service.aassemble(spec)
             )
             yield encode(
                 'turn.started',
@@ -266,6 +267,9 @@ def _stream_response(
                     'message': error_message(TURN_EXECUTION_FAILED),
                 },
             )
+        finally:
+            if assembly is not None:
+                await assembly.aclose()
 
     return StreamingResponse(
         events(),

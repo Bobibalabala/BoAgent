@@ -141,6 +141,13 @@ class BaseRepository(Generic[T]):
 
 ## 数据库操作
 
+### 字段设计规则
+
+- 固定取值集合、由代码定义的枚举字段，数据库只保存稳定的数字编码（通常使用 `SMALLINT`），不保存枚举名称字符串。
+- 枚举编码发布后不可复用或重排；废弃值保留，避免历史数据被重新解释。领域层和 ORM 映射层负责数字编码与枚举对象的转换。
+- 名称、描述、对象 Key、MIME 类型等业务数据保留原始字符串；布尔字段使用布尔类型。
+- 详细说明见 [`backend/boagent/core/infra/database/database.md`](../../backend/boagent/core/infra/database/database.md)。
+
 ### BaseRepository 使用
 
 所有模块的仓储实现应继承 `boagent.core.infra.database.BaseRepository`，获得标准 CRUD 方法。仓储负责单表的数据访问，不包含业务逻辑。

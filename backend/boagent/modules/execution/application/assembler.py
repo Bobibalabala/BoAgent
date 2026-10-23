@@ -64,9 +64,9 @@ class AgentAssembler:
             raise RuntimeConfigurationError('agent_type is required')
         if model_spec.get('model_kind') != 'chat':
             raise RuntimeConfigurationError('agent runtime requires a chat model')
-        if spec.get('mcps') or spec.get('skills'):
+        if spec.get('skills'):
             raise UnsupportedResourceError(
-                'MCP resources require asynchronous assembly; skills are unsupported'
+                'skills are unsupported; MCP resources require asynchronous assembly'
             )
 
         provider = model_spec.get('provider')
@@ -197,23 +197,33 @@ class AgentAssembler:
         }
 
     def _mcp_auth(self, value: Mapping[str, Any]) -> str | None:
-        """还原 MCP 执行期认证，兼容密文和凭据引用。"""
-        auth = value.get('auth') or value.get('auth_ref')
+        """从 spec 的加密直接凭据还原 MCP 执行期认证。
+
+        只接受 ``config.auth_config`` 中的 Fernet 加密直接凭据
+        （token/api_key/secret/password 之一）；引用名（*_ref）形态不解析，
+        遇到时抛稳定配置错误，引导重新配置为加密直接凭据。
+        """
         config = value.get('config')
-        if isinstance(config, Mapping):
-            auth = auth or config.get('auth') or config.get('auth_ref')
-            auth_config = config.get('auth_config')
-            if not auth and isinstance(auth_config, Mapping):
-                auth = auth_config.get('token') or auth_config.get('api_key')
-                auth = auth or auth_config.get('token_ref') or auth_config.get('api_key_ref')
-        if not auth:
+        if not isinstance(config, Mapping):
             return None
-        if not isinstance(auth, str):
-            raise RuntimeConfigurationError('invalid MCP runtime credential')
-        try:
-            return self._decryptor(auth)
-        except Exception as exc:
-            raise RuntimeConfigurationError('MCP runtime credential is invalid') from exc
+        auth_config = config.get('auth_config')
+        if not isinstance(auth_config, Mapping) or not auth_config:
+            return None
+        for key in ('token', 'api_key', 'secret', 'password'):
+            credential = auth_config.get(key)
+            if isinstance(credential, str) and credential:
+                try:
+                    return self._decryptor(credential)
+                except Exception as exc:
+                    raise RuntimeConfigurationError(
+                        'MCP runtime credential is invalid'
+                    ) from exc
+        if auth_config.get('token_ref') or auth_config.get('api_key_ref'):
+            raise RuntimeConfigurationError(
+                'MCP credential reference form is unsupported; '
+                'reconfigure the MCP with an encrypted direct credential'
+            )
+        return None
 
     @staticmethod
     def _create_tools(tool_specs: list[Any]) -> list[Any]:

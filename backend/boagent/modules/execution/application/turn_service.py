@@ -142,7 +142,16 @@ class TurnService:
         """装配已加载的 spec。"""
         return self._assembler.assemble(spec, workspace=workspace)
 
-    async def stream(
+    async def aassemble(
+        self,
+        spec: Mapping[str, Any],
+        *,
+        workspace: WorkspaceRuntime | None = None,
+    ) -> AgentAssembly:
+        """异步装配 spec，按需物化 MCP 工具。"""
+        return await self._assembler.aassemble(spec, workspace=workspace)
+
+    async def astream(
         self,
         *,
         agent_id: str,
@@ -185,7 +194,7 @@ class TurnService:
         finally:
             await assembly.aclose()
 
-    async def invoke(
+    async def ainvoke(
         self,
         *,
         agent_id: str,

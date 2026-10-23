@@ -43,6 +43,6 @@ MCP 工具目录不持久化。管理页面、Agent 编辑器、发布和执行�
 
 ## Agent 绑定、发布与运行
 
-Agent 绑定保存 `{mcp_id, allowed_tools}`，其中具体值是原始工具名；`["*"]` 表示当前 discovery 的全部工具，空列表表示不暴露工具，通配符不能和具体名称混用。编辑器只展示原始名称，不提交 namespace 前缀。发布前必须重新 discovery，校验 MCP 存在、启用、具体白名单仍存在和 namespace 后最终名称唯一；发布快照冻结可重建连接配置、namespace 和白名单语义，不保存明文凭据或运行时对象。
+Agent 绑定保存 `{mcp_id, allowed_tools}`，其中具体值是原始工具名；`["*"]` 表示当前 discovery 的全部工具，空列表表示不暴露工具，通配符不能和具体名称混用。编辑器只展示原始名称，不提交 namespace 前缀。发布前必须重新 discovery，校验 MCP 存在、启用、具体白名单仍存在和 namespace 后最终名称唯一；发布快照冻结可重建连接配置、namespace 和白名单语义，凭据只存加密直接密文（`config.auth_config`），不存明文凭据、`auth_ref` 引用名或运行时对象。draft 与 published `spec.json` 的 `mcps` 项同为自包含完整连接配置，装配期只读 spec、不查 `boagent_mcps`。
 
-执行期只从 published spec 构造短生命周期 MCP Runtime，解析执行期凭据并重新 discovery，向 Agent 暴露 `tool_namespace_original_name`。Runtime 必须覆盖 discovery、Agent 装配和调用，结束时由 execution 在 `finally` 中关闭；错误转为稳定业务错误/平台事件，禁止泄露下游凭据或堆栈。
+执行期只从 spec（debug 读 draft、stream 读 published）构造短生命周期 MCP Runtime，解密执行期凭据，通过 `langchain.mcp.MCPAdapter` 的 `list_tools` 物化 LangChain 工具并按 `allowed_tools` 严格筛选，向 Agent 暴露 `tool_namespace_original_name`。Runtime 必须覆盖工具物化、Agent 装配和调用，turn 结束由 execution 在 `finally` 中关闭所有 MCP 连接；白名单工具被 Server 下线时硬失败为 `turn.failed`，错误转为稳定业务错误/平台事件，禁止泄露下游凭据或堆栈。

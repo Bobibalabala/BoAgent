@@ -2,7 +2,6 @@ import { create } from 'zustand'
 
 import { agentService } from './services'
 import type { Agent, AgentListParams, AgentMutationValues, AgentValues } from './types'
-import { normalizeMcpBindings } from '@/features/mcps/types'
 
 export const DEFAULT_SYSTEM_PROMPT = `你是一个可靠、专业的 AI Agent。请遵循以下原则：
 
@@ -21,6 +20,7 @@ interface AgentState {
   setPage: (page: number) => void
   fetchAgents: (token: string) => Promise<void>
   removeAgent: (agentId: string) => void
+  updateAgentEnabled: (agentId: string, enabled: boolean) => void
   clearError: () => void
 }
 
@@ -53,6 +53,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     total: Math.max(0, state.total - 1),
   })),
 
+  updateAgentEnabled: (agentId, enabled) => set((state) => ({
+    agents: state.agents.map((agent) => agent.agent_id === agentId ? { ...agent, enabled } : agent),
+  })),
+
   clearError: () => set({ error: null }),
 }))
 
@@ -76,8 +80,7 @@ export function agentToValues(agent?: Agent | null): AgentValues {
     agent_config: agent?.agent_config ?? {},
     prompt: agent?.prompt ?? { system: isNewAgent ? DEFAULT_SYSTEM_PROMPT : null, developer: null },
     tool_ids: agent?.tool_ids ?? [],
-    mcp_ids: agent?.mcp_ids ?? [],
-    mcp_bindings: normalizeMcpBindings(agent?.mcp_bindings, agent?.mcp_ids),
+    mcp_bindings: agent?.mcp_bindings ?? [],
     skill_ids: agent?.skill_ids ?? [],
   }
 }

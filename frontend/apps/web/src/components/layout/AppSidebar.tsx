@@ -1,64 +1,98 @@
-import { Bot, Boxes, Settings2, Wrench, Cable } from 'lucide-react'
+import { Bot, Boxes, Cable, Settings2, Sparkles, Wrench } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 
 import { useAuthStore } from '@/shared/stores/auth'
 import { cn } from '@/shared/utils/cn'
 
+interface NavEntry {
+  to: string
+  icon: ReactNode
+  label: string
+  section: 'workspace' | 'admin'
+  adminOnly?: boolean
+}
+
+const NAV_ITEMS: NavEntry[] = [
+  { to: '/agents', icon: <Bot />, label: 'Agent 管理', section: 'workspace' },
+  { to: '/skills', icon: <Sparkles />, label: 'Skill 管理', section: 'workspace' },
+  { to: '/models', icon: <Boxes />, label: '模型目录', section: 'workspace' },
+  { to: '/tools', icon: <Wrench />, label: '工具目录', section: 'workspace' },
+  { to: '/mcps', icon: <Cable />, label: 'MCP 管理', section: 'admin', adminOnly: true },
+  { to: '/admin/tools', icon: <Settings2 />, label: '工具管理', section: 'admin', adminOnly: true },
+  { to: '/admin/models', icon: <Settings2 />, label: '模型管理', section: 'admin', adminOnly: true },
+]
+
 export function AppSidebar() {
-  const role = useAuthStore((state) => state.user?.role)
+  const user = useAuthStore((state) => state.user)
+  const role = user?.role
+  const [collapsed, setCollapsed] = useState(false)
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1024px)')
+    const onChange = (event: MediaQueryListEvent) => setCollapsed(event.matches)
+    setCollapsed(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const items = NAV_ITEMS.filter((item) => !item.adminOnly || role === 'admin')
+  const workspace = items.filter((item) => item.section === 'workspace')
+  const admin = items.filter((item) => item.section === 'admin')
 
   return (
-    <aside className="hidden w-64 border-r border-sidebar-border bg-sidebar md:block">
-      <nav className="space-y-1 p-3" aria-label="主导航">
-        <NavLink
-          to="/agents"
-          className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
-        >
-          <Bot className="h-4 w-4 text-primary" />
-          Agent 管理
-        </NavLink>
-        <NavLink
-          to="/models"
-          className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
-        >
-          <Boxes className="h-4 w-4 text-primary" />
-          模型目录
-        </NavLink>
-        <NavLink
-          to="/tools"
-          className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
-        >
-          <Wrench className="h-4 w-4 text-primary" />
-          工具目录
-        </NavLink>
-        {role === 'admin' && (
-          <NavLink
-            to="/mcps"
-            className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
-          >
-            <Cable className="h-4 w-4 text-amber-400" />
-            MCP 管理
-          </NavLink>
-        )}
-        {role === 'admin' && (
-          <NavLink
-            to="/admin/tools"
-            className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
-          >
-            <Settings2 className="h-4 w-4 text-amber-400" />
-            工具管理
-          </NavLink>
-        )}
-        {role === 'admin' && (
-          <NavLink
-            to="/admin/models"
-            className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground', isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-sm')}
-          >
-            <Settings2 className="h-4 w-4 text-amber-400" />
-            模型管理
-          </NavLink>
+    <aside className={cn('sidebar', collapsed && 'is-collapsed')}>
+      <button
+        type="button"
+        className="collapse-btn"
+        onClick={() => setCollapsed((value) => !value)}
+        aria-label={collapsed ? '展开侧栏' : '收缩侧栏'}
+      >
+        <svg viewBox="0 0 1024 1024" fill="currentColor">
+          <path d="M529.408 149.376a29.12 29.12 0 0 1 41.728 0 30.592 30.592 0 0 1 0 42.688L259.264 511.936l311.872 319.936a30.592 30.592 0 0 1-.512 43.264 29.12 29.12 0 0 1-41.216-.512L197.76 534.272a32 32 0 0 1 0-44.672l331.648-340.224zm256 0a29.12 29.12 0 0 1 41.728 0 30.592 30.592 0 0 1 0 42.688L515.264 511.936l311.872 319.936a30.592 30.592 0 0 1-.512 43.264 29.12 29.12 0 0 1-41.216-.512L453.76 534.272a32 32 0 0 1 0-44.672l331.648-340.224z" />
+        </svg>
+      </button>
+
+      <div className="brand">
+        <div className="brand-mark">B</div>
+        <span className="brand-name">Bo<span>Agent</span></span>
+      </div>
+
+      <nav className="sidebar-nav" aria-label="主导航">
+        <div className="nav-label">工作台</div>
+        {workspace.map((item) => (
+          <SidebarNavItem key={item.to} item={item} />
+        ))}
+        {admin.length > 0 && (
+          <>
+            <div className="nav-label">管理</div>
+            {admin.map((item) => (
+              <SidebarNavItem key={item.to} item={item} />
+            ))}
+          </>
         )}
       </nav>
+
+      <div className="sidebar-foot">
+        <div className="sidebar-foot__avatar" />
+        <div>
+          <div className="sidebar-foot__who">{user?.nickname ?? 'User'}</div>
+          <div className="sidebar-foot__role">{role === 'admin' ? '管理员' : '成员'}</div>
+        </div>
+      </div>
     </aside>
+  )
+}
+
+function SidebarNavItem({ item }: { item: NavEntry }) {
+  return (
+    <NavLink
+      to={item.to}
+      data-tooltip={item.label}
+      className={({ isActive }) => cn('nav-item', isActive && 'is-active')}
+    >
+      {item.icon}
+      <span className="nav-text">{item.label}</span>
+    </NavLink>
   )
 }

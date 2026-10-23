@@ -176,6 +176,17 @@ __all__ = [
 | Redis / S3 | `core/clients` |
 | 错误 | 抛 `core/http/exceptions`，或本模块先定义再在 handlers 登记 |
 
+### 对象存储前缀
+
+模块需要使用对象存储时，由本模块 `domain/` 维护自己的命名空间：用枚举记录稳定的前缀，并用领域内的 Key 生成方法拼出完整对象 Key。不要在业务代码中散落手写前缀，也不要让 `domain/` 依赖 S3、`boto3` 或其他基础设施。
+
+- 每个模块只拥有自己的一级前缀，模块之间不得重复或直接使用对方前缀。
+- 对象存储读写由应用层通过 `core` 提供的客户端完成；存储客户端只负责通用读写，不感知业务模块。
+- 数据库只保存最终的 `object_key`，不保存 `bucket`；桶由业务模块统一定义，默认使用 `boagent`。模块需要使用其他桶时，应在模块内明确配置，不要把桶名散落在业务代码中。
+- 跨模块对象由一个模块明确负责命名和生命周期，其他模块通过端口使用。
+
+例如：`agents/domain/storage_keys.py` 定义 `AgentStoragePrefix` 和 `AgentObjectKey`，应用层调用 `AgentObjectKey` 生成 Key 后，再使用 `core` 的 S3 客户端读写。业务模块可以在自己的领域配置文件中定义所用 Bucket；数据库只记录生成后的对象 Key。
+
 ## 开一个新模块
 
 1. 复制 `docs/modules/_template/` → `docs/modules/<name>/`，写表和 API。

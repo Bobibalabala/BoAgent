@@ -59,6 +59,22 @@ describe('debug event aggregation', () => {
     expect(state.messages).toEqual([expect.objectContaining({ kind: 'tool-call', callId: 'call-1', result: 'result', status: 'completed' })])
   })
 
+  it('keeps later-turn tool messages after earlier-turn assistant messages', () => {
+    let state = applyDebugEvent(initialDebugState, { ...base, kind: 'message.completed', data: { message_id: 'message-1', content: 'answer-1' } })
+    state = applyDebugEvent(state, { ...base, turn_id: 'turn-2', event_id: 'turn-2:1', event_seq: 1, kind: 'tool.call.delta', data: { tool_call_id: 'call-1', name: 'lookup', arguments_delta: '{}' } })
+    state = applyDebugEvent(state, { ...base, turn_id: 'turn-2', event_id: 'turn-2:2', event_seq: 2, kind: 'message.completed', data: { message_id: 'message-2', content: 'answer-2' } })
+
+    expect(state.messages.map((message) => message.id)).toEqual(['message-1', 'tool-call:turn-2:call-1', 'message-2'])
+    expect(state.messages[1]).toMatchObject({ turnId: 'turn-2', kind: 'tool-call', name: 'lookup' })
+  })
+
+  it('does not merge same-call identifiers across turns', () => {
+    let state = applyDebugEvent(initialDebugState, { ...base, kind: 'tool.call.delta', data: { tool_call_id: 'call-1', name: 'lookup', arguments_delta: '{"first":true}' } })
+    state = applyDebugEvent(state, { ...base, turn_id: 'turn-2', event_id: 'turn-2:1', event_seq: 1, kind: 'tool.call.delta', data: { tool_call_id: 'call-1', name: 'lookup', arguments_delta: '{"second":true}' } })
+
+    expect(state.messages.filter((message) => message.kind === 'tool-call')).toHaveLength(2)
+    expect(state.messages.map((message) => message.kind === 'human' ? undefined : message.turnId)).toEqual(['turn-1', 'turn-2'])
+  })
   it('marks terminal events as no longer running', () => {
     const state = applyDebugEvent({ ...initialDebugState, isRunning: true }, { ...base, kind: 'turn.completed', data: {} })
     expect(state.isRunning).toBe(false)

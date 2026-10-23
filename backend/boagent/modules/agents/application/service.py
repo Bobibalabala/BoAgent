@@ -12,12 +12,12 @@ from boagent.core.http.exceptions import NotFoundError
 from boagent.core.aicore.mcp import MCPConfig
 from boagent.core.aicore.mcp import MCPFactory
 from boagent.core.aicore.mcp import MCPTransport
+from boagent.core.aicore.mcp import MCPError
 from boagent.core.security.crypto import decrypt
 from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
 from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
 from boagent.modules.agents.domain.config import normalize_agent_config
 from boagent.modules.agents.domain.mcp import agent_mcp_bindings
-from boagent.modules.agents.domain.mcp import legacy_mcp_bindings
 from boagent.modules.agents.domain.mcp import normalize_mcp_bindings
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.repo import AgentRepository
@@ -60,7 +60,18 @@ class AgentService:
         )
         if agent is None:
             raise NotFoundError('agent not found', code=_AGENT_NOT_FOUND)
+        await self._attach_published_version(agent)
         return agent
+
+    async def _attach_published_version(self, agent: AgentORM) -> None:
+        """为编辑态 Agent 附加当前发布版本元数据供响应层展示。"""
+        if not agent.published_version:
+            setattr(agent, '_published_version_record', None)
+            return
+        published = await self._published.aget_by_id(agent.published_version)
+        if published is None:
+            published = await self._published.aget_latest_for_agent(agent.agent_id)
+        setattr(agent, '_published_version_record', published)
 
     async def alist(
         self,
@@ -72,12 +83,15 @@ class AgentService:
         page_size: int = 20,
     ) -> tuple[list[AgentORM], int]:
         """分页查询当前用户可管理的 Agent。"""
-        return await self._agents.alist_page(
+        agents, total = await self._agents.alist_page(
             owner_id=None if is_admin else actor_id,
             keyword=keyword,
             page=page,
             page_size=page_size,
         )
+        for agent in agents:
+            await self._attach_published_version(agent)
+        return agents, total
 
     async def acreate(
         self,
@@ -91,17 +105,12 @@ class AgentService:
         agent_config: Mapping[str, Any],
         prompt: Mapping[str, Any],
         tool_ids: list[str],
-        mcp_bindings: list[dict[str, Any]] | None = None,
-        mcp_ids: list[str] | None = None,
+        mcp_bindings: list[dict[str, Any]],
         skill_ids: list[str] | None = None,
         workspace_enabled: bool = True,
     ) -> AgentORM:
         """创建当前用户拥有的草稿 Agent。"""
-        normalized_bindings = (
-            normalize_mcp_bindings(mcp_bindings)
-            if mcp_bindings is not None
-            else legacy_mcp_bindings(mcp_ids or [])
-        )
+        normalized_bindings = normalize_mcp_bindings(mcp_bindings)
         await self._validate_mcp_bindings(normalized_bindings)
         tools = await self._tool_snapshots(list(tool_ids))
         timestamp = now_ms()
@@ -126,7 +135,8 @@ class AgentService:
         )
         await self._agents.asave(agent)
         model = await self._get_model(agent.model_id)
-        self._spec_storage.save(agent, model, tools=tools)
+        mcps = await self._mcp_snapshots(normalized_bindings)
+        self._spec_storage.save(agent, model, tools=tools, mcps=mcps)
         return agent
 
     async def aupdate(
@@ -142,8 +152,6 @@ class AgentService:
         candidate_tool_ids = list(changes.get('tool_ids', agent.tool_ids or []))
         if 'mcp_bindings' in changes:
             normalized_bindings = normalize_mcp_bindings(changes['mcp_bindings'])
-        elif 'mcp_ids' in changes:
-            normalized_bindings = legacy_mcp_bindings(changes['mcp_ids'])
         else:
             normalized_bindings = agent_mcp_bindings(agent)
         await self._validate_mcp_bindings(normalized_bindings)
@@ -187,7 +195,8 @@ class AgentService:
         agent.status = 'draft'
         agent.updated_at = now_ms()
         model = await self._get_model(agent.model_id)
-        self._spec_storage.save(agent, model, tools=tools)
+        mcps = await self._mcp_snapshots(normalized_bindings)
+        self._spec_storage.save(agent, model, tools=tools, mcps=mcps)
         return agent
 
     async def aarchive(
@@ -268,7 +277,9 @@ class AgentService:
         )
         await self._agents.asave(copied)
         model = await self._get_model(copied.model_id)
-        self._spec_storage.save(copied, model, tools=tools)
+        copied_bindings = agent_mcp_bindings(source)
+        mcps = await self._mcp_snapshots(copied_bindings)
+        self._spec_storage.save(copied, model, tools=tools, mcps=mcps)
         return copied
 
     async def adiscover_mcp(
@@ -282,6 +293,16 @@ class AgentService:
         """检查 Agent 操作权限后实时发现 MCP 工具。"""
         await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
         return await self._mcp_service.adiscover(mcp_id)
+
+    async def _snapshot_mcp_bindings(
+        self,
+        agent: AgentORM,
+    ) -> list[dict[str, Any]]:
+        """为启动重建生成 Agent 当前 MCP 绑定的完整连接快照。"""
+        bindings = agent_mcp_bindings(agent)
+        if not bindings:
+            return []
+        return await self._mcp_snapshots(bindings)
 
     async def _validate_mcp_bindings(
         self,
@@ -300,23 +321,90 @@ class AgentService:
                 raise ConflictError('duplicate mcp tool namespace', code=40934)
             namespaces.add(mcp.tool_namespace)
 
+    async def _validate_mcp_discovery(
+        self,
+        mcp_snapshots: list[dict[str, Any]],
+    ) -> None:
+        """发布前真 discovery 校验白名单工具存在且暴露名跨 MCP 不冲突。
+
+        对每个 MCP 快照建短生命周期 MCPRuntime，发现当前工具目录，
+        校验具体白名单工具名仍存在；同时收集所有
+        ``{tool_namespace}_{原名}`` 暴露名，跨 MCP 检测重复。
+        校验失败抛稳定业务错误，不改 published_version 或 published spec。
+        """
+        exposed: set[str] = set()
+        runtimes: list[Any] = []
+        try:
+            for snapshot in mcp_snapshots:
+                config = _mcp_config_from_snapshot(snapshot)
+                auth = _decrypt_mcp_auth(snapshot)
+                runtime = MCPFactory().create(config, auth=auth)
+                runtimes.append(runtime)
+                catalog = await runtime.aget_tool_catalog()
+                advertised = {descriptor.name for descriptor in catalog}
+                allowed_tools = list(snapshot.get('allowed_tools') or [])
+                if allowed_tools != ['*']:
+                    missing = [
+                        name
+                        for name in allowed_tools
+                        if name not in advertised
+                    ]
+                    if missing:
+                        raise ConflictError(
+                            'MCP tool selection is stale',
+                            code=40934,
+                        )
+                namespace = config.tool_namespace or ''
+                for name in allowed_tools:
+                    exposed_name = (
+                        f'{namespace}_{name}' if namespace else name
+                    )
+                    if exposed_name in exposed:
+                        raise ConflictError(
+                            'duplicate mcp exposed tool name',
+                            code=40934,
+                        )
+                    exposed.add(exposed_name)
+        except (ConflictError, NotFoundError):
+            raise
+        except MCPError as exc:
+            raise ConflictError(
+                'MCP discovery validation failed', code=40934
+            ) from exc
+        except Exception as exc:
+            raise ConflictError(
+                'MCP discovery validation failed', code=40934
+            ) from exc
+        finally:
+            for runtime in reversed(runtimes):
+                try:
+                    await runtime.aclose()
+                except Exception:
+                    pass
+
     async def _mcp_snapshots(
         self,
         bindings: list[dict[str, object]],
     ) -> list[dict[str, Any]]:
-        """生成不含明文凭据的 MCP 连接快照。"""
+        """生成自包含 MCP 连接快照，凭据只保留加密直接密文。
+
+        ``boagent_mcps`` 入库时已对 token/api_key/secret/password 加密；
+        这里直接复制密文，不在快照里产出明文或 ``auth_ref`` 引用名。
+        若发现引用名形态（``token_ref``/``api_key_ref``），明确报错，
+        引导重新配置为加密直接凭据（D6）。
+        """
         snapshots: list[dict[str, Any]] = []
         for binding in bindings:
             mcp = await self._mcps.aget_by_mcp_id(str(binding['mcp_id']))
             if mcp is None:
                 raise NotFoundError('mcp not found', code=40430)
             auth = dict(mcp.auth_config or {})
-            auth_ref = auth.get('token_ref') or auth.get('api_key_ref')
-            auth_snapshot = {
-                key: value
-                for key, value in auth.items()
-                if not key.endswith('_ref')
-            }
+            if auth.get('token_ref') or auth.get('api_key_ref'):
+                raise ConflictError(
+                    'MCP credential reference form is unsupported; '
+                    'reconfigure the MCP with an encrypted direct credential',
+                    code=40930,
+                )
             snapshot = {
                 'mcp_id': mcp.mcp_id,
                 'allowed_tools': list(binding['allowed_tools']),
@@ -329,12 +417,10 @@ class AgentService:
                     'env': dict(mcp.env or {}),
                     'cwd': mcp.cwd,
                     'headers': dict(mcp.headers or {}),
-                    'auth_config': auth_snapshot,
+                    'auth_config': auth,
                     'timeout': mcp.timeout,
                 },
             }
-            if auth_ref:
-                snapshot['auth_ref'] = auth_ref
             snapshots.append(snapshot)
         return snapshots
 
@@ -369,12 +455,21 @@ class AgentService:
         *,
         actor_id: str,
         is_admin: bool = False,
+        release_note: str | None = None,
     ) -> AgentPublishedORM:
         """固化 Agent 草稿并物化当前发布 spec。"""
         agent = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
+        if agent.status != 'draft':
+            raise ConflictError('only draft agents can be published', code=40914)
+        normalized_note = release_note.strip() if release_note else None
+        if normalized_note == '':
+            normalized_note = None
+        if normalized_note is not None and len(normalized_note) > 500:
+            raise ConflictError('release note is too long', code=40915)
         normalized_bindings = agent_mcp_bindings(agent)
         await self._validate_mcp_bindings(normalized_bindings)
         mcp_snapshots = await self._mcp_snapshots(normalized_bindings)
+        await self._validate_mcp_discovery(mcp_snapshots)
         model = await self._get_model(agent.model_id)
         if (
             model is None
@@ -395,6 +490,7 @@ class AgentService:
             agent_id=agent.agent_id,
             version=await self._published.aget_max_version(agent.agent_id) + 1,
             snapshot=snapshot,
+            release_note=normalized_note,
             published_by=actor_id,
             published_at=now_ms(),
         )
@@ -485,6 +581,9 @@ class AgentService:
         if version is None:
             raise NotFoundError('agent version not found', code=40411)
         snapshot = version.snapshot or {}
+        restored_bindings = normalize_mcp_bindings(
+            snapshot.get('mcp_bindings') or []
+        )
         for field in (
             'name',
             'description',
@@ -509,13 +608,17 @@ class AgentService:
                 elif field == 'workspace_enabled':
                     value = int(bool(value))
                 setattr(agent, field, value)
+        agent.mcp_bindings = restored_bindings
         agent.status = 'draft'
         agent.updated_at = now_ms()
         model = await self._get_model(agent.model_id)
+        await self._validate_mcp_bindings(restored_bindings)
+        mcps = await self._mcp_snapshots(restored_bindings)
         self._spec_storage.save(
             agent,
             model,
             tools=list(snapshot.get('tools') or []),
+            mcps=mcps,
         )
         return agent
 
@@ -524,3 +627,49 @@ class AgentService:
         if model_id is None:
             return None
         return await ModelRepository(self._agents.session).aget_by_model_id(model_id)
+
+
+def _mcp_config_from_snapshot(snapshot: Mapping[str, Any]) -> MCPConfig:
+    """从自包含 MCP 快照构造 MCPConfig，用于发布期 discovery 校验。"""
+    config = snapshot.get('config')
+    source = dict(config) if isinstance(config, Mapping) else dict(snapshot)
+    try:
+        return MCPConfig(
+            mcp_id=str(snapshot['mcp_id']),
+            transport=MCPTransport(source['transport']),
+            tool_namespace=str(source.get('tool_namespace') or '') or None,
+            url=source.get('url'),
+            command=source.get('command'),
+            args=tuple(source.get('args') or ()),
+            env=dict(source.get('env') or {}),
+            cwd=source.get('cwd'),
+            headers=dict(source.get('headers') or {}),
+            timeout=source.get('timeout'),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ConflictError('invalid MCP snapshot configuration', code=40934) from exc
+
+
+def _decrypt_mcp_auth(snapshot: Mapping[str, Any]) -> str | None:
+    """解密 MCP 快照中的加密直接凭据，引用名形态抛稳定错误。"""
+    config = snapshot.get('config')
+    if not isinstance(config, Mapping):
+        return None
+    auth_config = config.get('auth_config')
+    if not isinstance(auth_config, Mapping) or not auth_config:
+        return None
+    for key in ('token', 'api_key', 'secret', 'password'):
+        credential = auth_config.get(key)
+        if isinstance(credential, str) and credential:
+            try:
+                return decrypt(credential)
+            except Exception as exc:
+                raise ConflictError(
+                    'MCP credential is invalid', code=40934
+                ) from exc
+    if auth_config.get('token_ref') or auth_config.get('api_key_ref'):
+        raise ConflictError(
+            'MCP credential reference form is unsupported',
+            code=40934,
+        )
+    return None

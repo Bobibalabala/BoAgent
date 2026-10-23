@@ -24,10 +24,13 @@ const agent: Agent = {
   agent_config: {},
   prompt: { system: null, developer: null },
   tool_ids: [],
-  mcp_ids: [],
+  mcp_bindings: [],
   skill_ids: [],
   created_at: 1,
   updated_at: 1,
+  published_version: 'version.1',
+  published_name: '客服助手线上版',
+  published_version_number: 3,
 }
 
 describe('AgentList', () => {
@@ -38,7 +41,9 @@ describe('AgentList', () => {
       </MemoryRouter>,
     )
     expect(screen.getAllByText('客服助手')).toHaveLength(1)
-    expect(screen.getAllByText('草稿')).toHaveLength(1)
+    expect(screen.getByText('客服助手线上版')).toBeInTheDocument()
+    expect(screen.getByText('v3')).toBeInTheDocument()
+    expect(screen.getAllByText('待发布')).toHaveLength(1)
     expect(screen.queryByText('模型')).not.toBeInTheDocument()
     expect(screen.queryByText('model.gpt')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '更多操作 客服助手' })).not.toBeInTheDocument()
@@ -58,7 +63,7 @@ describe('AgentList', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: '禁用 客服助手' }))
     await waitFor(() => expect(agentService.setEnabled).toHaveBeenCalledWith('agent.1', false, 'token'))
-    expect(onChanged).toHaveBeenCalledWith('toggle', 'agent.1')
+    expect(onChanged).toHaveBeenCalledWith('toggle', 'agent.1', false)
     expect(onSuccess).toHaveBeenCalledWith('已禁用“客服助手”')
   })
 })

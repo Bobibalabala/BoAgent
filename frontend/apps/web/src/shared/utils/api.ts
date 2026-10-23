@@ -34,7 +34,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const requestHeaders = new Headers(headers)
   requestHeaders.set('Accept', 'application/json')
 
-  if (init.body && !requestHeaders.has('Content-Type')) {
+  if (init.body && !(init.body instanceof FormData) && !requestHeaders.has('Content-Type')) {
     requestHeaders.set('Content-Type', 'application/json')
   }
   if (token) {
@@ -82,6 +82,13 @@ export const api = {
     return request<T>(path, {
       method: 'POST',
       body: data === undefined ? undefined : JSON.stringify(data),
+      token,
+    })
+  },
+  postForm<T>(path: string, data: FormData, token?: string | null) {
+    return request<T>(path, {
+      method: 'POST',
+      body: data,
       token,
     })
   },

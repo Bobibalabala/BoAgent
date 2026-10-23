@@ -1,4 +1,6 @@
-import { ReactNode } from 'react'
+import type { ReactNode } from 'react'
+
+import { AuroraBg } from '@/components/ui/aurora-bg'
 
 interface AppLayoutProps {
   header?: ReactNode
@@ -8,15 +10,16 @@ interface AppLayoutProps {
 
 export function AppLayout({ header, sidebar, children }: AppLayoutProps) {
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-background">
-      {header}
-      <div className="flex min-h-0 flex-1">
-        {sidebar}
-        <main className="min-h-0 flex-1 overflow-auto">
-          <div className="container h-full min-h-0 py-6">
-            {children}
-          </div>
-        </main>
+    <div className="app-shell">
+      {/* C 方案 aurora 背景层 */}
+      <AuroraBg />
+
+      {sidebar}
+
+      {/* 主列：页内导航 + 内容区 */}
+      <div className="app-main">
+        {header}
+        <main className="main-area">{children}</main>
       </div>
     </div>
   )

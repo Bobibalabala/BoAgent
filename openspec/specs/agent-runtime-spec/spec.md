@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD
-
 ## Requirements
-
 ### Requirement: Agent runtime spec files must be persisted
 The system SHALL persist the runtime-loadable configuration of each non-deleted Agent at `AI_DIR/agents/{agent_id}/draft/spec.json`, where `AI_DIR` defaults to `.data` and a relative `AI_DIR` is resolved against the process current working directory. For an Agent with a non-null `published_version`, the system SHALL also persist the runtime configuration for that pointed version at `AI_DIR/agents/{agent_id}/published/spec.json`. Draft specs SHALL be derived from the current Agent edit-state; published specs SHALL be derived from the immutable snapshot identified by `published_version`. Service startup SHALL rebuild draft specs and SHALL reconcile published specs from their pointed snapshots without changing the pointer.
 
@@ -33,7 +31,7 @@ The system SHALL persist the runtime-loadable configuration of each non-deleted 
 - **THEN** the spec path is resolved from that working directory, using `.data` as the default base directory
 
 ### Requirement: Runtime spec payload must exclude management metadata
-The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, `version`, and `agent_type`, where `version` is the Agent database status `draft` or `published`, and `agent_type` is copied from the Agent database record without a guessed fallback. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its `provider`, `model_kind`, `base_url`, existing encrypted API Key as `api_key`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or plaintext credentials. The `api_key` value SHALL be copied byte-for-byte from `api_key_ciphertext` without decrypting or re-encrypting it. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the normalized Agent database `agent_config` object. The supported `agent_config.context.history_turns` value SHALL be normalized as a non-negative integer, default to `10` when missing, and SHALL NOT exceed the platform hard limit of `50`; values above the limit SHALL be rejected during configuration validation. The value SHALL control the maximum number of completed Session Turns injected into runtime context and SHALL be fixed in the immutable published snapshot. Session and turn requests SHALL NOT override it. `tools` SHALL contain runtime-instantiable snapshots resolved server-side from the Agent's ordered `tool_ids` for draft specs, or copied from the immutable publication snapshot for published specs. Each tool entry SHALL include the fields required by `AgentAssembler` to instantiate the registered builtin or configured HTTP implementation, including identity/type, input schema, parameter definitions, and safe runtime configuration. No plaintext tool authentication secret SHALL be written. `mcps` and `skills` SHALL remain independent top-level arrays and SHALL be empty arrays when no corresponding data exists. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
+The runtime spec SHALL be generated from the database Agent record and its associated model record, and SHALL contain exactly the top-level fields `agent_info`, `model`, `prompt`, `agent_config`, `tools`, `mcps`, and `skills`. `agent_info` SHALL contain `agent_id`, `name`, `version`, and `agent_type`, where `version` is the Agent database status `draft` or `published`, and `agent_type` is copied from the Agent database record without a guessed fallback. `model` SHALL contain the associated model's `model_name` as `primary_model`, plus its `provider`, `model_kind`, `base_url`, existing encrypted API Key as `api_key`, and the Agent's `model_config` as `config`; it SHALL NOT contain the database `model_id` or plaintext credentials. The `api_key` value SHALL be copied byte-for-byte from `api_key_ciphertext` without decrypting or re-encrypting it. `prompt` SHALL contain the Agent's JSON prompt configuration, including `system` and `developer` values. `agent_config` SHALL contain the normalized Agent database `agent_config` object. The supported `agent_config.context.history_turns` value SHALL be normalized as a non-negative integer, default to `10` when missing, and SHALL NOT exceed the platform hard limit of `50`; values above the limit SHALL be rejected during configuration validation. The value SHALL control the maximum number of completed Session Turns injected into runtime context and SHALL be fixed in the immutable published snapshot. Session and turn requests SHALL NOT override it. `tools` SHALL contain runtime-instantiable snapshots resolved server-side from the Agent's ordered `tool_ids` for draft specs, or copied from the immutable publication snapshot for published specs. Each tool entry SHALL include the fields required by `AgentAssembler` to instantiate the registered builtin or configured HTTP implementation, including identity/type, input schema, parameter definitions, and safe runtime configuration. No plaintext tool authentication secret SHALL be written. `mcps` SHALL be an array where each item is a self-contained MCP connection configuration carrying the `mcp_id`, the binding's `allowed_tools`, and a `config` object with the transport, `tool_namespace`, transport-specific connection fields (url/command/args/env/cwd), headers, authentication configuration, and timeout required for `AgentAssembler` to reconstruct an MCP runtime without querying business ORM records. Both draft and published specs SHALL use the same self-contained MCP item shape; draft specs SHALL resolve the configuration from `boagent_mcps` at save time and published specs SHALL freeze it in the immutable snapshot at publish time. MCP authentication values in `config.auth_config` SHALL be Fernet-encrypted direct ciphertext, and the spec SHALL NOT contain plaintext credentials or `auth_ref` reference-name fields. `skills` SHALL remain an empty array. The spec SHALL NOT contain `description`, `owner_id`, `enabled`, `created_at`, `updated_at`, `deleted_at`, `schema_version`, `fallback_models`, `tool_call_model`, or `instruction_blocks`.
 
 #### Scenario: Persist canonical runtime payload with tool snapshots
 - **WHEN** a runtime spec is generated from an Agent and its associated model
@@ -71,17 +69,25 @@ The runtime spec SHALL be generated from the database Agent record and its assoc
 - **WHEN** a runtime spec is generated from an Agent whose `agent_type` is null or blank
 - **THEN** generation MUST fail with a configuration error rather than writing a spec with an inferred default Agent type
 
-#### Scenario: Draft spec resolves IDs to current runtime tool definitions
-- **WHEN** an Agent draft is created, updated, or rebuilt during startup with valid `tool_ids`
-- **THEN** the system resolves those IDs from the tool catalog and writes corresponding current runtime-instantiable tool snapshots without copying tool definitions into the Agent edit-state record
+#### Scenario: Draft spec resolves MCP IDs to self-contained connection configuration
+- **WHEN** an Agent draft is created, updated, or rebuilt during startup with valid `mcp_bindings`
+- **THEN** the system resolves each `mcp_id` from `boagent_mcps` and writes a self-contained MCP connection configuration item into the draft spec's `mcps` array, including transport, connection fields, encrypted credentials, namespace, timeout, and the binding's `allowed_tools`, without copying MCP tool definitions or plaintext secrets
 
-#### Scenario: Published spec uses immutable tool definitions
+#### Scenario: Published spec uses immutable MCP connection configuration
 - **WHEN** a published spec is materialized or reconciled from its immutable publication snapshot
-- **THEN** its tools are taken from that snapshot and do not drift when the tool catalog changes later
+- **THEN** its `mcps` items are taken from that snapshot's self-contained configuration and do not drift when the MCP catalog changes later
 
-#### Scenario: Reject invalid tool before replacing effective spec
-- **WHEN** a selected tool ID is duplicate, missing, disabled, deleted, or implementation-unavailable
-- **THEN** materialization fails before replacing the effective spec and reports a stable configuration conflict
+#### Scenario: Draft and published MCP item shapes are identical
+- **WHEN** a draft and a published spec are generated from equivalent Agent MCP bindings
+- **THEN** both files use the same MCP item shape with `mcp_id`, `allowed_tools`, and a `config` object, differing only in whether the configuration is the current catalog state or the frozen snapshot
+
+#### Scenario: MCP credentials are encrypted ciphertext only
+- **WHEN** a runtime spec is generated for an Agent with MCP bindings whose MCP has configured credentials
+- **THEN** the spec's MCP `config.auth_config` contains only Fernet-encrypted direct ciphertext and contains no plaintext secret and no `auth_ref` reference-name field
+
+#### Scenario: Assembly reads MCP config from the spec without querying business ORM
+- **WHEN** the execution assembler processes a spec with non-empty `mcps`
+- **THEN** it reconstructs each MCP runtime from the spec's self-contained `config` and does not query `boagent_mcps` or any business module during assembly
 
 #### Scenario: Tool secrets remain protected
 - **WHEN** a tool configuration contains authentication secrets
@@ -133,7 +139,7 @@ The runtime spec documentation SHALL identify `model.api_key` as an encrypted ci
 - **THEN** the documentation clearly states that `model.api_key` is encrypted ciphertext and supplies no example containing a plaintext API Key
 
 ### Requirement: Published runtime specs must be materialized from supported snapshots
-The system SHALL transform the Route A snapshot into the existing runtime spec format. It SHALL resolve model configuration from the model record referenced by snapshot `model_id`, preserve the existing encrypted API key representation in the runtime spec, and SHALL NOT store that credential in the publication snapshot. Unsupported tool, MCP, and Skill bindings SHALL remain empty runtime arrays in this change.
+The system SHALL transform the Route A snapshot into the existing runtime spec format. It SHALL resolve model configuration from the model record referenced by snapshot `model_id`, preserve the existing encrypted API key representation in the runtime spec, and SHALL NOT store that credential in the publication snapshot. The publication snapshot SHALL store each MCP binding's self-contained connection configuration with encrypted direct credentials and the binding's original-name `allowed_tools`; it SHALL NOT store plaintext credentials, `auth_ref` reference names, LangChain/FastMCP objects, or a copied MCP tool catalog.
 
 #### Scenario: Resolve model by snapshot reference
 - **WHEN** a published snapshot contains a valid `model_id`
@@ -150,3 +156,8 @@ The system SHALL transform the Route A snapshot into the existing runtime spec f
 #### Scenario: Preserve runtime payload shape
 - **WHEN** a draft or published spec is generated from equivalent Agent configuration
 - **THEN** both files use the same runtime spec top-level fields and differ only in the supported configuration values represented by the snapshot
+
+#### Scenario: Published snapshot freezes self-contained MCP configuration
+- **WHEN** a publication record is created for an Agent with MCP bindings
+- **THEN** the snapshot stores each binding's reconstructable MCP connection configuration with encrypted direct credentials, namespace, timeout, and original-name allowlist, and does not store plaintext credentials or runtime objects
+

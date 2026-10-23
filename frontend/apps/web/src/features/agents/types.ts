@@ -51,12 +51,13 @@ export interface Agent {
   agent_config: AgentConfig
   prompt: AgentPrompt
   tool_ids: string[]
-  mcp_ids: string[]
   mcp_bindings?: McpBinding[]
   skill_ids: string[]
   created_at: number
   updated_at: number
   published_version?: string | null
+  published_name?: string | null
+  published_version_number?: number | null
 }
 
 export interface AgentVersion {
@@ -65,6 +66,7 @@ export interface AgentVersion {
   version: number
   published_by: string
   published_at: number
+  release_note: string | null
   snapshot: Record<string, unknown>
 }
 
@@ -74,7 +76,7 @@ export interface AgentVersionListResponse {
 }
 
 export interface AgentPublishRequest {
-  description?: string | null
+  release_note?: string | null
 }
 
 export type AgentPublishResponse = AgentVersion
@@ -99,7 +101,6 @@ export interface AgentValues {
   agent_config: AgentConfig
   prompt: AgentPrompt
   tool_ids: string[]
-  mcp_ids: string[]
   mcp_bindings: McpBinding[]
   skill_ids: string[]
 }
@@ -113,7 +114,6 @@ export type AgentMutationValues = {
   agent_config?: AgentConfig
   prompt?: AgentPrompt | null
   tool_ids?: string[]
-  mcp_ids?: string[]
   mcp_bindings?: McpBinding[]
   skill_ids?: string[]
 }

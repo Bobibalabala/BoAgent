@@ -103,7 +103,6 @@ class AgentService:
             else legacy_mcp_bindings(mcp_ids or [])
         )
         await self._validate_mcp_bindings(normalized_bindings)
-        legacy_ids = [str(item['mcp_id']) for item in normalized_bindings]
         tools = await self._tool_snapshots(list(tool_ids))
         timestamp = now_ms()
         agent = AgentORM(
@@ -120,7 +119,6 @@ class AgentService:
             agent_config=normalize_agent_config(agent_config),
             prompt=dict(prompt or {'system': None, 'developer': None}),
             tool_ids=list(tool_ids),
-            mcp_ids=legacy_ids,
             mcp_bindings=normalized_bindings,
             skill_ids=list(skill_ids or []),
             created_at=timestamp,
@@ -160,7 +158,6 @@ class AgentService:
             'agent_config',
             'prompt',
             'tool_ids',
-            'mcp_ids',
             'mcp_bindings',
             'skill_ids',
         ):
@@ -176,9 +173,7 @@ class AgentService:
             elif field == 'prompt':
                 value = dict(value or {'system': None, 'developer': None})
             elif field == 'mcp_bindings':
-                value = normalize_mcp_bindings(value)
-            elif field == 'mcp_ids':
-                value = [str(item['mcp_id']) for item in normalized_bindings]
+                value = normalized_bindings
             elif field in {'tool_ids', 'skill_ids'}:
                 value = list(value)
             elif field == 'name':
@@ -189,9 +184,6 @@ class AgentService:
                 value = value.strip()
             setattr(agent, field, value)
         agent.mcp_bindings = normalized_bindings
-        agent.mcp_ids = [str(item['mcp_id']) for item in normalized_bindings]
-        agent.mcp_bindings = normalized_bindings
-        agent.mcp_ids = [str(item['mcp_id']) for item in normalized_bindings]
         agent.status = 'draft'
         agent.updated_at = now_ms()
         model = await self._get_model(agent.model_id)
@@ -269,7 +261,6 @@ class AgentService:
             agent_config=normalize_agent_config(source.agent_config or {}),
             prompt=dict(source.prompt or {}),
             tool_ids=list(source.tool_ids or []),
-            mcp_ids=[str(item['mcp_id']) for item in agent_mcp_bindings(source)],
             mcp_bindings=agent_mcp_bindings(source),
             skill_ids=list(source.skill_ids or []),
             created_at=timestamp,

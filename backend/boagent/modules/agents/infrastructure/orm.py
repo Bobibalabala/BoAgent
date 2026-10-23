@@ -76,7 +76,6 @@ class AgentORM(Base):
         default=list,
         nullable=False,
     )
-    mcp_ids: Mapped[list[str] | None] = mapped_column(JSON, default=list, nullable=True)
     skill_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     created_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
     updated_at: Mapped[int] = mapped_column(BigInteger, nullable=False)

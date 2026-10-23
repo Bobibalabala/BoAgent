@@ -32,7 +32,7 @@ async def test_create_agent_forces_owner_and_draft(
             agent_config={'max_iterations': 10},
             prompt={'system': 'prompt', 'developer': None},
             tool_ids=['tool.one'],
-            mcp_ids=[],
+            mcp_bindings=[],
             skill_ids=[],
         )
 
@@ -109,7 +109,7 @@ async def test_create_rejects_unavailable_tool_before_saving_agent(
                 agent_config={},
                 prompt={},
                 tool_ids=['tool.unavailable'],
-                mcp_ids=[],
+                mcp_bindings=[],
                 skill_ids=[],
             )
 
@@ -258,7 +258,7 @@ def _agent(
         agent_config={},
         prompt={'system': None, 'developer': None},
         tool_ids=[],
-        mcp_ids=[],
+        mcp_bindings=[],
         skill_ids=[],
         created_at=1,
         updated_at=1,

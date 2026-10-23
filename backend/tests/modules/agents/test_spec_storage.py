@@ -160,7 +160,7 @@ def _agent() -> AgentORM:
         agent_config={},
         prompt={'system': None, 'developer': None},
         tool_ids=None,
-        mcp_ids=None,
+        mcp_bindings=[],
         skill_ids=None,
         created_at=1,
         updated_at=1,

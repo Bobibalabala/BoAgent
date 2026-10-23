@@ -111,8 +111,8 @@ def _stream_response(
     published_version_id: str | None = None,
 ) -> StreamingResponse:
     async def events() -> AsyncIterator[str]:
-        turn, spec, messages = (
-            await turn_service.create_published_context(
+        if mode == 'stream' and db_session is not None:
+            turn, spec, messages, workspace = await turn_service.create_published_context(
                 db_session=db_session,
                 owner_id=user_id or '',
                 agent_id=agent_id,
@@ -122,16 +122,16 @@ def _stream_response(
                 session_id=data.session_id,
                 turn_id=data.turn_id,
             )
-            if mode == 'stream' and db_session is not None
-            else turn_service.create_context(
+        else:
+            turn, spec, messages, workspace = turn_service.create_context(
                 agent_id=agent_id,
                 spec_path=spec_path,
                 message=data.message,
                 session_id=data.session_id,
                 turn_id=data.turn_id,
                 mode=mode,
+                owner_id=user_id,
             )
-        )
         seq = 0
         answer_text = ''
         tool_calls: dict[str, dict[str, Any]] = {}
@@ -154,7 +154,11 @@ def _stream_response(
             )
 
         try:
-            assembly = turn_service.assemble(spec)
+            assembly = (
+                turn_service.assemble(spec, workspace=workspace)
+                if workspace is not None
+                else turn_service.assemble(spec)
+            )
             yield encode(
                 'turn.started',
                 {

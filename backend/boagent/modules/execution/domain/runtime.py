@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Any
 
+from boagent.core.aicore.workspace.protocol import WorkspaceRuntime
+
 from boagent.core.aicore.agent import AgentRuntime
 from boagent.core.aicore.mcp import MCPRuntime
 from boagent.core.aicore.model.protocol import LangChainModel
@@ -18,6 +20,7 @@ class AgentAssembly:
     model: LangChainModel
     runtime: AgentRuntime
     mcp_runtimes: tuple[MCPRuntime, ...] = ()
+    workspace: WorkspaceRuntime | None = None
 
     async def aclose(self) -> None:
         """释放本次装配创建的 MCP 连接。"""

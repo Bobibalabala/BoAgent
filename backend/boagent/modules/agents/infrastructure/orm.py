@@ -38,6 +38,12 @@ class AgentORM(Base):
         server_default='1',
         nullable=False,
     )
+    workspace_enabled: Mapped[int] = mapped_column(
+        SmallInteger,
+        default=1,
+        server_default='1',
+        nullable=False,
+    )
     agent_type: Mapped[str] = mapped_column(
         String(20),
         default='react',

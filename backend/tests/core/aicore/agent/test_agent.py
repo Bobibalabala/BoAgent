@@ -1,6 +1,7 @@
 """AICore Agent Creator 测试。"""
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,6 +12,8 @@ from boagent.core.aicore.agent import AgentRegistry
 from boagent.core.aicore.agent import AgentType
 from boagent.core.aicore.agent import UnsupportedAgentTypeError
 from boagent.core.aicore.agent import get_creator
+from boagent.core.aicore.workspace import LocalWorkspace
+from boagent.modules.execution.infrastructure.workspace import WorkspacePathResolver
 
 
 def test_agent_type_contains_platform_behavior_types() -> None:
@@ -77,6 +80,66 @@ def test_planning_creator_delegates_to_deepagents_factory(
         'tools': tools,
         'system_prompt': 'planner',
     }
+
+
+def test_react_creator_with_workspace_calls_only_agent_factory(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    captured: dict[str, Any] = {}
+    expected = object()
+
+    def fake_create_agent(**kwargs: Any) -> object:
+        captured.update(kwargs)
+        return expected
+
+    monkeypatch.setattr('boagent.core.aicore.agent.factory.create_agent', fake_create_agent)
+    workspace = LocalWorkspace(tmp_path)
+    result = get_creator('react')(model=object(), tools=[], workspace=workspace)
+
+    assert result is expected
+    assert len(captured['tools']) == 6
+    assert all(tool.name.startswith('workspace_') for tool in captured['tools'])
+
+
+def test_planning_creator_replaces_workspace_filesystem_tools(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    captured: dict[str, Any] = {}
+    expected = object()
+
+    def fake_create_deep_agent(**kwargs: Any) -> object:
+        captured.update(kwargs)
+        return expected
+
+    monkeypatch.setattr(
+        'boagent.core.aicore.agent.factory.create_deep_agent',
+        fake_create_deep_agent,
+    )
+    workspace = LocalWorkspace(tmp_path)
+    result = get_creator('planning')(model=object(), tools=[], workspace=workspace)
+
+    assert result is expected
+    assert {tool.name for tool in captured['middleware'][0].tools} == {
+        'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep',
+    }
+    assert not {'delete', 'execute'} & {tool.name for tool in captured['middleware'][0].tools}
+
+
+def test_planning_creator_rejects_compiled_subagent_with_workspace(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(AgentInitializationError, match='failed to initialize planning agent'):
+        get_creator('planning')(
+            model=object(),
+            workspace=LocalWorkspace(tmp_path),
+            subagents=[{
+                'name': 'compiled',
+                'description': 'compiled graph',
+                'runnable': object(),
+            }],
+        )
 
 
 def test_registry_rejects_unknown_agent_type() -> None:

@@ -40,7 +40,7 @@ class FakeRuntime:
 
 
 class FakeTurnService:
-    def create_context(self, **kwargs: Any) -> tuple[Any, dict[str, Any], tuple[Any, ...]]:
+    def create_context(self, **kwargs: Any) -> tuple[Any, dict[str, Any], tuple[Any, ...], Any]:
         return (
             TurnContext(
                 session_id='session.one',
@@ -58,6 +58,7 @@ class FakeTurnService:
                 },
             },
             (),
+            None,
         )
 
     def assemble(self, spec: dict[str, Any]) -> AgentAssembly:

@@ -17,6 +17,7 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
     agent.enabled = 0
     agent.status = 'archived'
     agent.owner_id = 'owner.secret'
+    agent.workspace_enabled = 0
     model = _model()
 
     storage = AgentSpecStorage(tmp_path)
@@ -41,6 +42,7 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
         },
         'prompt': {'system': None, 'developer': None},
         'agent_config': {'context': {'history_turns': 10}},
+        'workspace_enabled': False,
         'tools': [],
         'mcps': [],
         'skills': [],

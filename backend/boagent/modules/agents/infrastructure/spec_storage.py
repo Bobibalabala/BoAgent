@@ -161,6 +161,7 @@ class AgentSpecStorage:
                 'developer': prompt.get('developer'),
             },
             'agent_config': normalize_agent_config(snapshot.get('agent_config')),
+            'workspace_enabled': bool(snapshot.get('workspace_enabled', True)),
             'tools': list(snapshot.get('tools') or []),
             'mcps': list(snapshot.get('mcps') or snapshot.get('mcp_bindings') or []),
             'skills': [],
@@ -183,6 +184,9 @@ class AgentSpecStorage:
             'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
             'tool_ids': list(agent.tool_ids or []),
             'mcp_bindings': agent_mcp_bindings(agent),
+            'workspace_enabled': bool(
+                1 if getattr(agent, 'workspace_enabled', None) is None else agent.workspace_enabled
+            ),
         }
         if tools is not None:
             payload['tools'] = list(tools)
@@ -222,6 +226,9 @@ class AgentSpecStorage:
                 'developer': prompt.get('developer'),
             },
             'agent_config': normalize_agent_config(agent.agent_config),
+            'workspace_enabled': bool(
+                1 if getattr(agent, 'workspace_enabled', None) is None else agent.workspace_enabled
+            ),
             'tools': list(tools or []),
             'mcps': agent_mcp_bindings(agent),
             'skills': [],

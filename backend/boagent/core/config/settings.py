@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # Agent 运行时 spec 文件目录（相对路径相对于进程当前工作目录）
     ai_dir: str = '.data'
 
+    # Session workspace 目录名，可通过 WORKSPACE_DIR / WORKSPACE_DEBUG_DIR 覆盖
+    workspace_dir: str = 'workspaces'
+    workspace_debug_dir: str = 'workspaces_debug'
+
     # 对象存储配置
     storage_type: str = 's3'
     s3_endpoint: str = 'http://localhost:9000'

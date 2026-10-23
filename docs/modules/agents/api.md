@@ -62,4 +62,4 @@ Agent 创建和更新请求中的 `tool_ids` 是编辑态绑定事实来源，�
 - Draft spec 从当前 Agent 编辑记录和当前工具目录构建；published spec 从不可变发布快照构建。
 - 模型密钥在 spec 中仍为加密密文；工具凭据明文不得写入 spec、API 响应或日志。
 
-创建和更新 body 包括 `name`、`description`、`agent_type`、`model_id`、`model_config`、`agent_config`、`prompt` 和资源 ID 列表。服务端管理 status、enabled、published_version、owner 与时间字段。
+创建和更新 body 包括 `name`、`description`、`agent_type`、`workspace_enabled`、`model_id`、`model_config`、`agent_config`、`prompt` 和资源 ID 列表。`workspace_enabled` 默认 `true`，关闭后发布执行不创建或暴露 Session workspace。服务端管理 status、enabled、published_version、owner 与时间字段。发布 snapshot 固定 workspace 配置；旧 snapshot 缺少该字段时按 `true` 兼容。

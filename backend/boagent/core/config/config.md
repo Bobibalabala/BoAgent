@@ -76,10 +76,13 @@ backend/
 | `core/security/jwt.py` | `jwt_secret`、`jwt_expire_minutes` |
 | `core/security/crypto.py` | `crypto_key` |
 | `modules/agents/infrastructure/spec_storage.py` | `ai_dir` |
+| `modules/execution/infrastructure/workspace.py` | `ai_dir`, `workspace_dir`, `workspace_debug_dir` |
 | `core/clients/redis.py` | `redis_url` |
 | `core/clients/s3.py` | `s3_*` |
 
 业务模块一般不直接读 Settings。测试连 SQLite：测例里覆盖 `database_url`，不要在 `session.py` 写 `if test`。
+
+`WORKSPACE_DIR` 和 `WORKSPACE_DEBUG_DIR` 是相对于 `AI_DIR` 的安全目录名，默认分别为 `workspaces` 和 `workspaces_debug`；修改环境变量后需要重启应用。
 
 ## 不放进去的
 

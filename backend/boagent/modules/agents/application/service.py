@@ -94,6 +94,7 @@ class AgentService:
         mcp_bindings: list[dict[str, Any]] | None = None,
         mcp_ids: list[str] | None = None,
         skill_ids: list[str] | None = None,
+        workspace_enabled: bool = True,
     ) -> AgentORM:
         """创建当前用户拥有的草稿 Agent。"""
         normalized_bindings = (
@@ -112,6 +113,7 @@ class AgentService:
             description=description.strip() if description else None,
             status='draft',
             enabled=1,
+            workspace_enabled=int(workspace_enabled),
             agent_type=agent_type,
             model_id=model_id,
             model_config=dict(model_config),
@@ -152,6 +154,7 @@ class AgentService:
             'name',
             'description',
             'agent_type',
+            'workspace_enabled',
             'model_id',
             'model_config',
             'agent_config',
@@ -180,6 +183,8 @@ class AgentService:
                 value = list(value)
             elif field == 'name':
                 value = value.strip()
+            elif field == 'workspace_enabled':
+                value = int(bool(value))
             elif field == 'description' and value:
                 value = value.strip()
             setattr(agent, field, value)
@@ -257,6 +262,7 @@ class AgentService:
             description=source.description,
             status='draft',
             enabled=1,
+            workspace_enabled=int(getattr(source, 'workspace_enabled', 1)),
             agent_type=source.agent_type,
             model_id=source.model_id,
             model_config=dict(source.model_config or {}),
@@ -492,6 +498,7 @@ class AgentService:
             'name',
             'description',
             'agent_type',
+            'workspace_enabled',
             'model_id',
             'model_config',
             'agent_config',
@@ -508,6 +515,8 @@ class AgentService:
                         if field == 'tool_ids'
                         else dict(value or {})
                     )
+                elif field == 'workspace_enabled':
+                    value = int(bool(value))
                 setattr(agent, field, value)
         agent.status = 'draft'
         agent.updated_at = now_ms()

@@ -15,6 +15,7 @@
 | `description` | VARCHAR(500) | NULL | Agent 描述 |
 | `status` | VARCHAR(20) | NOT NULL | `draft`、`published`、`archived`；编辑或回滚后为 `draft` |
 | `enabled` | SMALLINT | NOT NULL | 启用开关，`1` 表示允许 stream，`0` 表示禁止 stream |
+| `workspace_enabled` | SMALLINT | NOT NULL | Session workspace 能力开关，`1` 表示发布执行暴露文件工具；旧记录缺失时按启用处理 |
 | `published_version` | VARCHAR(32) | NULL | 最新成功生成 published spec 的发布记录 `version_id` |
 | `agent_type` | VARCHAR(20) | NOT NULL | `react` 或 `planning` |
 | `model_id` | VARCHAR(32) | NULL | 模型目录 ID；草稿阶段允许为空 |

@@ -25,6 +25,7 @@ class AgentCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
     agent_type: AgentType = 'react'
+    workspace_enabled: bool = True
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] = Field(default_factory=dict, alias='model_config')
     agent_config: dict[str, Any] = Field(default_factory=lambda: {
@@ -49,6 +50,7 @@ class AgentUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
     agent_type: AgentType | None = None
+    workspace_enabled: bool | None = None
     model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] | None = Field(default=None, alias='model_config')
     agent_config: dict[str, Any] | None = Field(default=None)
@@ -105,6 +107,7 @@ class AgentResponse(BaseModel):
     description: str | None
     status: AgentStatus
     enabled: bool
+    workspace_enabled: bool
     published_version: str | None
     agent_type: AgentType
     model_id: str | None
@@ -127,6 +130,9 @@ def agent_to_response(agent: Any) -> AgentResponse:
         description=agent.description,
         status=agent.status,
         enabled=bool(agent.enabled),
+        workspace_enabled=bool(
+            1 if getattr(agent, 'workspace_enabled', None) is None else agent.workspace_enabled
+        ),
         published_version=agent.published_version,
         agent_type=agent.agent_type,
         model_id=agent.model_id,

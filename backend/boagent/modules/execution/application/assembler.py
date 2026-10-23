@@ -18,6 +18,7 @@ from boagent.core.aicore.tool import HttpApiToolConfig
 from boagent.core.aicore.tool import create_builtin_tool
 from boagent.core.aicore.tool import create_http_tool
 from boagent.core.aicore.tool import to_langchain_tool
+from boagent.core.aicore.workspace import WorkspaceRuntime
 from boagent.core.security.crypto import decrypt
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.errors import UnsupportedResourceError
@@ -51,6 +52,7 @@ class AgentAssembler:
         spec: Mapping[str, Any],
         *,
         extra_tools: list[Any] | None = None,
+        workspace: WorkspaceRuntime | None = None,
     ) -> AgentAssembly:
         """创建 chat 模型并由 AICore Creator 创建 AgentRuntime。"""
         agent_info = spec['agent_info']
@@ -93,7 +95,8 @@ class AgentAssembler:
             if extra_tools:
                 tools.extend(extra_tools)
             creator = self._agent_creator_resolver(agent_type.strip())
-            runtime = creator(model=model, tools=tools)
+            creator_options = {'workspace': workspace} if workspace is not None else {}
+            runtime = creator(model=model, tools=tools, **creator_options)
         except RuntimeConfigurationError:
             raise
         except Exception as exc:
@@ -104,15 +107,21 @@ class AgentAssembler:
             version=str(agent_info.get('version', 'draft')),
             model=model,
             runtime=runtime,
+            workspace=workspace,
         )
 
-    async def aassemble(self, spec: Mapping[str, Any]) -> AgentAssembly:
+    async def aassemble(
+        self,
+        spec: Mapping[str, Any],
+        *,
+        workspace: WorkspaceRuntime | None = None,
+    ) -> AgentAssembly:
         """异步装配 MCP 工具并创建 Agent Runtime。"""
         mcps = spec.get('mcps') or []
         if not isinstance(mcps, list):
             raise UnsupportedResourceError('mcp spec must be an array')
         if not mcps:
-            return self.assemble(spec)
+            return self.assemble(spec, workspace=workspace)
         runtimes: list[MCPRuntime] = []
         try:
             mcp_tools: list[Any] = []
@@ -126,7 +135,7 @@ class AgentAssembler:
                 mcp_tools.extend(await runtime.aget_tools(allowed_tools=allowed))
             plain_spec = dict(spec)
             plain_spec['mcps'] = []
-            assembly = self.assemble(plain_spec, extra_tools=mcp_tools)
+            assembly = self.assemble(plain_spec, extra_tools=mcp_tools, workspace=workspace)
             return AgentAssembly(
                 agent_id=assembly.agent_id,
                 agent_type=assembly.agent_type,
@@ -134,6 +143,7 @@ class AgentAssembler:
                 model=assembly.model,
                 runtime=assembly.runtime,
                 mcp_runtimes=tuple(runtimes),
+                workspace=workspace,
             )
         except (RuntimeConfigurationError, UnsupportedResourceError):
             for runtime in reversed(runtimes):

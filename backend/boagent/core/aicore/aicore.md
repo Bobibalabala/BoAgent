@@ -102,7 +102,7 @@ AgentRegistry.get(agent_type) → AgentCreator callable
         └── creator(model=..., tools=..., **options) → framework Agent instance
 ```
 
-`react` 默认使用 `langchain.agents.create_agent`；`planning` 使用 DeepAgents 的 `create_deep_agent`。AICore 暴露 Creator callable，不返回空的类型描述对象。后续装配层准备好模型、工具和创建选项后调用该 callable；实际 Agent 实例不由 Registry 缓存。本模块不驱动实例，也不定义 `ExecutionContext`、平台事件、审批、checkpoint 或暂停恢复协议。
+`react` 默认使用 `langchain.agents.create_agent`；`planning` 使用 DeepAgents 的 `create_deep_agent`。所有框架 Agent factory 调用只能出现在本目录的 Agent Creator 实现中；workspace 等能力模块只能提供工具、中间件或 backend，不创建 Agent runtime。AICore 暴露 Creator callable，不返回空的类型描述对象。后续装配层准备好模型、工具和创建选项后调用该 callable；实际 Agent 实例不由 Registry 缓存。本模块不驱动实例，也不定义 `ExecutionContext`、平台事件、审批、checkpoint 或暂停恢复协议。
 
 
 
@@ -234,7 +234,7 @@ ExecutionService
 | 选择本轮需要历史、记忆和工作区 | `modules/execution` |
 | 将 provider 配置变成模型实例 | `core/aicore` |
 | 将工具配置变成 ToolRuntime | `core/aicore` |
-| 将 `agent_type` 解析为 AgentCreator callable；由调用方提供运行时依赖创建 Agent | `core/aicore` |
+| 将 `agent_type` 解析为 AgentCreator callable；在 Agent Creator 中唯一调用框架 Agent factory | `core/aicore/agent` |
 | 检查租户、用户和 Agent 权限 | 业务模块 / `execution` |
 | 组装 `ExecutionContext` | `modules/execution` |
 | 驱动一轮、流式发送、保存结果 | `modules/execution` |

@@ -2,6 +2,7 @@
 
 import pytest
 from langchain_core.tools import StructuredTool
+from langchain_core.tools import ToolException
 from pydantic import BaseModel
 from pydantic import Field
 
@@ -181,6 +182,56 @@ async def test_default_exposes_all_tools_with_namespace() -> None:
     assert [tool.description for tool in tools] == ['search description', 'read description']
     assert await tools[0].ainvoke({'query': 'agent'}) == 'search:agent'
     assert adapter.list_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_tool_failure_returns_mcp_unavailable_message() -> None:
+    async def fail(query: str) -> str:
+        raise ToolException('server stopped')
+
+    adapter = FakeAdapter([StructuredTool.from_function(
+        coroutine=fail,
+        name='search',
+        description='search description',
+        args_schema=SearchInput,
+    )])
+    runtime = MCPRuntime(
+        MCPConfig(
+            mcp_id='docs',
+            transport='sse',
+            url='https://example.com/mcp',
+            tool_namespace='docs',
+        ),
+        adapter,
+    )
+
+    [tool] = await runtime.aget_tools()
+    result = await tool.ainvoke({'query': 'agent'})
+
+    assert 'MCP server \'docs\' is temporarily unavailable' in result
+    assert 'continue without this tool' in result
+
+
+@pytest.mark.asyncio
+async def test_tool_runtime_error_returns_mcp_unavailable_message() -> None:
+    """MCP 工具执行异常时返回可继续处理的工具结果。"""
+    async def fail(query: str) -> str:
+        raise RuntimeError('server stopped')
+
+    adapter = FakeAdapter([StructuredTool.from_function(
+        coroutine=fail,
+        name='search',
+        description='search description',
+        args_schema=SearchInput,
+    )])
+    runtime = MCPRuntime(
+        MCPConfig(mcp_id='docs', transport='sse', url='https://example.com/mcp'),
+        adapter,
+    )
+
+    [tool] = await runtime.aget_tools()
+    result = await tool.ainvoke({'query': 'agent'})
+    assert 'MCP server \'docs\' is temporarily unavailable' in result
 
 
 @pytest.mark.asyncio

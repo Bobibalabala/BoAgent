@@ -1,5 +1,6 @@
 """装配 runtime spec 对应的 Model 和 AgentRuntime。"""
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -10,10 +11,12 @@ from boagent.core.aicore.model import ModelConfig
 from boagent.core.aicore.model import ThinkingConfig
 from boagent.core.aicore.model import create as create_model
 from boagent.core.aicore.mcp import MCPConfig
+from boagent.core.aicore.mcp import MCPConnectionError
+from boagent.core.aicore.mcp import MCPError
 from boagent.core.aicore.mcp import MCPFactory
+from boagent.core.aicore.mcp import MCPResourceError
 from boagent.core.aicore.mcp import MCPRuntime
 from boagent.core.aicore.mcp import MCPTransport
-from boagent.core.aicore.mcp import MCPError
 from boagent.core.aicore.tool import HttpApiToolConfig
 from boagent.core.aicore.tool import create_builtin_tool
 from boagent.core.aicore.tool import create_http_tool
@@ -23,6 +26,9 @@ from boagent.core.security.crypto import decrypt
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.errors import UnsupportedResourceError
 from boagent.modules.execution.domain.runtime import AgentAssembly
+
+
+logger = logging.getLogger(__name__)
 
 
 def _is_secret_header(key: str) -> bool:
@@ -129,10 +135,36 @@ class AgentAssembler:
                 if not isinstance(mcp_spec, Mapping):
                     raise UnsupportedResourceError('mcp spec must be an object')
                 config = self._mcp_config(mcp_spec)
-                runtime = MCPFactory().create(config, auth=self._mcp_auth(mcp_spec))
-                runtimes.append(runtime)
                 allowed = mcp_spec.get('allowed_tools', ['*'])
-                mcp_tools.extend(await runtime.aget_tools(allowed_tools=allowed))
+                runtime: MCPRuntime | None = None
+                try:
+                    runtime = MCPFactory().create(
+                        config,
+                        auth=self._mcp_auth(mcp_spec),
+                    )
+                    tools = await runtime.aget_tools(allowed_tools=allowed)
+                except MCPConnectionError as exc:
+                    logger.warning(
+                        'MCP %r is unavailable; skipping its tools (%s)',
+                        config.mcp_id,
+                        type(exc).__name__,
+                    )
+                    if runtime is not None:
+                        try:
+                            await runtime.aclose()
+                        except MCPResourceError as close_exc:
+                            logger.warning(
+                                'Failed to close unavailable MCP %r (%s)',
+                                config.mcp_id,
+                                type(close_exc).__name__,
+                            )
+                    continue
+                except MCPError:
+                    if runtime is not None:
+                        await runtime.aclose()
+                    raise
+                runtimes.append(runtime)
+                mcp_tools.extend(tools)
             plain_spec = dict(spec)
             plain_spec['mcps'] = []
             assembly = self.assemble(plain_spec, extra_tools=mcp_tools, workspace=workspace)

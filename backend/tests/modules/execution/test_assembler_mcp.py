@@ -218,6 +218,98 @@ async def test_aassemble_materializes_and_filters_mcp_tools(monkeypatch: pytest.
 
 
 @pytest.mark.asyncio
+async def test_aassemble_skips_unavailable_mcp_and_keeps_agent_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MCP 离线时关闭其 runtime，并继续创建不带该工具的 Agent。"""
+    runtime = FakeRuntime()
+    assembler = _assembler(runtime)
+    adapter = FakeMCPAdapter([_tool('search')])
+    adapter.error = RuntimeError('offline')
+    monkeypatch.setattr(
+        'boagent.modules.execution.application.assembler.MCPFactory.create',
+        lambda factory, config, auth=None: MCPRuntime(config, adapter),
+    )
+
+    assembly = await assembler.aassemble(_spec([{
+        'mcp_id': 'offline-docs',
+        'allowed_tools': ['*'],
+        'config': {
+            'transport': 'streamable_http',
+            'tool_namespace': 'docs',
+            'url': 'https://example.com/mcp',
+            'headers': {},
+            'auth_config': {},
+            'timeout': 30,
+        },
+    }]))
+
+    assert assembly.mcp_runtimes == ()
+    assert runtime.bound_tools == []
+    assert adapter.entered == 1
+    assert adapter.closed == 1
+    await assembly.aclose()
+
+
+@pytest.mark.asyncio
+async def test_aassemble_keeps_available_mcp_when_another_is_offline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """单个 MCP 离线不影响其它 MCP 工具绑定。"""
+    runtime = FakeRuntime()
+    assembler = _assembler(runtime)
+    offline_adapter = FakeMCPAdapter([_tool('offline')])
+    offline_adapter.error = RuntimeError('offline')
+    available_adapter = FakeMCPAdapter([_tool('search')])
+    adapters = {
+        'offline-docs': offline_adapter,
+        'available-docs': available_adapter,
+    }
+    monkeypatch.setattr(
+        'boagent.modules.execution.application.assembler.MCPFactory.create',
+        lambda factory, config, auth=None: MCPRuntime(
+            config,
+            adapters[config.mcp_id],
+        ),
+    )
+
+    assembly = await assembler.aassemble(_spec([
+        {
+            'mcp_id': 'offline-docs',
+            'allowed_tools': ['*'],
+            'config': {
+                'transport': 'streamable_http',
+                'tool_namespace': 'offline',
+                'url': 'https://offline.example/mcp',
+                'headers': {},
+                'auth_config': {},
+                'timeout': 30,
+            },
+        },
+        {
+            'mcp_id': 'available-docs',
+            'allowed_tools': ['search'],
+            'config': {
+                'transport': 'streamable_http',
+                'tool_namespace': 'docs',
+                'url': 'https://available.example/mcp',
+                'headers': {},
+                'auth_config': {},
+                'timeout': 30,
+            },
+        },
+    ]))
+
+    assert [tool.name for tool in runtime.bound_tools] == ['docs_search']
+    assert len(assembly.mcp_runtimes) == 1
+    assert assembly.mcp_runtimes[0].config.mcp_id == 'available-docs'
+    assert offline_adapter.closed == 1
+    assert available_adapter.entered == 1
+    await assembly.aclose()
+    assert available_adapter.closed == 1
+
+
+@pytest.mark.asyncio
 async def test_aassemble_rejects_stale_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
     """白名单工具被下线 → MCPToolSelectionError → RuntimeConfigurationError。"""
     runtime = FakeRuntime()
@@ -283,8 +375,8 @@ async def test_aassemble_closes_runtimes_on_success_and_failure(
         'boagent.modules.execution.application.assembler.MCPFactory.create',
         lambda factory, config, auth=None: MCPRuntime(config, fail_adapter),
     )
-    with pytest.raises((RuntimeConfigurationError,)):
-        await assembler.aassemble(spec)
+    assembly = await assembler.aassemble(spec)
+    assert assembly.mcp_runtimes == ()
     assert fail_adapter.closed == 1
 
 

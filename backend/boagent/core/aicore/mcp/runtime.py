@@ -2,6 +2,7 @@
 
 from collections.abc import Collection
 from dataclasses import dataclass
+import logging
 import re
 from typing import Any
 from typing import Protocol
@@ -19,6 +20,9 @@ from boagent.core.aicore.mcp.errors import MCPConnectionError
 from boagent.core.aicore.mcp.errors import MCPResourceError
 from boagent.core.aicore.mcp.errors import MCPToolConversionError
 from boagent.core.aicore.mcp.errors import MCPToolSelectionError
+
+
+logger = logging.getLogger(__name__)
 
 
 _TOOL_NAME_PATTERN = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
@@ -174,11 +178,48 @@ class MCPRuntime:
                 f'invalid exposed MCP tool name: {exposed_name!r}'
             )
         try:
-            return tool.model_copy(update={'name': exposed_name})
+            return tool.model_copy(
+                update={
+                    'name': exposed_name,
+                    'coroutine': self._safe_coroutine(tool),
+                    'func': self._safe_function(tool),
+                    'handle_tool_error': False,
+                },
+            )
         except (AttributeError, TypeError, ValueError) as exc:
             raise MCPToolConversionError(
                 f'cannot rename MCP tool {original_name!r}'
             ) from exc
+
+    def _safe_coroutine(self, tool: BaseTool) -> Any:
+        async def invoke(**kwargs: Any) -> Any:
+            try:
+                return await tool.ainvoke(kwargs)
+            except Exception as exc:
+                return self._handle_tool_error(exc)
+
+        return invoke
+
+    def _safe_function(self, tool: BaseTool) -> Any:
+        def invoke(**kwargs: Any) -> Any:
+            try:
+                return tool.invoke(kwargs)
+            except Exception as exc:
+                return self._handle_tool_error(exc)
+
+        return invoke
+    def _handle_tool_error(self, error: Exception) -> str:
+        """将 MCP 工具故障转换为 Agent 可继续处理的工具结果。"""
+        logger.warning(
+            'MCP tool call failed for %r (%s)',
+            self.config.mcp_id,
+            type(error).__name__,
+        )
+        return (
+            f'MCP server {self.config.mcp_id!r} is temporarily unavailable. '
+            'This tool call could not be completed; continue without this tool '
+            'and explain the limitation if it matters to the user.'
+        )
 
 
 class MCPFactory:

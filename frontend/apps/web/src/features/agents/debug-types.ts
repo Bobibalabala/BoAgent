@@ -4,6 +4,7 @@ export type DebugEventKind =
   | 'message.delta'
   | 'message.completed'
   | 'usage'
+  | 'tool.call.started'
   | 'tool.call.delta'
   | 'tool.call.completed'
   | 'tool.message'
@@ -16,6 +17,7 @@ export interface DebugEventData {
   agent_type?: string
   version?: string
   message_id?: string
+  run_id?: string
   role?: string
   content_delta?: string
   reasoning_delta?: string
@@ -35,6 +37,14 @@ export interface DebugEventData {
     tool_call_id?: string | null
     name?: string | null
   }
+  tool_call_deltas?: Array<{
+    call_id?: string
+    id?: string
+    name?: string
+    args?: string
+    arguments_delta?: string
+    index?: number
+  }>
   status?: string
   error_code?: string
   message_text?: string
@@ -79,6 +89,7 @@ export interface HumanDebugMessage {
 export interface AssistantDebugMessage {
   id: string
   kind: 'assistant'
+  messageId?: string
   turnId?: string
   content: string
   finishReason?: string | null
@@ -97,6 +108,7 @@ export interface ToolCallDebugMessage {
   id: string
   kind: 'tool-call'
   turnId?: string
+  messageId?: string
   callId: string
   index?: number
   name?: string

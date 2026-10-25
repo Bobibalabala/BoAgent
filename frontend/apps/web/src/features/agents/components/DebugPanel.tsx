@@ -35,7 +35,8 @@ function MessageItem({ message }: { message: DebugMessage }) {
     return <div className="flex justify-end"><div className="max-w-[88%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"><div className="mb-1 text-[11px] font-medium opacity-80">{messageLabel(message)}</div><p className="whitespace-pre-wrap break-words">{message.content}</p></div></div>
   }
   if (message.kind === 'assistant') {
-    return <div className="flex min-w-0 gap-2"><div className="mt-0.5 shrink-0 rounded-md bg-muted p-1.5"><Bot className="h-4 w-4" /></div><div className="min-w-0 flex-1 rounded-lg border bg-card px-3 py-2 text-sm"><div className="mb-1 text-[11px] font-medium text-muted-foreground">{messageLabel(message)}</div>{message.content && <MarkdownContent content={message.content} />}{message.finishReason && <p className="mt-2 text-[11px] text-muted-foreground">结束原因：{message.finishReason}</p>}</div></div>
+    if (!message.content) return null
+    return <div className="flex min-w-0 gap-2"><div className="mt-0.5 shrink-0 rounded-md bg-muted p-1.5"><Bot className="h-4 w-4" /></div><div className="min-w-0 flex-1 rounded-lg border bg-card px-3 py-2 text-sm"><div className="mb-1 text-[11px] font-medium text-muted-foreground">{messageLabel(message)}</div><MarkdownContent content={message.content} />{message.finishReason && message.finishReason !== 'stop' && <p className="mt-2 text-[11px] text-muted-foreground">结束原因：{message.finishReason}</p>}</div></div>
   }
   if (message.kind === 'reasoning') {
     const contentId = reasoningContentId(message.id)

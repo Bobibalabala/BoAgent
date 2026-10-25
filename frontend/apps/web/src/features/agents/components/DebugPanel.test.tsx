@@ -84,6 +84,20 @@ describe('DebugPanel', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('does not render empty assistant completion rows', () => {
+    session.messages = [{ id: 'model-run-1', kind: 'assistant', content: '', finishReason: 'stop', status: 'completed' }]
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    expect(screen.queryByText('Agent')).not.toBeInTheDocument()
+    expect(screen.queryByText('结束原因：stop')).not.toBeInTheDocument()
+  })
+
+  it('hides finish reasons that do not add information to assistant text', () => {
+    session.messages = [{ id: 'message-1', kind: 'assistant', content: '现在是 12:00', finishReason: 'stop', status: 'completed' }]
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    expect(screen.getByText('现在是 12:00')).toBeInTheDocument()
+    expect(screen.queryByText('结束原因：stop')).not.toBeInTheDocument()
+  })
+
   it('shows one loading tool row and expands completed details', async () => {
     const user = userEvent.setup()
     session.messages = [{ id: 'tool-call:call-1', kind: 'tool-call', callId: 'call-1', name: 'lookup', argumentsText: '{"city":"Shanghai"}', result: '20°C', status: 'completed' }]

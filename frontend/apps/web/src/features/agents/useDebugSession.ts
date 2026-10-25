@@ -18,10 +18,8 @@ function replaceMessage(messages: DebugMessage[], id: string, update: (message: 
   return messages.map((message) => message.id === id ? update(message) : message)
 }
 
-function insertToolMessage(messages: DebugMessage[], message: DebugMessage, turnId: string) {
-  const assistantIndex = messages.findIndex((item) => item.kind === 'assistant' && item.turnId === turnId)
-  if (assistantIndex < 0) return [...messages, message]
-  return [...messages.slice(0, assistantIndex), message, ...messages.slice(assistantIndex)]
+function insertMessageAtEnd(messages: DebugMessage[], message: DebugMessage) {
+  return [...messages, message]
 }
 function toolMessageId(turnId: string, callId: string) {
   return `tool-call:${turnId}:${callId}`
@@ -31,22 +29,48 @@ function sameTurn(message: DebugMessage, turnId: string) {
   return message.kind !== 'human' && message.turnId === turnId
 }
 
-function findToolMessage(messages: DebugMessage[], turnId: string, callId: string | undefined, index: number | undefined, name: string | undefined) {
+function isOpenTool(message: DebugMessage) {
+  return message.kind === 'tool-call' && (message.status === 'streaming' || message.status === 'running')
+}
+
+interface ToolCardLookup {
+  callId?: string
+  messageId?: string
+  index?: number
+  name?: string
+}
+
+/**
+ * 找到一次工具调用对应的唯一卡片。
+ *
+ * 真实流里 `tool_call_id` 并不可靠：LangChain 的 `on_tool_start` 不带 ID，
+ * 模型流的后续分块也只带参数片段、没有 ID 和工具名。因此按
+ * `call_id → 同一模型消息内的调用序号 → 唯一未完成调用` 依次收敛，
+ * 保证一次调用只有一张卡片。只要同名或未完成的候选多于一个就返回
+ * `undefined`，绝不猜测关联。
+ */
+function findToolCard(messages: DebugMessage[], turnId: string, { callId, messageId, index, name }: ToolCardLookup) {
   const turnMessages = messages.filter((message) => sameTurn(message, turnId))
   if (callId) {
     const exact = turnMessages.find((message) => message.kind === 'tool-call' && message.callId === callId)
     if (exact) return exact
   }
+  // 调用序号只在所属模型消息内唯一：一次工具执行前后的两次模型调用都从 0 开始。
   if (index !== undefined) {
-    const indexed = turnMessages.find((message) => message.kind === 'tool-call' && message.index === index)
+    const indexed = turnMessages.find((message) => message.kind === 'tool-call' && message.index === index && message.messageId === messageId)
     if (indexed) return indexed
+    // index 是模型调用批次内的唯一位置；找不到时不能并入另一个调用。
+    return undefined
   }
+  const open = turnMessages.filter(isOpenTool)
   if (name) {
-    const named = turnMessages.filter((message) => message.kind === 'tool-call' && message.name === name)
+    const named = open.filter((message) => message.kind === 'tool-call' && message.name === name)
     if (named.length === 1) return named[0]
+    if (named.length > 1) return undefined
+    const unnamed = open.filter((message) => message.kind === 'tool-call' && !message.name)
+    return unnamed.length === 1 ? unnamed[0] : undefined
   }
-  const pending = turnMessages.filter((message) => message.kind === 'tool-call' && (message.status === 'streaming' || message.status === 'running'))
-  return !callId && pending.length === 1 ? pending[0] : undefined
+  return open.length === 1 ? open[0] : undefined
 }
 
 export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): DebugState {
@@ -59,12 +83,43 @@ export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): D
     case 'turn.started':
       return { ...state, sessionId: state.sessionId ?? event.session_id, turnId: event.turn_id, isRunning: true, error: null }
     case 'message.started':
-      if (!messages.some((message) => message.id === assistantId)) messages = [...messages, { id: assistantId, kind: 'assistant', turnId, content: '', status: 'streaming' }]
       break
     case 'message.delta': {
       const delta = data.content_delta ?? ''
       const reasoning = data.reasoning_delta ?? ''
-      if (!messages.some((message) => message.id === assistantId)) messages = [...messages, { id: assistantId, kind: 'assistant', turnId, content: '', status: 'streaming' }]
+      const toolCallDeltas = data.tool_call_deltas ?? []
+      if (toolCallDeltas.length > 0 && !reasoning && !delta) {
+        for (const toolDelta of toolCallDeltas) {
+          const name = toolDelta.name
+          const argumentsText = textValue(toolDelta.arguments_delta ?? toolDelta.args)
+          const callId = toolDelta.call_id ?? toolDelta.id ?? (toolDelta.index !== undefined ? `${assistantId}:${toolDelta.index}` : undefined)
+          if (!callId) continue
+          const existing = findToolCard(messages, turnId, { callId, messageId: assistantId, index: toolDelta.index, name })
+          if (existing?.kind === 'tool-call') {
+          messages = replaceMessage(messages, existing.id, (message) => message.kind === 'tool-call' ? {
+            ...message,
+            messageId: message.messageId ?? assistantId,
+            name: message.name ?? name,
+            argumentsText: message.argumentsText + argumentsText,
+            status: 'streaming',
+            } : message)
+          } else {
+            messages = insertMessageAtEnd(messages, {
+              id: toolMessageId(turnId, callId),
+              kind: 'tool-call',
+              turnId,
+              messageId: assistantId,
+              callId,
+              index: toolDelta.index,
+              name,
+              argumentsText,
+              status: 'streaming',
+            })
+          }
+        }
+        break
+      }
+      if (!messages.some((message) => message.id === assistantId)) messages = [...messages, { id: assistantId, kind: 'assistant', messageId: assistantId, turnId, content: '', status: 'streaming' }]
       if (delta) messages = replaceMessage(messages, assistantId, (message) => message.kind === 'assistant' ? { ...message, content: message.content + delta, status: 'streaming' } : message)
       if (reasoning) {
         const reasoningId = `${assistantId}:reasoning`
@@ -73,101 +128,139 @@ export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): D
       }
       break
     }
-    case 'message.completed':
-      if (!messages.some((message) => message.id === assistantId)) messages = [...messages, { id: assistantId, kind: 'assistant', turnId, content: textValue(data.content), finishReason: data.finish_reason, status: 'completed' }]
-      else messages = replaceMessage(messages, assistantId, (message) => message.kind === 'assistant' ? { ...message, content: message.content || textValue(data.content), finishReason: data.finish_reason, status: 'completed' } : message)
+    case 'message.completed': {
+      const existing = messages.find((message) => message.id === assistantId)
+      const content = existing?.kind === 'assistant' ? existing.content : textValue(data.content)
+      if (!content) break
+      if (!existing) messages = [...messages, { id: assistantId, kind: 'assistant', messageId: assistantId, turnId, content, finishReason: data.finish_reason, status: 'completed' }]
+      else messages = replaceMessage(messages, assistantId, (message) => message.kind === 'assistant' ? { ...message, content: message.content || content, finishReason: data.finish_reason, status: 'completed' } : message)
       break
+    }
     case 'usage':
       usage = { input_tokens: data.input_tokens, output_tokens: data.output_tokens, total_tokens: data.total_tokens, reasoning_tokens: data.reasoning_tokens, final: data.final }
       break
-    case 'tool.call.delta': {
-      const callId = String(data.tool_call_id ?? data.call_id ?? `${event.turn_id}:${data.index ?? 0}`)
-      const delta = String(data.arguments_delta ?? '')
+    case 'tool.call.started': {
+      const rawCallId = data.tool_call_id ?? data.call_id
+      const callId = typeof rawCallId === 'string' && rawCallId ? rawCallId : undefined
       const name = typeof data.name === 'string' ? data.name : undefined
-      const matched = findToolMessage(messages, turnId, callId, data.index, name)
-      const id = matched?.id ?? toolMessageId(turnId, callId)
-      const existing = matched ?? messages.find((message) => message.id === id)
+      const messageId = typeof data.message_id === 'string' ? data.message_id : undefined
+      const existing = findToolCard(messages, turnId, { callId, messageId, index: data.index, name })
       if (existing?.kind === 'tool-call') {
+        // 保留卡片原本的 callId：后续结果事件按同一个 key 命中，不会新建第二张卡片。
         messages = replaceMessage(messages, existing.id, (message) => message.kind === 'tool-call' ? {
           ...message,
-          callId,
           name: message.name ?? name,
-          index: data.index,
+          messageId: message.messageId ?? messageId,
+          argumentsText: message.argumentsText || textValue(data.input),
+          status: 'running',
+        } : message)
+      } else if (callId || name) {
+        // 没有参数增量时（部分 provider 只在完整消息里给出调用），这张卡片就是
+        // 唯一的呈现入口，必须先把加载态显示出来。
+        const cardId = callId ?? `${turnId}:${messageId ?? 'tool'}:${name}`
+        messages = insertMessageAtEnd(messages, {
+          id: toolMessageId(turnId, cardId),
+          kind: 'tool-call',
+          turnId,
+          messageId,
+          callId: cardId,
+          name,
+          argumentsText: textValue(data.input),
+          status: 'running',
+        })
+      }
+      break
+    }
+    case 'tool.call.delta': {
+      const rawCallId = data.tool_call_id ?? data.call_id
+      const callId = typeof rawCallId === 'string' && rawCallId ? rawCallId : undefined
+      if (!callId && data.index === undefined) break
+      const delta = String(data.arguments_delta ?? '')
+      const name = typeof data.name === 'string' ? data.name : undefined
+      const matched = findToolCard(messages, turnId, { callId, messageId: assistantId, index: data.index, name })
+      const resolvedCallId = matched?.kind === 'tool-call' ? matched.callId : callId ?? `${assistantId}:${data.index ?? 0}`
+      const id = matched?.id ?? toolMessageId(turnId, resolvedCallId)
+      if (matched?.kind === 'tool-call') {
+        messages = replaceMessage(messages, matched.id, (message) => message.kind === 'tool-call' ? {
+          ...message,
+          messageId: message.messageId ?? assistantId,
+          name: message.name ?? name,
+          index: message.index ?? data.index,
           argumentsText: message.argumentsText + delta,
           status: 'streaming',
         } : message)
       } else {
-        messages = insertToolMessage(messages, {
+        messages = insertMessageAtEnd(messages, {
           id,
           kind: 'tool-call',
           turnId,
-          callId,
+          callId: resolvedCallId,
           name,
           index: data.index,
           argumentsText: delta,
           status: 'streaming',
-        }, turnId)
+        })
       }
       break
     }
     case 'tool.call.completed': {
-      const callId = String(data.tool_call_id ?? data.call_id ?? `${event.turn_id}:${data.index ?? 0}`)
+      const rawCallId = data.tool_call_id ?? data.call_id
+      const callId = typeof rawCallId === 'string' && rawCallId ? rawCallId : undefined
+      if (!callId && data.index === undefined) break
       const name = typeof data.name === 'string' ? data.name : undefined
-      const matched = findToolMessage(messages, turnId, callId, data.index, name)
-      const id = matched?.id ?? toolMessageId(turnId, callId)
+      const matched = findToolCard(messages, turnId, { callId, messageId: assistantId, index: data.index, name })
+      const resolvedCallId = matched?.kind === 'tool-call' ? matched.callId : callId ?? `${assistantId}:${data.index ?? 0}`
+      const id = matched?.id ?? toolMessageId(turnId, resolvedCallId)
       if (matched?.kind === 'tool-call') {
         messages = replaceMessage(messages, matched.id, (message) => message.kind === 'tool-call' ? {
           ...message,
-          callId,
           name: message.name ?? name,
-          index: data.index,
+          index: message.index ?? data.index,
           argumentsText: message.argumentsText || textValue(data.arguments),
           arguments: data.arguments,
           status: 'running',
         } : message)
       } else {
-        messages = insertToolMessage(messages, {
+        messages = insertMessageAtEnd(messages, {
           id,
           kind: 'tool-call',
           turnId,
-          callId,
+          callId: resolvedCallId,
           name,
           index: data.index,
           argumentsText: textValue(data.arguments),
           arguments: data.arguments,
           status: 'running',
-        }, turnId)
+        })
       }
       break
     }
     case 'tool.message': {
       const toolMessage = data.message
       const rawCallId = data.tool_call_id ?? data.call_id ?? toolMessage?.tool_call_id
-      const callId = typeof rawCallId === 'string' ? rawCallId : undefined
+      const callId = typeof rawCallId === 'string' && rawCallId ? rawCallId : undefined
       const name = typeof data.name === 'string' ? data.name : toolMessage?.name ?? undefined
-      const existing = findToolMessage(messages, turnId, callId, data.index, name)
-      const id = existing?.id ?? (callId ? toolMessageId(turnId, callId) : `tool-call:${turnId}:${event.event_id}`)
+      const adopted = findToolCard(messages, turnId, { callId, index: data.index, name })
       const content = textValue(toolMessage?.content ?? data.content ?? data.output)
       const status = data.status === 'failed' ? 'failed' : 'completed'
-      if (existing?.kind === 'tool-call') {
-        messages = replaceMessage(messages, existing.id, (message) => message.kind === 'tool-call' ? {
+      if (adopted?.kind === 'tool-call') {
+        messages = replaceMessage(messages, adopted.id, (message) => message.kind === 'tool-call' ? {
           ...message,
-          callId: callId ?? message.callId,
           name: message.name ?? name,
           result: content,
           status,
         } : message)
-      } else {
-        messages = insertToolMessage(messages, {
-          id,
+      } else if (callId) {
+        messages = insertMessageAtEnd(messages, {
+          id: toolMessageId(turnId, callId),
           kind: 'tool-call',
           turnId,
-          callId: callId ?? event.event_id,
+          callId,
           name,
           argumentsText: '',
           result: content,
           status,
-        }, turnId)
+        })
       }
       break
     }

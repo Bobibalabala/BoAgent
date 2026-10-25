@@ -20,6 +20,7 @@ class FrameworkAgentRuntime:
 
     def __init__(self, agent: Any) -> None:
         self._agent = agent
+        self._tool_call_ids: dict[str, str] = {}
 
     def invoke(
         self,
@@ -40,8 +41,7 @@ class FrameworkAgentRuntime:
         """同步消费底层 Agent 事件并转换为标准事件。"""
         stream = getattr(self._agent, 'stream_events', None)
         if stream is None:
-            stream = self._agent.stream
-            raw_events = stream(self._input(messages, context))
+            raw_events = self._agent.stream(self._input(messages, context))
         else:
             raw_events = stream(
                 self._input(messages, context),
@@ -59,9 +59,7 @@ class FrameworkAgentRuntime:
         context: Mapping[str, Any] | None = None,
     ) -> AgentResult:
         """调用底层 Agent 并转换最终消息。"""
-        result = await self._agent.ainvoke(
-            self._input(messages, context),
-        )
+        result = await self._agent.ainvoke(self._input(messages, context))
         return self._result(result)
 
     async def _astream(
@@ -115,39 +113,81 @@ class FrameworkAgentRuntime:
             messages=messages,
         )
 
-    @staticmethod
-    def _event(raw: Any) -> RuntimeEvent | None:
+    def _event(self, raw: Any) -> RuntimeEvent | None:
         if not isinstance(raw, Mapping):
             return None
         event_name = raw.get('event')
         data = raw.get('data')
+        run_id = raw.get('run_id')
+        if not isinstance(run_id, str):
+            return None
+        tool_run_id = run_id
+        if event_name == 'on_chat_model_start':
+            return RuntimeEvent(
+                kind='message.started',
+                data={'message_id': run_id},
+            )
         if event_name == 'on_chat_model_stream' and isinstance(data, Mapping):
             chunk = data.get('chunk')
-            if chunk is not None:
-                normalized = from_langchain_chunk(chunk)
-                return RuntimeEvent(
-                    kind='message.delta',
-                    data={
-                        'content_delta': normalized.content_delta,
-                        'reasoning_delta': normalized.reasoning_delta,
-                        'tool_call_deltas': normalized.tool_call_deltas,
-                        'usage': normalized.usage,
-                        'finish_reason': normalized.finish_reason,
-                    },
-                )
-        if event_name == 'on_tool_end' and isinstance(data, Mapping):
-            output = data.get('output')
-            message = from_langchain_message(output) if hasattr(output, 'content') else None
+            if chunk is None:
+                return None
+            normalized = from_langchain_chunk(chunk)
             return RuntimeEvent(
-                kind='tool.message',
-                data={'message': message},
+                kind='message.delta',
+                data={
+                    'content_delta': normalized.content_delta,
+                    'reasoning_delta': normalized.reasoning_delta,
+                    'tool_call_deltas': normalized.tool_call_deltas,
+                    'usage': normalized.usage,
+                    'finish_reason': normalized.finish_reason,
+                    'message_id': run_id,
+                },
             )
         if event_name == 'on_tool_start' and isinstance(data, Mapping):
+            metadata = raw.get('metadata')
+            tool_call_id = metadata.get('tool_call_id') if isinstance(metadata, Mapping) else None
+            if isinstance(tool_run_id, str) and isinstance(tool_call_id, str):
+                self._tool_call_ids[tool_run_id] = tool_call_id
             return RuntimeEvent(
                 kind='tool.call.started',
                 data={
-                    'name': data.get('name'),
+                    'name': raw.get('name'),
                     'input': data.get('input'),
+                    'tool_call_id': tool_call_id if isinstance(tool_call_id, str) else None,
+                    'run_id': run_id,
+                },
+            )
+        if event_name == 'on_tool_end' and isinstance(data, Mapping):
+            output = data.get('output')
+            message = from_langchain_message(output) if hasattr(output, 'content') else None
+            tool_call_id = (
+                getattr(message, 'tool_call_id', None)
+                or data.get('tool_call_id')
+            )
+            if not isinstance(tool_call_id, str) and isinstance(tool_run_id, str):
+                tool_call_id = self._tool_call_ids.pop(tool_run_id, None)
+            return RuntimeEvent(
+                kind='tool.message',
+                data={
+                    'message': message,
+                    'run_id': run_id,
+                    'tool_call_id': tool_call_id,
+                    'name': getattr(message, 'name', None) or raw.get('name'),
+                    'status': 'completed',
+                },
+            )
+        if event_name == 'on_tool_error' and isinstance(data, Mapping):
+            tool_call_id = data.get('tool_call_id')
+            if not isinstance(tool_call_id, str) and isinstance(tool_run_id, str):
+                tool_call_id = self._tool_call_ids.pop(tool_run_id, None)
+            return RuntimeEvent(
+                kind='tool.message',
+                data={
+                    'run_id': run_id,
+                    'tool_call_id': tool_call_id,
+                    'name': raw.get('name'),
+                    'content': 'Tool execution failed',
+                    'status': 'failed',
                 },
             )
         if event_name == 'on_chain_end':

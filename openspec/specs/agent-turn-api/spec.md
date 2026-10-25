@@ -82,7 +82,7 @@ The public event protocol SHALL support `message.started`, `message.delta`, `mes
 
 #### Scenario: Emit a completed AI message
 - **WHEN** an AI response finishes
-- **THEN** the API emits `message.completed` containing the message identifier, assistant role, complete content, tool calls, and finish reason
+- **THEN** the API emits `message.completed` containing the message identifier, assistant role, complete content, tool calls, and finish reason; a model run that emitted only tool-call deltas does not emit an empty assistant completion
 
 #### Scenario: Emit final usage
 - **WHEN** final model usage becomes available
@@ -93,11 +93,19 @@ The public event protocol SHALL support `message.started`, `message.delta`, `mes
 - **THEN** stream mode does not expose private reasoning by default and debug mode only exposes reasoning allowed by the configured public diagnostic policy
 
 ### Requirement: Turn streams SHALL represent tool calls and tool results
-The public event protocol SHALL define `tool.call.delta`, `tool.call.completed`, and `tool.message` events. Argument deltas SHALL remain string fragments until a completed tool call provides a complete argument object. Tool result events SHALL correlate to the originating call and state completion or failure.
+The public event protocol SHALL define `tool.call.delta`, `tool.call.completed`, and `tool.message` events. Argument deltas SHALL remain string fragments until a completed tool call provides a complete argument object. Each tool call lifecycle event SHALL carry a stable `tool_call_id` that identifies the originating model tool call when available. Tool result events SHALL correlate to exactly the originating call and state completion or failure; execution adapters MUST NOT correlate ambiguous or concurrent calls by tool name alone. All events SHALL be emitted in the order observed by the server, with monotonically increasing `event_seq` values.
 
 #### Scenario: Stream tool call arguments
-- **WHEN** AgentRuntime produces an incremental tool call
+- **WHEN** AgentRuntime produces an incremental tool call with an identifier
 - **THEN** the API emits `tool.call.delta` with message ID, tool call ID, index, optional name, and `arguments_delta`
+
+#### Scenario: Keep concurrent calls distinct
+- **WHEN** two active calls use the same tool name and their results arrive independently
+- **THEN** each result retains its own `tool_call_id` and cannot complete the other call
+
+#### Scenario: Preserve observed event order
+- **WHEN** assistant text and multiple tool lifecycle events are emitted during one turn
+- **THEN** the server sends them in observed runtime order with strictly increasing `event_seq` values and does not group events by type or tool name
 
 #### Scenario: Complete a tool call
 - **WHEN** the runtime has the full tool name and arguments

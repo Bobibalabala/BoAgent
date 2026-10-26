@@ -4,10 +4,12 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+
 from langchain.agents import create_agent
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.messages import AIMessageChunk
+from langchain_core.messages import ToolMessage
 from langchain_core.outputs import ChatGeneration
 from langchain_core.outputs import ChatGenerationChunk
 from langchain_core.outputs import ChatResult
@@ -55,6 +57,7 @@ class StreamingToolModel(BaseChatModel):
                 'id': 'call_actual',
                 'index': 0,
             }],
+            tool_calls=[{'name': 'get_current_time', 'args': {}, 'id': 'call_actual'}],
         ))
         yield ChatGenerationChunk(message=AIMessageChunk(
             content='',
@@ -64,6 +67,7 @@ class StreamingToolModel(BaseChatModel):
                 'id': None,
                 'index': 0,
             }],
+            tool_calls=[{'name': 'get_current_time', 'args': {}, 'id': 'call_actual'}],
         ))
 
     async def _astream(self, messages: Any, stop: Any = None, run_manager: Any = None, **kwargs: Any):

@@ -91,7 +91,7 @@ The frontend SHALL omit `session_id` from the first debug request, SHALL store t
 - **THEN** the client stops aggregating that stream and reports a protocol error
 
 ### Requirement: Debug messages SHALL aggregate normalized runtime events
-The workspace SHALL present tool-call records as the UI for tool invocations, not as additional tool-result messages. Incremental assistant text SHALL be aggregated by `message_id`, where each model run has its own ID, preserving distinct assistant segments across tool execution. When the model emits tool-call deltas, the workspace SHALL render those calls as tool-call records in event order with a loading state while the corresponding tool executes; the model decision run SHALL NOT be rendered as an empty assistant answer. Tool argument, completion, and result events SHALL update the same tool-call record by `tool_call_id` without changing its original position. A tool result SHALL end the matching call's loading state and display completed or failed status. Empty `message.started` and empty `message.completed` events MUST NOT create visible assistant messages. The workspace MUST preserve received event order and MUST NOT synthesize assistant text that was not present in the stream.
+The workspace SHALL present tool-call records as the UI for tool invocations. Assistant text SHALL be aggregated by model `message_id` and rendered in the order events arrive. A tool-call delta with an explicit originating `tool_call_id` SHALL create one loading card. Tool start, completion, and result events SHALL update only the card with the exact same `tool_call_id`; the card's key and position SHALL remain stable. The workspace MUST NOT merge or complete calls by tool name, event order, `run_id`, or by selecting a uniquely pending card. Events without an explicit originating `tool_call_id` MUST NOT create a synthetic invocation card or alter another call. Tool result content and completed/failed status SHALL be displayed in the originating call's card. Empty assistant lifecycle events MUST NOT create visible assistant rows. The workspace SHALL preserve event order and MUST NOT synthesize assistant text.
 
 #### Scenario: Render human input
 - **WHEN** a debug request is accepted
@@ -101,25 +101,37 @@ The workspace SHALL present tool-call records as the UI for tool invocations, no
 - **WHEN** multiple `message.delta` events identify the same assistant message and no tool-call event has intervened
 - **THEN** the workspace appends their content in delivery order to one text segment and renders it as safe Markdown
 
+#### Scenario: Render identified tool-call deltas as loading cards
+- **WHEN** the model stream emits a tool-call delta with an originating `tool_call_id` and the tool has not returned a result
+- **THEN** the workspace renders exactly one loading card keyed by that ID
+
+#### Scenario: Update one card through the native tool lifecycle
+- **WHEN** delta, start, and result events carry the same originating `tool_call_id`
+- **THEN** the workspace updates one card in place and the result ends only that card's loading state
+
+#### Scenario: Keep concurrent same-name calls separate
+- **WHEN** two calls with the same tool name have distinct IDs and their results arrive independently
+- **THEN** each result updates only the card with its own ID
+
+#### Scenario: Ignore lifecycle events without call identity
+- **WHEN** a start or result event lacks the originating `tool_call_id`
+- **THEN** the workspace neither creates a synthetic tool card nor updates/completes another pending card
+
 #### Scenario: Preserve assistant and tool event order
-- **WHEN** the stream delivers assistant text, a tool call, later assistant text, and another tool call in that order
-- **THEN** the workspace presents those segments and calls in the same order and does not group all calls before or after the assistant text
+- **WHEN** the stream delivers assistant text, tool-call deltas, later assistant text, and additional calls
+- **THEN** the workspace presents them in received order and updates each call card in place
 
-#### Scenario: Render tool decision as a loading call
-- **WHEN** the model emits tool-call deltas and the corresponding tool has not returned a result
-- **THEN** the workspace renders the call as a tool-call record with a loading state and does not render the model's tool-decision message as a separate assistant answer
+#### Scenario: Ignore lifecycle events without call identity
+- **WHEN** a start or result event lacks the originating `tool_call_id`
+- **THEN** the workspace neither creates a synthetic tool card nor updates/completes another pending card
 
-#### Scenario: Render tool results in stream order
-- **WHEN** tool results arrive for calls that were emitted in one batch
-- **THEN** each existing call record is updated in place, only the matching result ends its loading state, and record positions remain unchanged
+#### Scenario: Preserve assistant and tool event order
+- **WHEN** the stream delivers assistant text, tool-call deltas, later assistant text, and additional calls
+- **THEN** the workspace presents them in received order and updates each call card in place
 
-#### Scenario: Complete only the matching tool call
-- **WHEN** tool call delta, completion, or result events are received
-- **THEN** the workspace correlates them by `tool_call_id`, updates the existing record in place, and ends loading only for the call whose result arrived
-
-#### Scenario: Do not render empty model runs
-- **WHEN** a model run starts and completes without assistant text because it emitted a tool call
-- **THEN** the workspace shows the tool-call record but no empty assistant bubble or `stop` finish-reason label
+#### Scenario: Do not render empty tool-decision model runs
+- **WHEN** a model run emits only tool-call deltas and no assistant text
+- **THEN** the workspace displays identified tool-call cards without an empty assistant bubble or stop finish-reason label
 
 #### Scenario: Display reasoning before answer
 - **WHEN** a message delta contains an allowed `reasoning_delta`

@@ -12,7 +12,6 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from boagent.core.aicore.message import ToolCallDelta
 from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import ConflictError
 from boagent.modules.agents.application.service import AgentService
@@ -138,90 +137,6 @@ def _stream_response(
         tool_calls: dict[str, dict[str, Any]] = {}
         message_texts: dict[str, str] = {}
         final_usage: dict[str, Any] | None = None
-        delta_keys: dict[tuple[str, int], str] = {}
-        card_order: list[str] = []
-        claimed: set[str] = set()
-        provider_keys: dict[str, str] = {}
-        run_keys: dict[str, str] = {}
-
-        def is_open(key: str) -> bool:
-            return tool_calls.get(key, {}).get('status') in {'streaming', 'running'}
-
-        def card_for_delta(
-            message_id: str,
-            index: int,
-            provider_id: str | None,
-        ) -> str:
-            """Map every delta of one streamed call onto a single stable key."""
-            position = (message_id, index)
-            key = delta_keys.get(position)
-            if key is None:
-                key = provider_id or f'{message_id}:{index}'
-                delta_keys[position] = key
-                if key not in card_order:
-                    card_order.append(key)
-            if provider_id:
-                provider_keys.setdefault(provider_id, key)
-            return key
-
-        def match_card(name: Any, *, unclaimed_only: bool) -> str | None:
-            """Find the live card an execution event belongs to.
-
-            LangChain omits `tool_call_id` from `on_tool_start`, so the only
-            available link is the order in which cards were streamed. Prefer a
-            card with the same tool name; otherwise fall back to the earliest
-            unclaimed card, which mirrors the tool_calls execution order.
-            """
-            candidates = [
-                key
-                for key in card_order
-                if is_open(key) and (not unclaimed_only or key not in claimed)
-            ]
-            if not candidates:
-                return None
-            if isinstance(name, str) and name:
-                named = [key for key in candidates if tool_calls[key].get('name') == name]
-                if named:
-                    return named[0]
-            return candidates[0]
-
-        def resolve_card(payload: Mapping[str, Any], *, starting: bool) -> str | None:
-            """Resolve the single card shared by delta, start and result events.
-
-            LangChain hides `tool_call_id` from `on_tool_start` events, so a
-            start event is bound to the next unclaimed streamed card. Results
-            carry the tool message id and reuse that binding through `run_keys`,
-            which keeps parallel calls on the same tool name on separate cards.
-            """
-            run_id = payload.get('run_id')
-            if isinstance(run_id, str) and run_id in run_keys:
-                return run_keys[run_id]
-            provider_id = payload.get('tool_call_id')
-            provider_id = provider_id if isinstance(provider_id, str) and provider_id else None
-            key: str | None = None
-            if key is None and provider_id:
-                key = provider_keys.get(provider_id)
-                if key is None and provider_id in tool_calls:
-                    key = provider_id
-            if key is None:
-                key = match_card(
-                    payload.get('name'),
-                    unclaimed_only=starting,
-                )
-            if key is None and not card_order:
-                # 模型没有流出 tool delta（部分 provider 只在完整消息里给出调用），
-                # 此时没有卡片可复用，用执行事件自己的标识建卡。
-                key = provider_id or (f'run:{run_id}' if isinstance(run_id, str) else None)
-                if key is not None:
-                    card_order.append(key)
-            if key is None:
-                return None
-            claimed.add(key)
-            if provider_id:
-                provider_keys.setdefault(provider_id, key)
-            if isinstance(run_id, str):
-                run_keys[run_id] = key
-            return key
 
         def encode(kind: str, payload: dict[str, Any]) -> str:
             nonlocal seq
@@ -265,16 +180,14 @@ def _stream_response(
                 elif runtime_event.kind == 'message.delta':
                     message_id = str(payload.pop('message_id', None) or message_id or new_id('msg'))
                     message_text = message_texts.setdefault(message_id, '')
-                    tool_deltas: tuple[ToolCallDelta, ...] = tuple(payload.pop('tool_call_deltas', ()))
+                    tool_deltas = tuple(payload.pop('tool_call_deltas', ()))
                     usage = payload.pop('usage', None)
                     if tool_deltas:
                         message_texts.pop(message_id, None)
                         for tool_delta in tool_deltas:
-                            call_id = card_for_delta(
-                                message_id,
-                                tool_delta.index or 0,
-                                tool_delta.call_id,
-                            )
+                            if not tool_delta.call_id:
+                                continue
+                            call_id = tool_delta.call_id
                             call = tool_calls.setdefault(call_id, {
                                 'call_id': call_id,
                                 'name': tool_delta.name,
@@ -307,18 +220,17 @@ def _stream_response(
                         )
                     if usage:
                         final_usage = _usage_data(usage, final=False)
-                    if usage:
                         yield encode('usage', _usage_data(usage, final=False))
                 elif runtime_event.kind in {'run.completed', 'turn.completed'}:
                     continue
                 elif runtime_event.kind == 'tool.message':
-                    call_id = resolve_card(payload, starting=False)
-                    if call_id is None:
+                    tool_call_id = payload.get('tool_call_id')
+                    if not isinstance(tool_call_id, str) or not tool_call_id:
                         continue
                     tool_payload = _tool_message(payload)
-                    tool_payload['tool_call_id'] = call_id
-                    call = tool_calls.setdefault(call_id, {
-                        'call_id': call_id,
+                    tool_payload['tool_call_id'] = tool_call_id
+                    call = tool_calls.setdefault(tool_call_id, {
+                        'call_id': tool_call_id,
                         'name': tool_payload.get('name'),
                         'arguments': {},
                     })
@@ -328,18 +240,11 @@ def _stream_response(
                     call['status'] = tool_payload.get('status', 'completed')
                     yield encode('tool.message', tool_payload)
                 elif runtime_event.kind == 'tool.call.started':
-                    call_id = resolve_card(payload, starting=True)
-                    if call_id is None:
-                        logger.warning(
-                            'tool start without card: name=%s run_id=%s tool_call_id=%s cards=%s',
-                            payload.get('name'),
-                            payload.get('run_id'),
-                            payload.get('tool_call_id'),
-                            list(tool_calls),
-                        )
+                    tool_call_id = payload.get('tool_call_id')
+                    if not isinstance(tool_call_id, str) or not tool_call_id:
                         continue
-                    call = tool_calls.setdefault(call_id, {
-                        'call_id': call_id,
+                    call = tool_calls.setdefault(tool_call_id, {
+                        'call_id': tool_call_id,
                         'name': payload.get('name'),
                         'arguments': {},
                         'result': None,
@@ -350,8 +255,8 @@ def _stream_response(
                     call['arguments'] = payload.get('input', call['arguments'])
                     call['status'] = 'running'
                     yield encode('tool.call.started', {
-                        'message_id': message_id,
-                        'tool_call_id': call_id,
+                        'message_id': payload.get('message_id') or message_id,
+                        'tool_call_id': tool_call_id,
                         'name': payload.get('name'),
                         'input': payload.get('input'),
                     })

@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,13 +13,15 @@ from boagent.core.aicore.agent import RuntimeEvent
 from boagent.core.aicore.workspace import LocalWorkspace
 from boagent.core.aicore.workspace import WorkspaceRuntime
 from boagent.core.common.ids import new_id
-from boagent.modules.sessions.public import PublicSessionsCapability
 from boagent.modules.execution.application.assembler import AgentAssembler
 from boagent.modules.execution.application.context import ContextManager
+from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.runtime import AgentAssembly
 from boagent.modules.execution.domain.runtime import TurnContext
 from boagent.modules.execution.infrastructure.spec_loader import RuntimeSpecLoader
 from boagent.modules.execution.infrastructure.workspace import WorkspacePathResolver
+from boagent.modules.sessions.public import PublicSessionsCapability
+from boagent.modules.shared import PublicSkillsCapability
 
 
 class TurnService:
@@ -63,6 +66,7 @@ class TurnService:
             session_id=resolved_session,
         )
         workspace = None
+        skill_roots = self._resolve_skill_roots(spec)
         if mode == 'debug' and owner_id and bool(spec.get('workspace_enabled', True)):
             workspace_root = WorkspacePathResolver(
                 directory_name=settings.workspace_debug_dir,
@@ -71,8 +75,9 @@ class TurnService:
                 agent_id,
                 resolved_session,
             )
-            workspace = LocalWorkspace(workspace_root)
-        return turn, spec, messages, workspace
+            workspace = LocalWorkspace(workspace_root, skill_roots=skill_roots)
+        elif skill_roots:
+            workspace = LocalWorkspace(None, skill_roots=skill_roots)
 
     async def create_published_context(
         self,
@@ -101,13 +106,16 @@ class TurnService:
         context_config = (spec.get('agent_config') or {}).get('context') or {}
         history_turns = context_config.get('history_turns', 10)
         workspace = None
+        skill_roots = self._resolve_skill_roots(spec)
         if bool(spec.get('workspace_enabled', True)):
             workspace_root = WorkspacePathResolver().resolve(
                 owner_id,
                 agent_id,
                 chat_session.session_id,
             )
-            workspace = LocalWorkspace(workspace_root)
+            workspace = LocalWorkspace(workspace_root, skill_roots=skill_roots)
+        elif skill_roots:
+            workspace = LocalWorkspace(None, skill_roots=skill_roots)
         history = await PublicSessionsCapability.get_context_turns(
             db_session,
             session_id=chat_session.session_id,
@@ -132,6 +140,22 @@ class TurnService:
             messages,
             workspace,
         )
+
+    def _resolve_skill_roots(self, spec: Mapping[str, Any]) -> dict[str, Path]:
+        try:
+            return PublicSkillsCapability.resolve_materialized(
+                settings.skill_storage_dir,
+                self._skill_ids(spec),
+            )
+        except (ValueError, FileNotFoundError) as exc:
+            raise RuntimeConfigurationError(
+                'bound Skill materialization is unavailable'
+            ) from exc
+
+        skills = spec.get('skills') or []
+        if not all(isinstance(skill_id, str) for skill_id in skills):
+            raise ValueError('skill spec must contain string IDs')
+        return list(skills)
 
     def assemble(
         self,

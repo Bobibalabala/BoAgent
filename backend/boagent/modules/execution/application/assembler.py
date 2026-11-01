@@ -70,10 +70,8 @@ class AgentAssembler:
             raise RuntimeConfigurationError('agent_type is required')
         if model_spec.get('model_kind') != 'chat':
             raise RuntimeConfigurationError('agent runtime requires a chat model')
-        if spec.get('skills'):
-            raise UnsupportedResourceError(
-                'skills are unsupported; MCP resources require asynchronous assembly'
-            )
+        if spec.get('skills') and workspace is None:
+            raise RuntimeConfigurationError('bound Skills require a materialized workspace')
 
         provider = model_spec.get('provider')
         model_name = model_spec.get('primary_model')
@@ -126,6 +124,8 @@ class AgentAssembler:
         mcps = spec.get('mcps') or []
         if not isinstance(mcps, list):
             raise UnsupportedResourceError('mcp spec must be an array')
+        if spec.get('skills') and workspace is None:
+            raise RuntimeConfigurationError('bound Skills require a materialized workspace')
         if not mcps:
             return self.assemble(spec, workspace=workspace)
         runtimes: list[MCPRuntime] = []

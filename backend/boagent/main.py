@@ -13,7 +13,9 @@ from boagent.core.config import settings
 from boagent.core.infra.cache import RedisClient
 from boagent.core.infra.database import DatabaseManager
 from boagent.core.infra.database import UnitOfWork
-from boagent.core.infra.vector import MilvusClient, ChromaClient
+from boagent.core.infra.storage import S3Client
+from boagent.core.infra.vector import ChromaClient
+from boagent.core.infra.vector import MilvusClient
 from boagent.core.http.handlers import register_exception_handlers
 from boagent.core.http.responses import Envelope
 from boagent.core.http.responses import ok
@@ -26,12 +28,13 @@ from boagent.modules.agents.infrastructure.published_repo import AgentPublishedR
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
 from boagent.modules.agents.presentation.router import router as agents_router
-from boagent.modules.sessions.presentation.router import router as sessions_router
-from boagent.modules.skills.presentation.router import router as skills_router
 from boagent.modules.execution.presentation.router import router as execution_router
 from boagent.modules.mcp.presentation.router import router as mcp_router
 from boagent.modules.models.infrastructure.repo import ModelRepository
 from boagent.modules.models.presentation.router import router as models_router
+from boagent.modules.sessions.presentation.router import router as sessions_router
+from boagent.modules.shared import PublicSkillsCapability
+from boagent.modules.skills.presentation.router import router as skills_router
 from boagent.modules.tools.presentation.router import router as tools_router
 from boagent.modules.tools.application.builtin_sync import BuiltinToolSynchronizer
 from boagent.modules.tools.infrastructure.repo import ToolRepository
@@ -69,6 +72,7 @@ async def lifespan(app: FastAPI):
         }
         tools_by_agent: dict[str, list[dict[str, object]]] = {}
         mcp_snapshots_by_agent: dict[str, list[dict[str, object]]] = {}
+        skill_snapshots_by_agent: dict[str, list[dict[str, object]]] = {}
         agent_service = AgentService(session)
         for agent in agents:
             selected_tools = await ToolRepository(session).alist_by_tool_ids(
@@ -86,6 +90,10 @@ async def lifespan(app: FastAPI):
             mcp_bindings = await agent_service._snapshot_mcp_bindings(agent)
             if mcp_bindings:
                 mcp_snapshots_by_agent[agent.agent_id] = mcp_bindings
+            skill_snapshots_by_agent[agent.agent_id] = await PublicSkillsCapability.alist_metadata(
+                session,
+                list(agent.skill_ids or []),
+            )
     storage = AgentSpecStorage()
     model_by_id = {model.model_id: model for model in models}
     snapshots_by_version = {
@@ -106,8 +114,29 @@ async def lifespan(app: FastAPI):
         tools_by_agent,
         snapshots_by_version,
         mcp_snapshots_by_agent,
+        skill_snapshots_by_agent,
     )
     logger.info('✓ Agent 运行时 spec 已同步')
+
+    async with db.acreate_session() as session:
+        skill_storage = S3Client(
+            endpoint=settings.s3_endpoint,
+            access_key=settings.s3_access_key,
+            secret_key=settings.s3_secret_key,
+            bucket=settings.s3_bucket,
+            region=settings.s3_region,
+            use_ssl=settings.s3_use_ssl,
+            max_retries=settings.s3_max_retries,
+            max_pool_connections=settings.s3_max_pool_connections,
+            connect_timeout=settings.s3_connect_timeout,
+            read_timeout=settings.s3_read_timeout,
+        )
+        await PublicSkillsCapability.asynchronize_all(
+            session,
+            skill_storage,
+            settings.skill_storage_dir,
+        )
+    logger.info('✓ Skill 本地文件已同步')
 
     cache = RedisClient()
     await cache.startup()

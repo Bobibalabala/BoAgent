@@ -24,7 +24,7 @@
 | `prompt` | JSON | NOT NULL | Prompt 对象 |
 | `tool_ids` | JSON | NOT NULL | 编辑态工具 ID 列表；工具运行配置不冗余存入 Agent 记录，保存时按 ID 生成 draft spec 工具快照 |
 | `mcp_bindings` | JSON | NOT NULL | 编辑态 MCP 绑定数组，每项为 `mcp_id` + `allowed_tools`；具体名称为 MCP 原始工具名，`["*"]` 表示全部，空数组表示不暴露。保存时由服务端按绑定读取 `boagent_mcps` 生成 draft spec 的自包含完整 MCP 连接快照（含 transport、连接字段、`tool_namespace`、加密直接凭据、timeout） |
-| `skill_ids` | JSON | NOT NULL | 编辑态 Skill ID 列表；当前运行时装配不支持 Skill |
+| `skill_ids` | JSON | NOT NULL | 编辑态 Skill ID 列表；发布/执行 spec 同步保存 `name`、`description` 和 `/skills/<skill_id>/SKILL.md` 入口，运行时解析为本地物化 Skill 的只读目录 |
 | `created_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `updated_at` | BIGINT | NOT NULL | UTC 毫秒时间戳 |
 | `deleted_at` | BIGINT | NULL | 软删除时间 |

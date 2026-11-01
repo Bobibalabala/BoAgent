@@ -46,8 +46,12 @@ def validate_skill_files(files: dict[str, bytes]) -> tuple[str, str]:
         normalized_files[path] = content
     if 'SKILL.md' not in normalized_files:
         raise ValueError('skill must contain SKILL.md')
-    name, description = _parse_skill_markdown(normalized_files['SKILL.md'])
-    return name, description
+    return _parse_skill_markdown(normalized_files['SKILL.md'])
+
+
+def parse_skill_metadata(content: bytes) -> tuple[str, str]:
+    """解析 SKILL.md frontmatter 的规范元数据。"""
+    return _parse_skill_markdown(content)
 
 
 def extract_zip(data: bytes | BinaryIO) -> list[SkillSourceFile]:
@@ -180,5 +184,6 @@ __all__ = [
     'SkillSourceFile',
     'build_template',
     'extract_zip',
+    'parse_skill_metadata',
     'validate_skill_files',
 ]

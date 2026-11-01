@@ -4,7 +4,7 @@
 
 ## 当前实现状态
 
-当前已实现 draft 调试和 published SSE 流式执行，使用 JWT 和 Agent 所有权校验。会话、消息、turn 和运行记录尚未持久化；`session_id` 仅用于请求与事件关联。工具、MCP、Skill 事件属于协议预留，当前资源列表必须为空。
+当前已实现 draft 调试和 published SSE 流式执行，使用 JWT 和 Agent 所有权校验。会话、消息、turn 和运行记录尚未持久化；`session_id` 仅用于请求与事件关联。
 
 
 | 方法 | 路径 | 说明 |
@@ -14,7 +14,7 @@
 
 两个接口共用同一套 Agent 装配、上下文构建和运行事件转换流程。Agent 装配从 spec 创建 AICore 模型和 AgentRuntime；`prompt` 在每轮请求前由上下文管理器组织，不参与 Agent 实例构建。
 
-当前仅支持模型和 Agent 装配。`tools`、`mcps`、`skills` 必须为空数组；非空配置会被明确拒绝。当前不保存或读取会话历史。
+当前支持模型和 Agent 装配；绑定 Skill 会通过 Agent workspace 的 `/skills/` 只读命名空间，以已物化的本地真实文件提供浏览、搜索和读取。写入/编辑 Skill 路径会被拒绝。`tools`、`mcps` 是否可用由对应装配能力决定；尚不支持的非空资源配置会明确拒绝。Agent prompt 会提示其在相关任务中先浏览 `/skills/` 并阅读对应 `SKILL.md`。服务启动时需要成功完成 Skill 全量同步后才进入服务状态。
 
 ## 请求体
 
@@ -36,7 +36,12 @@
 
 `session_id` 当前只用于关联同一对话的请求和事件，不代表服务端已保存上下文。相同 `session_id` 的后续请求不会自动加载历史消息。
 
-## SSE 响应
+## Skill 本地目录
+
+服务启动时依据 Skill 数据库记录中的文件 manifest，从对象存储完整同步有效 Skill 至 `SKILL_STORAGE_DIR` 配置的持久化本地目录（默认 `.data/skills`）。同步使用同文件系统 staging 目录和目录替换；若同步失败，服务启动失败，不接受请求。Skill 创建、文件新增/替换/删除后会重新物化该 Skill；Skill 删除后清理本地目录。部署必须保证此目录可写、持久且容量充足；每个应用进程/容器都应在接流量前完成同步。
+
+Agent 绑定的 Skill 与 `workspace_enabled` 独立：Agent 始终通过既有的一套文件工具访问 `/skills/<skill_id>/...` 只读目录；workspace 开启时同一套工具额外访问普通 Session 读写目录。Agent spec/Pprompt catalog 包含每项 Skill 的 ID、名称、描述和 `/skills/<skill_id>/SKILL.md` 入口路径；模型按需调用现有 read_file 渐进式读取，不预先注入全文。`SKILL.md` frontmatter 的 name/description 在 Skill 管理变更时同步到数据库索引，运行时不逐轮重读入口文件。服务启动时需要成功完成 Skill 全量同步后才进入服务状态。
+
 
 响应头：
 

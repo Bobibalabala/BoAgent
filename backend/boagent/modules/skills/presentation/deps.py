@@ -7,6 +7,7 @@ from boagent.core.config import settings
 from boagent.core.infra.database import UnitOfWork
 from boagent.core.infra.storage import S3Client
 from boagent.modules.skills.application.service import SkillService
+from boagent.modules.skills.infrastructure.materializer import SkillMaterializationService
 
 
 def get_skill_service(request: Request) -> SkillService:
@@ -27,4 +28,9 @@ def get_skill_service(request: Request) -> SkillService:
         connect_timeout=settings.s3_connect_timeout,
         read_timeout=settings.s3_read_timeout,
     )
-    return SkillService(session, storage)
+    materializer = SkillMaterializationService(
+        session,
+        storage,
+        settings.skill_storage_dir,
+    )
+    return SkillService(session, storage, materializer=materializer)

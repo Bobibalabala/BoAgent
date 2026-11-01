@@ -26,6 +26,7 @@ from boagent.modules.models.infrastructure.orm import ModelORM
 from boagent.modules.models.infrastructure.repo import ModelRepository
 from boagent.modules.mcp.application.service import MCPService
 from boagent.modules.mcp.infrastructure.repo import MCPRepository
+from boagent.modules.shared import PublicSkillsCapability
 from boagent.modules.tools.infrastructure.repo import ToolRepository
 
 _AGENT_NOT_FOUND = 40410
@@ -113,6 +114,7 @@ class AgentService:
         normalized_bindings = normalize_mcp_bindings(mcp_bindings)
         await self._validate_mcp_bindings(normalized_bindings)
         tools = await self._tool_snapshots(list(tool_ids))
+        skills = await PublicSkillsCapability.alist_metadata(self._agents.session, list(skill_ids or []))
         timestamp = now_ms()
         agent = AgentORM(
             agent_id=new_id('agent'),
@@ -136,7 +138,7 @@ class AgentService:
         await self._agents.asave(agent)
         model = await self._get_model(agent.model_id)
         mcps = await self._mcp_snapshots(normalized_bindings)
-        self._spec_storage.save(agent, model, tools=tools, mcps=mcps)
+        self._spec_storage.save(agent, model, tools=tools, mcps=mcps, skills=skills)
         return agent
 
     async def aupdate(
@@ -196,7 +198,11 @@ class AgentService:
         agent.updated_at = now_ms()
         model = await self._get_model(agent.model_id)
         mcps = await self._mcp_snapshots(normalized_bindings)
-        self._spec_storage.save(agent, model, tools=tools, mcps=mcps)
+        skills = await PublicSkillsCapability.alist_metadata(
+            self._agents.session,
+            list(agent.skill_ids or []),
+        )
+        self._spec_storage.save(agent, model, tools=tools, mcps=mcps, skills=skills)
         return agent
 
     async def aarchive(
@@ -255,6 +261,10 @@ class AgentService:
         source = await self.aget(agent_id, actor_id=actor_id, is_admin=is_admin)
         copied_tool_ids = list(source.tool_ids or [])
         tools = await self._tool_snapshots(copied_tool_ids)
+        skills = await PublicSkillsCapability.alist_metadata(
+            self._agents.session,
+            list(source.skill_ids or []),
+        )
         timestamp = now_ms()
         copied = AgentORM(
             agent_id=new_id('agent'),
@@ -279,7 +289,7 @@ class AgentService:
         model = await self._get_model(copied.model_id)
         copied_bindings = agent_mcp_bindings(source)
         mcps = await self._mcp_snapshots(copied_bindings)
-        self._spec_storage.save(copied, model, tools=tools, mcps=mcps)
+        self._spec_storage.save(copied, model, tools=tools, mcps=mcps, skills=skills)
         return copied
 
     async def adiscover_mcp(
@@ -480,10 +490,15 @@ class AgentService:
             raise ConflictError('a enabled chat model is required', code=40910)
         tool_ids = list(agent.tool_ids or [])
         tool_snapshots = await self._tool_snapshots(tool_ids)
+        skill_snapshots = await PublicSkillsCapability.alist_metadata(
+            self._agents.session,
+            list(agent.skill_ids or []),
+        )
         snapshot = self._spec_storage.snapshot_from_agent(
             agent,
             tools=tool_snapshots,
             mcps=mcp_snapshots,
+            skills=skill_snapshots,
         )
         published = AgentPublishedORM(
             version_id=new_id('agent_version'),

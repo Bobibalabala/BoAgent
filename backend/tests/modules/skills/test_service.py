@@ -114,6 +114,66 @@ async def test_create_cleans_uploaded_objects_when_storage_fails(
 
 
 @pytest.mark.asyncio
+async def test_update_skill_markdown_refreshes_indexed_metadata(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """替换 SKILL.md 时应同步更新元数据索引及物化内容。"""
+    storage = FakeStorage()
+    async with async_session_factory() as session:
+        service = SkillService(session, storage)
+        skill = await service.acreate_template(
+            owner_id='user.one',
+            name='old-skill',
+            description='Old description',
+            is_public=False,
+        )
+        content = (
+            b'---\nname: new-skill\ndescription: New description\n---\n\n'
+            b'# New Skill\n'
+        )
+        updated = await service.aupsert_file(
+            skill.skill_id,
+            'SKILL.md',
+            content,
+            'text/markdown',
+            actor_id='user.one',
+        )
+
+    assert updated.name == 'new-skill'
+    assert updated.description == 'New description'
+    assert storage.objects['skills/' + skill.skill_id + '/SKILL.md'] == content
+
+
+@pytest.mark.asyncio
+async def test_invalid_skill_markdown_update_preserves_metadata_and_storage(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """frontmatter 无效时不能覆盖原 Skill 文件或元数据。"""
+    storage = FakeStorage()
+    async with async_session_factory() as session:
+        service = SkillService(session, storage)
+        skill = await service.acreate_template(
+            owner_id='user.one',
+            name='stable-skill',
+            description='Stable description',
+            is_public=False,
+        )
+        old_content = storage.objects['skills/' + skill.skill_id + '/SKILL.md']
+        with pytest.raises(ValueError, match='requires name and description'):
+            await service.aupsert_file(
+                skill.skill_id,
+                'SKILL.md',
+                b'---\nname: stable-skill\n---\n',
+                'text/markdown',
+                actor_id='user.one',
+            )
+
+    assert skill.name == 'stable-skill'
+    assert skill.description == 'Stable description'
+    assert storage.objects['skills/' + skill.skill_id + '/SKILL.md'] == old_content
+
+
+@pytest.mark.asyncio
 async def test_referenced_skill_cannot_be_private_or_deleted(
     async_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

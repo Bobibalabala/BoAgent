@@ -19,6 +19,16 @@ class SkillRepository(BaseRepository[SkillORM]):
         """按 Skill ID 查询。"""
         return await self.session.get(SkillORM, skill_id)
 
+    async def alist_by_skill_ids(self, skill_ids: list[str]) -> list[SkillORM]:
+        """按绑定顺序查询 Skill 元数据。"""
+        if not skill_ids:
+            return []
+        result = await self.session.execute(
+            select(SkillORM).where(SkillORM.skill_id.in_(skill_ids)),
+        )
+        records = {skill.skill_id: skill for skill in result.scalars().all()}
+        return [records[skill_id] for skill_id in skill_ids if skill_id in records]
+
     async def alist_page(
         self,
         *,

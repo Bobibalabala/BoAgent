@@ -1,10 +1,34 @@
-# agent-execution Specification
+## ADDED Requirements
 
-## Purpose
-TBD
-## Requirements
+### Requirement: Assemble bound Skills independently from Session workspace
+The execution module SHALL resolve and expose all bound Skill roots whenever `skills` is non-empty, regardless of `workspace_enabled`. It SHALL create an ordinary Session workspace root only when `workspace_enabled` is true. Both capabilities SHALL use the existing single filesystem tool set; Skill paths under `/skills/<skill_id>/` SHALL be read-only and ordinary workspace paths SHALL be writable only when the ordinary root is enabled.
+
+#### Scenario: Assemble Skill-only Agent
+- **WHEN** the selected spec has bound Skills and `workspace_enabled` is false
+- **THEN** execution creates the existing filesystem tools with bound Skill read/list/search access and no ordinary writable Session root
+
+#### Scenario: Assemble Agent with Skills and workspace
+- **WHEN** the selected spec has bound Skills and `workspace_enabled` is true
+- **THEN** execution creates the same filesystem tools with both Skill read-only routes and ordinary Session workspace read/write access
+
+#### Scenario: Do not add duplicate Skill tools
+- **WHEN** execution assembles an Agent with bound Skills
+- **THEN** it adds no separate `read_skill_file` or `list_skills` tool and uses the existing filesystem tools for both namespaces
+
+### Requirement: Inject a compact Skill catalog into Agent context
+The execution context SHALL include one compact Skill catalog entry per bound Skill containing `skill_id`, `name`, `description`, and `instructions_file` equal to `/skills/<skill_id>/SKILL.md`. It SHALL instruct the Agent to read the entry file with the existing file tool when the task is relevant and then load referenced files progressively. It MUST NOT inject the full `SKILL.md` or all package file paths by default.
+
+#### Scenario: Provide an explicit Skill entry path
+- **WHEN** an Agent spec contains a bound Skill with indexed metadata
+- **THEN** the system prompt includes its ID, name, description, and `/skills/<skill_id>/SKILL.md` path
+
+#### Scenario: Progressively load Skill content
+- **WHEN** the Agent determines a Skill is relevant
+- **THEN** the prompt directs it to use the existing read file tool for `SKILL.md`, and any further reference files are read only when the instructions require them
+
+
 ### Requirement: Execution SHALL assemble a runnable AgentRuntime from a selected spec
-The execution module SHALL accept a caller-selected runtime spec source, create the configured chat model through AICore, resolve `agent_info.agent_type` through the AICore Agent Creator, and return an AgentRuntime-backed assembly. The assembly process SHALL NOT choose draft versus published, query business ORM records, or accept arbitrary client filesystem paths. When the spec contains a non-empty `mcps` array, execution SHALL asynchronously assemble each MCP runtime from the spec's self-contained MCP connection configuration, discover tools via the LangChain MCP adapter, filter them by the binding's `allowed_tools`, apply the configured `tool_namespace`, and pass the resulting LangChain tools to the Agent Creator alongside any builtin or HTTP tools. If an MCP runtime cannot be connected or its tools cannot be discovered, execution SHALL log the MCP failure, omit that MCP's tools for the current turn, and continue assembling the Agent with other available tools. MCP configuration and credential errors, invalid tool selections, model construction errors, and Agent Creator errors SHALL retain their existing failure semantics. When `mcps` is empty, execution SHALL use the synchronous assembly path without creating MCP objects.
+The execution module SHALL accept a caller-selected runtime spec source, create the configured chat model through AICore, resolve `agent_info.agent_type` through the AICore Agent Creator, and return an AgentRuntime-backed assembly. The assembly process SHALL NOT choose draft versus published, query business ORM records, or accept arbitrary client filesystem paths. When the spec contains a non-empty `mcps` array, execution SHALL asynchronously assemble each MCP runtime from the spec's self-contained MCP connection configuration, discover tools via the LangChain MCP adapter, filter them by the binding's `allowed_tools`, apply the configured `tool_namespace`, and pass the resulting LangChain tools to the Agent Creator alongside any builtin or HTTP tools. When the spec contains bound Skills, execution SHALL resolve only their already-materialized local directories and pass those authorized directories to the workspace runtime; it SHALL NOT download Skill files from S3 during a turn or expose the central Skill root. If an MCP runtime cannot be connected or its tools cannot be discovered, execution SHALL log the MCP failure, omit that MCP's tools for the current turn, and continue assembling the Agent with other available tools. MCP configuration and credential errors, invalid tool selections, missing Skill materializations, model construction errors, and Agent Creator errors SHALL retain stable failure semantics. When `mcps` is empty, execution SHALL use the synchronous assembly path without creating MCP objects.
 
 #### Scenario: Assemble a React runtime from a selected spec
 - **WHEN** execution receives a valid spec with a chat model and `agent_info.agent_type` equal to `react`
@@ -54,93 +78,29 @@ The execution module SHALL accept a caller-selected runtime spec source, create 
 - **WHEN** the selected spec has an empty `mcps` array
 - **THEN** execution uses the synchronous assembly path, constructs the AgentRuntime with no MCP tools, and creates no MCP runtime objects
 
-#### Scenario: Reject unsupported skills
-- **WHEN** the selected spec contains a non-empty `skills` array
-- **THEN** execution fails with a stable unsupported-resource error
+#### Scenario: Assemble an Agent with materialized Skills
+- **WHEN** the selected spec contains bound Skills and each referenced Skill has an authorized materialized local directory
+- **THEN** execution passes only those Skill directories to the Agent workspace and the Agent can discover and read them through its filesystem tools without an S3 download
 
-### Requirement: AgentRuntime SHALL provide a framework-independent execution protocol
-AICore SHALL expose an AgentRuntime protocol that supports asynchronous complete invocation and asynchronous streaming of normalized runtime events. Execution SHALL consume this protocol rather than concrete LangChain, LangGraph, or DeepAgents objects.
-
-#### Scenario: Invoke an assembled runtime
-- **WHEN** execution supplies an ordered platform message sequence to AgentRuntime
-- **THEN** AgentRuntime returns a normalized complete result without requiring execution to know the underlying framework type
-
-#### Scenario: Stream an assembled runtime
-- **WHEN** execution supplies an ordered platform message sequence to AgentRuntime streaming
-- **THEN** AgentRuntime yields normalized runtime events that can represent AI content, usage, tool calls, tool results, completion, failure, and cancellation
-
-#### Scenario: Creator failure is normalized
-- **WHEN** the selected AICore Creator fails while constructing the runtime
-- **THEN** execution receives a stable initialization error whose public message does not contain credentials or raw sensitive provider data
-
-### Requirement: Execution SHALL isolate model credential handling at assembly
-Execution SHALL map runtime spec model fields to AICore ModelConfig, decrypt an encrypted `model.api_key` only for model construction, and never expose the plaintext or ciphertext through runtime events, logs, public errors, or API responses.
-
-#### Scenario: Create a model from encrypted credentials
-- **WHEN** a valid spec contains an encrypted API key and complete chat model configuration
-- **THEN** execution decrypts it once for the AICore model credential and does not pass the ciphertext as the model credential
-
-#### Scenario: Reject invalid encrypted credentials
-- **WHEN** the model API key cannot be decrypted
-- **THEN** execution fails before Agent construction with a redacted configuration error
-
-#### Scenario: Preserve model connection configuration
-- **WHEN** a spec contains provider, model kind, primary model, base URL, and model configuration
-- **THEN** execution maps those values to the corresponding AICore ModelConfig fields without arbitrary unknown-field passthrough
+#### Scenario: Reject a missing Skill materialization
+- **WHEN** the selected spec references a Skill whose authorized local directory is missing or invalid
+- **THEN** execution fails with a stable runtime configuration error and does not expose the central Skill root or another Skill directory
 
 ### Requirement: Execution SHALL defer resource assembly until supported
-For the first execution implementation, `tools`, `mcps`, and `skills` SHALL be validated as arrays and SHALL be empty. Execution SHALL pass an empty tool collection to AgentRuntime construction and SHALL reject non-empty resource lists with a stable unsupported-resource error.
+For the first execution implementation, `tools` and `mcps` SHALL be validated as arrays and SHALL be empty unless their existing supported paths are enabled. Bound `skills` SHALL be accepted only when their local materializations have been resolved and passed as read-only workspace resources; execution SHALL reject malformed Skill bindings or unavailable materializations with a stable runtime configuration error. Execution SHALL pass an empty or configured tool collection to AgentRuntime construction and SHALL reject unsupported resource lists instead of silently dropping them.
 
 #### Scenario: Assemble with no managed resources
 - **WHEN** the selected spec contains empty `tools`, `mcps`, and `skills` arrays
 - **THEN** execution constructs the AgentRuntime with no tools and does not create MCP or Skill objects
 
 #### Scenario: Reject a configured tool before tool management exists
-- **WHEN** the selected spec contains a non-empty `tools` array
+- **WHEN** the selected spec contains a non-empty `tools` array and no supported tool assembly path is available
 - **THEN** execution fails with an explicit unsupported-resource error instead of silently dropping the tools
 
-### Requirement: Context management SHALL organize messages before Agent invocation
-Execution SHALL build an ordered platform message sequence before calling AgentRuntime. Prompt configuration, future history and memory sources, and the current human input SHALL be context inputs and SHALL NOT be Agent construction options. The first implementation SHALL include configured prompt messages and the current human message while leaving history and memory empty.
+#### Scenario: Assemble with bound materialized Skills
+- **WHEN** the selected spec contains valid Skill bindings and every referenced local materialization is available
+- **THEN** execution constructs the AgentRuntime with those read-only Skill directories available through the workspace file operations
 
-#### Scenario: Build context with configured prompts
-- **WHEN** a spec contains system or developer prompt content and a caller submits a user message
-- **THEN** the context manager places the configured prompt messages before the current human message
-
-#### Scenario: Omit empty prompt messages
-- **WHEN** one or more configured prompt values are null or blank
-- **THEN** the context manager omits those empty messages and still appends the current human message
-
-#### Scenario: Agent construction does not receive prompt
-- **WHEN** execution assembles an Agent and later builds a turn context
-- **THEN** prompt content is supplied through the AgentRuntime message sequence and is not passed as an Agent Creator construction option
-
-### Requirement: Execution SHALL close MCP runtime resources after every turn
-Execution SHALL release all MCP client sessions, transports, HTTP resources, and local processes created during a turn's assembly, regardless of whether the turn completed successfully, failed, or was cancelled. The HTTP execution entrypoint SHALL assemble via the asynchronous assembly path and SHALL invoke the assembly's close operation in a `finally` block covering the entire turn execution.
-
-#### Scenario: Close MCP runtimes after a successful turn
-- **WHEN** a turn with bound MCP tools completes normally
-- **THEN** execution closes every MCP runtime created for that turn after streaming finishes
-
-#### Scenario: Close MCP runtimes after a failed turn
-- **WHEN** a turn with bound MCP tools raises an exception during streaming or tool invocation
-- **THEN** execution still closes every MCP runtime in the cleanup path before propagating the failure as a stable turn failure event
-
-#### Scenario: Turn without MCP needs no close
-- **WHEN** a turn assembles an Agent with no MCP resources
-- **THEN** the assembly's close operation is a no-op and execution proceeds without MCP-specific cleanup
-
-### Requirement: TurnService SHALL expose asynchronous execution entrypoints with stable naming
-The execution application service SHALL expose `astream` and `ainvoke` as asynchronous methods that assemble the Agent via the asynchronous assembly path and drive the AgentRuntime streaming or complete invocation. These methods SHALL be named with the `a` prefix to align with the `aassemble` convention. A synchronous `assemble` helper that constructs only the model and non-MCP tools SHALL be retained for reuse by the asynchronous path and by callers that have already resolved resources. The service SHALL NOT expose a synchronous blocking execution method that runs an AgentRuntime to completion.
-
-#### Scenario: Stream a turn asynchronously
-- **WHEN** a caller invokes `astream` with a spec path, message, session, and mode
-- **THEN** the service assembles via the asynchronous path, streams runtime events, and closes MCP resources on completion or failure
-
-#### Scenario: Invoke a turn asynchronously
-- **WHEN** a caller invokes `ainvoke` with a spec path, message, and session
-- **THEN** the service assembles via the asynchronous path, returns the complete result, and closes MCP resources
-
-#### Scenario: HTTP execution uses the asynchronous assembly path
-- **WHEN** the HTTP turn entrypoint processes a debug or stream request
-- **THEN** it calls the asynchronous assembly method and closes the resulting assembly in a finally block, regardless of whether the public service methods are called directly
-
+#### Scenario: Reject an unavailable bound Skill
+- **WHEN** the selected spec contains a Skill binding whose local materialization is unavailable or malformed
+- **THEN** execution fails with an explicit runtime configuration error instead of silently dropping the Skill

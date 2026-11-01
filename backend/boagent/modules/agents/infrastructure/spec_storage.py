@@ -35,11 +35,12 @@ class AgentSpecStorage:
         model: ModelORM | None = None,
         tools: list[dict[str, Any]] | None = None,
         mcps: list[dict[str, Any]] | None = None,
+        skills: list[dict[str, Any]] | None = None,
     ) -> None:
         """以原子方式保存 Agent 当前草稿运行时配置。"""
         self.save_payload(
             agent.agent_id,
-            self._payload(agent, model, tools=tools, mcps=mcps),
+            self._payload(agent, model, tools=tools, mcps=mcps, skills=skills),
             version='draft',
         )
 
@@ -104,6 +105,7 @@ class AgentSpecStorage:
         tools_by_agent: dict[str, list[dict[str, Any]]] | None = None,
         published_snapshots: dict[str, dict[str, Any]] | None = None,
         mcp_snapshots_by_agent: dict[str, list[dict[str, Any]]] | None = None,
+        skills_by_agent: dict[str, list[dict[str, Any]]] | None = None,
     ) -> None:
         """保存所有 Agent 的运行时 spec。
 
@@ -117,12 +119,14 @@ class AgentSpecStorage:
         tool_snapshots = tools_by_agent or {}
         versions = published_snapshots or {}
         mcp_snapshots = mcp_snapshots_by_agent or {}
+        skill_snapshots = skills_by_agent or {}
         for agent in agents:
             self.save(
                 agent,
                 model_by_id.get(agent.model_id),
                 tools=tool_snapshots.get(agent.agent_id, []),
                 mcps=mcp_snapshots.get(agent.agent_id, []),
+                skills=skill_snapshots.get(agent.agent_id, []),
             )
             version_snapshot = versions.get(agent.published_version or '')
             if version_snapshot is not None:
@@ -174,7 +178,7 @@ class AgentSpecStorage:
             'workspace_enabled': bool(snapshot.get('workspace_enabled', True)),
             'tools': list(snapshot.get('tools') or []),
             'mcps': list(snapshot.get('mcps') or snapshot.get('mcp_bindings') or []),
-            'skills': [],
+            'skills': list(snapshot.get('skills') or []),
         }
 
     @staticmethod
@@ -182,6 +186,7 @@ class AgentSpecStorage:
         agent: AgentORM,
         tools: list[dict[str, Any]] | None = None,
         mcps: list[dict[str, Any]] | None = None,
+        skills: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """提取路线 A 发布所需的 Agent 配置快照。"""
         payload = {
@@ -193,6 +198,8 @@ class AgentSpecStorage:
             'agent_config': normalize_agent_config(agent.agent_config),
             'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
             'tool_ids': list(agent.tool_ids or []),
+            'skill_ids': list(agent.skill_ids or []),
+            'skills': list(skills or []),
             'mcp_bindings': agent_mcp_bindings(agent),
             'workspace_enabled': bool(
                 1 if getattr(agent, 'workspace_enabled', None) is None else agent.workspace_enabled
@@ -202,6 +209,8 @@ class AgentSpecStorage:
             payload['tools'] = list(tools)
         if mcps is not None:
             payload['mcps'] = list(mcps)
+        if skills is not None:
+            payload['skills'] = list(skills)
         return payload
 
     @staticmethod
@@ -211,6 +220,7 @@ class AgentSpecStorage:
         *,
         tools: list[dict[str, Any]] | None = None,
         mcps: list[dict[str, Any]] | None = None,
+        skills: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         agent_type = (agent.agent_type or '').strip()
         if not agent_type:
@@ -242,5 +252,5 @@ class AgentSpecStorage:
             ),
             'tools': list(tools or []),
             'mcps': list(mcps or []),
-            'skills': [],
+            'skills': list(skills or []),
         }

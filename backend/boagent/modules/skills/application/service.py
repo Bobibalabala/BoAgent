@@ -21,6 +21,7 @@ from boagent.modules.skills.domain.validator import SkillSourceFile
 from boagent.modules.skills.domain.validator import build_template
 from boagent.modules.skills.domain.validator import extract_zip
 from boagent.modules.skills.domain.validator import validate_skill_files
+from boagent.modules.skills.infrastructure.materializer import SkillMaterializationService
 from boagent.modules.skills.infrastructure.orm import SkillORM
 from boagent.modules.skills.infrastructure.repo import SkillRepository
 
@@ -30,10 +31,17 @@ _SKILL_NOT_FOUND = 40440
 class SkillService:
     """编排 Skill 元数据、文件和对象存储用例。"""
 
-    def __init__(self, session: AsyncSession, storage: S3Client) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        storage: S3Client,
+        materializer: SkillMaterializationService | None = None,
+    ) -> None:
+        """绑定请求会话、对象存储和本地物化器。"""
         self._session = session
         self._skills = SkillRepository(session)
         self._storage = storage
+        self._materializer = materializer
 
     async def alist(
         self,
@@ -137,13 +145,14 @@ class SkillService:
         skill = await self._get(skill_id)
         self._ensure_owner(skill, actor_id)
         path = normalize_skill_path(path)
+        metadata: tuple[str, str] | None = None
         if path == 'SKILL.md' or any(file['path'] == 'SKILL.md' for file in skill.files or []):
             candidate = {
                 str(file['path']): content if file['path'] == path else await self._storage.aget(str(file['object_key']))
                 for file in skill.files or []
             }
             candidate[path] = content
-            validate_skill_files(candidate)
+            metadata = validate_skill_files(candidate)
         object_key = build_skill_object_key(skill_id, path)
         await self._storage.aput(object_key, content, content_type)
         files = [file for file in skill.files or [] if file['path'] != path]
@@ -154,7 +163,10 @@ class SkillService:
             'content_type': content_type,
         })
         skill.files = files
+        if metadata is not None:
+            skill.name, skill.description = metadata
         skill.updated_at = now_ms()
+        await self._amaterialize(skill)
         return skill
 
     async def adelete_file(self, skill_id: str, path: str, *, actor_id: str) -> SkillORM:
@@ -171,6 +183,7 @@ class SkillService:
         await self._storage.adelete(str(old_file['object_key']))
         skill.files = files
         skill.updated_at = now_ms()
+        await self._amaterialize(skill)
         return skill
 
     async def aset_visibility(self, skill_id: str, is_public: bool, *, actor_id: str) -> SkillORM:
@@ -196,6 +209,17 @@ class SkillService:
         for file in skill.files or []:
             await self._storage.adelete(str(file['object_key']))
         await self._skills.adelete(skill)
+        await self._aremove(skill.skill_id)
+
+    async def _amaterialize(self, skill: SkillORM) -> None:
+        """在配置了物化器时刷新 Skill 本地目录。"""
+        if self._materializer is not None:
+            await self._materializer.amaterialize(skill)
+
+    async def _aremove(self, skill_id: str) -> None:
+        """在配置了物化器时删除 Skill 本地目录。"""
+        if self._materializer is not None:
+            await self._materializer.aremove(skill_id)
 
     async def _create_from_files(
         self,
@@ -233,6 +257,7 @@ class SkillService:
                 updated_at=timestamp,
             )
             await self._skills.asave(skill)
+            await self._amaterialize(skill)
             return skill
         except Exception:
             for object_key in uploaded_keys:

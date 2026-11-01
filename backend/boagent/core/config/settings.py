@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     workspace_dir: str = 'workspaces'
     workspace_debug_dir: str = 'workspaces_debug'
 
+    # Skill 本地物化目录，必须位于持久化且可写的文件系统
+    skill_storage_dir: str = '.data/skills'
+
     # 对象存储配置
     storage_type: str = 's3'
     s3_endpoint: str = 'http://localhost:9000'

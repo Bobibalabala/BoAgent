@@ -23,6 +23,24 @@ class ContextManager:
         del session_id
         prompt = spec.get('prompt') or {}
         messages: list[Message] = []
+        if spec.get('skills'):
+            entries = spec['skills']
+            catalog = '\n'.join(
+                f"- id: {entry['skill_id']}\n"
+                f"  name: {entry['name']}\n"
+                f"  description: {entry['description']}\n"
+                f"  instructions_file: {entry['instructions_file']}"
+                for entry in entries
+            )
+            messages.append(SystemMessage(
+                content=(
+                    '可用 Skill：\n'
+                    f'{catalog}\n\n'
+                    '如果任务与某个 Skill 相关，必须先用现有文件工具读取对应的 '
+                    'instructions_file，再按 SKILL.md 中的引用按需读取其它文件。'
+                    'Skill 文件只读。'
+                ),
+            ))
         system = prompt.get('system')
         developer = prompt.get('developer')
         if isinstance(system, str) and system.strip():

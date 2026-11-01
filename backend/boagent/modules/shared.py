@@ -4,6 +4,7 @@ from boagent.modules.agents.public import PublicAgentsCapability
 from boagent.modules.mcp.public import PublicMCPCapability
 from boagent.modules.models.public import PublicModelsCapability
 from boagent.modules.sessions.public import PublicSessionsCapability
+from boagent.modules.skills.public import PublicSkillsCapability
 from boagent.modules.tools.public import PublicToolsCapability
 
 __all__ = [
@@ -11,5 +12,6 @@ __all__ = [
     'PublicMCPCapability',
     'PublicSessionsCapability',
     'PublicModelsCapability',
+    'PublicSkillsCapability',
     'PublicToolsCapability',
 ]

@@ -105,10 +105,9 @@ def test_assembler_rejects_embedding_model_before_creator() -> None:
     assert not called
 
 
-@pytest.mark.parametrize('resource', ['tools', 'skills'])
-def test_assembler_rejects_nonempty_resources(resource: str) -> None:
+def test_assembler_rejects_nonempty_tools() -> None:
     spec = _spec()
-    spec[resource] = [{'id': 'resource.one'}]
+    spec['tools'] = [{'id': 'resource.one'}]
     assembler = AgentAssembler(
         model_creator=lambda _: object(),
         agent_creator_resolver=lambda _: lambda **kwargs: FakeRuntime(),
@@ -117,6 +116,22 @@ def test_assembler_rejects_nonempty_resources(resource: str) -> None:
 
     with pytest.raises(UnsupportedResourceError):
         assembler.assemble(spec)
+
+
+def test_assembler_accepts_skills_only_with_materialized_workspace() -> None:
+    spec = _spec()
+    spec['skills'] = ['skill.one']
+    workspace = object()
+    assembler = AgentAssembler(
+        model_creator=lambda _: object(),
+        agent_creator_resolver=lambda _: lambda **kwargs: FakeRuntime(),
+        decryptor=lambda value: value,
+    )
+
+    with pytest.raises(RuntimeConfigurationError, match='materialized workspace'):
+        assembler.assemble(spec)
+    assembly = assembler.assemble(spec, workspace=workspace)
+    assert assembly.workspace is workspace
 
 
 def test_assembler_no_longer_rejects_mcp_in_sync_path() -> None:

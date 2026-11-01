@@ -18,6 +18,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Bind envelope handlers. Subclasses of ``AppError`` share the same handler."""
     app.add_exception_handler(AppError, handle_app_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
+    app.add_exception_handler(ValueError, handle_value_error)
     app.add_exception_handler(Exception, handle_uncaught_error)
 
 
@@ -45,6 +46,20 @@ async def handle_validation_error(
             request,
             code=42200,
             message='validation failed',
+        ),
+    )
+
+
+async def handle_value_error(
+    request: Request,
+    exc: ValueError,
+) -> JSONResponse:
+    return _json(
+        status=400,
+        envelope=error_envelope(
+            request,
+            code=40000,
+            message=str(exc) or 'bad request',
         ),
     )
 

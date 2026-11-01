@@ -59,6 +59,10 @@ def _mount_probe_routes(app: FastAPI) -> None:
     def boom() -> None:
         raise RuntimeError('secret internals')
 
+    @app.get('/_test/value-error')
+    def value_error() -> None:
+        raise ValueError('skill name must use lowercase letters, numbers, and hyphens')
+
     @app.post('/_test/validate')
     def validate(
         request: Request,
@@ -208,3 +212,14 @@ def test_uncaught_exception_hides_stack(client: TestClient) -> None:
     assert 'Traceback' not in raw
     assert 'secret internals' not in raw
     assert 'RuntimeError' not in raw
+
+
+def test_value_error_returns_bad_request_envelope(client: TestClient) -> None:
+    response = client.get('/_test/value-error')
+    body = response.json()
+    assert response.status_code == 400
+    _assert_envelope_shape(body)
+    assert body['code'] == 40000
+    assert body['message'] == 'skill name must use lowercase letters, numbers, and hyphens'
+    assert body['data'] is None
+    assert 'detail' not in body

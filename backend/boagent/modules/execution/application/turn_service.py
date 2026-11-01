@@ -78,6 +78,7 @@ class TurnService:
             workspace = LocalWorkspace(workspace_root, skill_roots=skill_roots)
         elif skill_roots:
             workspace = LocalWorkspace(None, skill_roots=skill_roots)
+        return turn, spec, messages, workspace
 
     async def create_published_context(
         self,
@@ -152,10 +153,23 @@ class TurnService:
                 'bound Skill materialization is unavailable'
             ) from exc
 
+    def _skill_ids(self, spec: Mapping[str, Any]) -> list[str]:
         skills = spec.get('skills') or []
-        if not all(isinstance(skill_id, str) for skill_id in skills):
-            raise ValueError('skill spec must contain string IDs')
-        return list(skills)
+        if not isinstance(skills, list):
+            raise ValueError('skill spec must be an array')
+
+        skill_ids: list[str] = []
+        for skill in skills:
+            if isinstance(skill, str):
+                skill_id = skill
+            elif isinstance(skill, Mapping):
+                skill_id = skill.get('skill_id')
+            else:
+                raise ValueError('skill spec must contain Skill IDs')
+            if not isinstance(skill_id, str) or not skill_id:
+                raise ValueError('skill spec must contain Skill IDs')
+            skill_ids.append(skill_id)
+        return skill_ids
 
     def assemble(
         self,

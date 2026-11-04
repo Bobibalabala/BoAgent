@@ -1015,6 +1015,119 @@
 }
 
 /* ============================================================
+   Agent 编辑页：分区标题（大数字 + 细分割线）
+   ============================================================ */
+.agent-section {
+  position: relative;
+  padding: 18px 20px 20px;
+}
+
+.agent-section__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.agent-section__index {
+  flex-shrink: 0;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--teal) 78%, var(--fg-dim));
+  opacity: 0.85;
+}
+
+/* 细分割线：从数字右侧延伸至卡片右缘 */
+.agent-section__rule {
+  height: 1px;
+  flex: 1;
+  min-width: 16px;
+  background: linear-gradient(90deg, var(--glass-border-hi), var(--glass-border) 32%, transparent);
+}
+
+.agent-section__title {
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  background: var(--title-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.agent-section__desc {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+
+.agent-section__body {
+  margin-top: 16px;
+}
+
+/* ============================================================
+   Agent 编辑页：左侧分区导航（滚动高亮）
+   ============================================================ */
+.agent-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--fg-dim);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.2s, background 0.2s;
+}
+
+.agent-nav__item:hover {
+  color: var(--fg);
+  background: var(--glass);
+}
+
+.agent-nav__item.is-active {
+  color: var(--fg);
+  background: linear-gradient(90deg, var(--teal-soft), transparent);
+}
+
+.agent-nav__item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 24%;
+  bottom: 24%;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--teal);
+  box-shadow: 0 0 calc(10px * var(--glow)) var(--teal);
+}
+
+.agent-nav__index {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-faint);
+  transition: color 0.2s;
+}
+
+.agent-nav__item.is-active .agent-nav__index {
+  color: var(--teal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-nav__item,
+  .agent-nav__index {
+    transition: none;
+  }
+}
+
+/* ============================================================
    应用骨架（布局）
    ============================================================ */
 .app-shell {

@@ -29,6 +29,7 @@ export function ModelAdminPage() {
   const [probeModel, setProbeModel] = useState<AdminModel | null>(null)
   const [canUseText, setCanUseText] = useState(false)
   const [canUseVision, setCanUseVision] = useState(false)
+  const [probingId, setProbingId] = useState<string | null>(null)
 
   useEffect(() => { if (token) void fetchModels(token) }, [fetchModels, filters.keyword, token])
 
@@ -59,10 +60,10 @@ export function ModelAdminPage() {
   }
   async function handleProbe(model: AdminModel) {
     if (!token) return
-    setIsSubmitting(true); setActionError(null)
+    setProbingId(model.model_id); setActionError(null)
     try { const result = await modelService.probe(model.model_id, token); setProbeModel(result); await refresh() }
     catch (caught) { setActionError(caught instanceof Error ? caught.message : '探测失败') }
-    finally { setIsSubmitting(false) }
+    finally { setProbingId(null) }
   }
   async function handleEditCapabilities(model: AdminModel) {
     setCapabilityModel(model)
@@ -105,7 +106,7 @@ export function ModelAdminPage() {
       <ModelFilters filters={filters} onChange={setFilters} />
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full min-w-[760px] text-sm"><thead className="bg-muted/50 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3">模型</th><th className="px-4 py-3">供应商</th><th className="px-4 py-3">能力</th><th className="px-4 py-3">开放</th><th className="px-4 py-3 text-right">操作</th></tr></thead><tbody>
-          {models.map((model) => <tr key={model.model_id} className="border-t hover:bg-muted/30"><td className="px-4 py-3"><p className="font-medium">{model.model_alias}</p><p className="text-xs text-muted-foreground">{model.model_name}</p></td><td className="px-4 py-3"><Badge>{model.provider}</Badge></td><td className="px-4 py-3">{model.confirmed_capabilities.operations.some((item) => item.input_modalities.includes('image')) ? <Badge tone="success"><Eye className="mr-1 h-3 w-3" />视觉</Badge> : <Badge>文本</Badge>}</td><td className="px-4 py-3"><Switch checked={model.enabled} aria-label={`启用 ${model.model_alias}`} onCheckedChange={(checked) => void handleToggle(model, checked)} /></td><td className="px-4 py-3"><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" title="复制" aria-label={`复制 ${model.model_alias}`} onClick={() => setDuplicating(model)}><Copy /></Button><Button size="icon" variant="ghost" title="编辑" aria-label={`编辑 ${model.model_alias}`} onClick={() => setEditing(model)}><Pencil /></Button><Button size="icon" variant="ghost" title="重新探测" disabled={isSubmitting} onClick={() => void handleProbe(model)}>{isSubmitting ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button><Button size="sm" variant="outline" onClick={() => void handleEditCapabilities(model)}>编辑能力</Button><Button size="icon" variant="ghost" title="归档" onClick={() => void handleDelete(model)}><Trash2 /></Button></div></td></tr>)}
+          {models.map((model) => <tr key={model.model_id} className="border-t hover:bg-muted/30"><td className="px-4 py-3"><p className="font-medium">{model.model_alias}</p><p className="text-xs text-muted-foreground">{model.model_name}</p></td><td className="px-4 py-3"><Badge>{model.provider}</Badge></td><td className="px-4 py-3">{model.confirmed_capabilities.operations.some((item) => item.input_modalities.includes('image')) ? <Badge tone="success"><Eye className="mr-1 h-3 w-3" />视觉</Badge> : <Badge>文本</Badge>}</td><td className="px-4 py-3"><Switch checked={model.enabled} aria-label={`启用 ${model.model_alias}`} onCheckedChange={(checked) => void handleToggle(model, checked)} /></td><td className="px-4 py-3"><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" title="复制" aria-label={`复制 ${model.model_alias}`} onClick={() => setDuplicating(model)}><Copy /></Button><Button size="icon" variant="ghost" title="编辑" aria-label={`编辑 ${model.model_alias}`} onClick={() => setEditing(model)}><Pencil /></Button><Button size="icon" variant="ghost" title="重新探测" aria-label={`重新探测 ${model.model_alias}`} disabled={probingId === model.model_id} onClick={() => void handleProbe(model)}>{probingId === model.model_id ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button><Button size="sm" variant="outline" onClick={() => void handleEditCapabilities(model)}>编辑能力</Button><Button size="icon" variant="ghost" title="归档" onClick={() => void handleDelete(model)}><Trash2 /></Button></div></td></tr>)}
           {!models.length && !isLoading && <tr><td colSpan={5} className="px-4 py-12 text-center text-muted-foreground">尚未登记模型</td></tr>}
         </tbody></table>
       </div>

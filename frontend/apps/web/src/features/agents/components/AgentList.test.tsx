@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AgentList } from './AgentList'
@@ -65,5 +65,51 @@ describe('AgentList', () => {
     await waitFor(() => expect(agentService.setEnabled).toHaveBeenCalledWith('agent.1', false, 'token'))
     expect(onChanged).toHaveBeenCalledWith('toggle', 'agent.1', false)
     expect(onSuccess).toHaveBeenCalledWith('已禁用“客服助手”')
+  })
+
+  it('opens the editor when a card is clicked', () => {
+    render(
+      <MemoryRouter initialEntries={['/agents']}>
+        <Routes>
+          <Route path="/agents" element={<AgentList agents={[agent]} isLoading={false} onChanged={vi.fn(async () => undefined)} onError={vi.fn()} onSuccess={vi.fn()} viewMode="card" />} />
+          <Route path="/agents/:agentId" element={<div>编辑页</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByTestId('agent-card-agent.1'))
+    expect(screen.getByText('编辑页')).toBeInTheDocument()
+  })
+
+  it('opens the editor when a card is activated via keyboard', () => {
+    render(
+      <MemoryRouter initialEntries={['/agents']}>
+        <Routes>
+          <Route path="/agents" element={<AgentList agents={[agent]} isLoading={false} onChanged={vi.fn(async () => undefined)} onError={vi.fn()} onSuccess={vi.fn()} viewMode="card" />} />
+          <Route path="/agents/:agentId" element={<div>编辑页</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const card = screen.getByTestId('agent-card-agent.1')
+    card.focus()
+    fireEvent.keyDown(card, { key: 'Enter' })
+    expect(screen.getByText('编辑页')).toBeInTheDocument()
+  })
+
+  it('keeps card actions from triggering navigation', async () => {
+    vi.spyOn(agentService, 'setEnabled').mockResolvedValue({ ...agent, enabled: false })
+    render(
+      <MemoryRouter initialEntries={['/agents']}>
+        <Routes>
+          <Route path="/agents" element={<AgentList agents={[agent]} isLoading={false} onChanged={vi.fn(async () => undefined)} onError={vi.fn()} onSuccess={vi.fn()} viewMode="card" />} />
+          <Route path="/agents/:agentId" element={<div>编辑页</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('switch', { name: '禁用 客服助手' }))
+    await waitFor(() => expect(agentService.setEnabled).toHaveBeenCalledWith('agent.1', false, 'token'))
+    expect(screen.queryByText('编辑页')).not.toBeInTheDocument()
   })
 })

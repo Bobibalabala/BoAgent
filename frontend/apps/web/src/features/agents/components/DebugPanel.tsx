@@ -36,7 +36,7 @@ function MessageItem({ message }: { message: DebugMessage }) {
   }
   if (message.kind === 'assistant') {
     if (!message.content) return null
-    return <div className="flex min-w-0 gap-2"><div className="mt-0.5 shrink-0 rounded-md bg-muted p-1.5"><Bot className="h-4 w-4" /></div><div className="min-w-0 flex-1 rounded-lg border bg-card px-3 py-2 text-sm"><div className="mb-1 text-[11px] font-medium text-muted-foreground">{messageLabel(message)}</div><MarkdownContent content={message.content} />{message.finishReason && message.finishReason !== 'stop' && <p className="mt-2 text-[11px] text-muted-foreground">结束原因：{message.finishReason}</p>}</div></div>
+    return <div className="flex min-w-0 items-start gap-2"><div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted"><Bot className="h-4 w-4" /></div><div className="min-w-0 flex-1 rounded-lg border bg-card px-3 py-2 text-sm"><div className="mb-1 text-[11px] font-medium text-muted-foreground">{messageLabel(message)}</div><MarkdownContent content={message.content} />{message.finishReason && message.finishReason !== 'stop' && <p className="mt-2 text-[11px] text-muted-foreground">结束原因：{message.finishReason}</p>}</div></div>
   }
   if (message.kind === 'reasoning') {
     const contentId = reasoningContentId(message.id)

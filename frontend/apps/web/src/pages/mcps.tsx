@@ -1,4 +1,4 @@
-import { Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -112,36 +112,35 @@ export function McpManagementPage() {
 
       {loading && <p className="text-sm text-muted-foreground">正在加载…</p>}
 
-      <div className="grid gap-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" style={{ gridAutoRows: '1fr' }}>
         {items.map((item) => (
-          <article key={item.mcp_id} className="glass-card p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">{item.name}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{item.description || '暂无描述'}</p>
-                <code className="mt-2 block text-xs text-muted-foreground">
-                  {item.tool_namespace} · {item.transport}
-                </code>
+          <article key={item.mcp_id} className="glass-card glass-card--lift flex h-full flex-col p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col items-start gap-2">
+                <div className="ac-icon"><RefreshCw /></div>
+                <h2 className="w-full truncate text-left font-semibold">{item.name}</h2>
               </div>
               <Switch aria-label={`${item.name} 启用`} checked={item.enabled} onCheckedChange={() => void toggle(item)} />
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={discovering === item.mcp_id} onClick={() => void discover(item)}>
+            <p className="mt-2 line-clamp-2 min-h-10 text-sm text-muted-foreground">{item.description || '暂无描述'}</p>
+            <code className="mt-1 block truncate text-xs text-muted-foreground">
+              {item.tool_namespace} · {item.transport}
+            </code>
+            <div className="mt-auto flex justify-end gap-1 pt-3">
+              <Button size="icon" variant="ghost" title={discovering === item.mcp_id ? '发现中…' : '实时发现'} aria-label={`发现 ${item.name}`} disabled={discovering === item.mcp_id} onClick={() => void discover(item)}>
                 <RefreshCw className={discovering === item.mcp_id ? 'animate-spin' : undefined} />
-                {discovering === item.mcp_id ? '发现中…' : '实时发现'}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => editItem(item)}>
-                编辑
+              <Button size="icon" variant="ghost" title="编辑" aria-label={`编辑 ${item.name}`} onClick={() => editItem(item)}>
+                <Pencil />
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => void remove(item)}>
+              <Button size="icon" variant="ghost" title="删除" aria-label={`删除 ${item.name}`} onClick={() => void remove(item)}>
                 <Trash2 />
-                删除
               </Button>
             </div>
           </article>
         ))}
         {!loading && !items.length && (
-          <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">暂无 MCP 配置。</p>
+          <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground sm:col-span-2 xl:col-span-3">暂无 MCP 配置。</p>
         )}
       </div>
 

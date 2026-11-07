@@ -22,6 +22,10 @@ The system SHALL use .env files to manage environment-specific configuration inc
 - **WHEN** code accesses environment variables via import.meta.env
 - **THEN** system provides type-safe access to VITE_ prefixed variables
 
+#### Scenario: Production container configuration
+- **WHEN** the production web and API containers are started with the deployment environment file
+- **THEN** frontend routing and API service configuration use the injected production values without requiring development-only `.env` files inside the images
+
 ### Requirement: Vite development server
 The system SHALL use Vite as the development server and build tool with configurable port from environment variables.
 

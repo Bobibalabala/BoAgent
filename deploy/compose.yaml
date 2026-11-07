@@ -1,0 +1,40 @@
+name: boagent
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    env_file:
+      - ${COMPOSE_ENV_FILE:-.env.compose}
+    expose:
+      - "7778"
+    volumes:
+      - boagent_runtime:/app/.data
+      - boagent_workspaces:/app/workspaces
+      - boagent_workspaces_debug:/app/workspaces_debug
+    restart: unless-stopped
+    networks:
+      - boagent
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    ports:
+      - "${WEB_PORT:-7777}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - boagent
+
+networks:
+  boagent:
+    driver: bridge
+
+volumes:
+  boagent_runtime:
+  boagent_workspaces:
+  boagent_workspaces_debug:

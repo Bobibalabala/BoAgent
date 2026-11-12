@@ -4,7 +4,7 @@
 TBD - created by archiving change redesign-web-visual-style. Update Purpose after archive.
 ## Requirements
 ### Requirement: Bento statistics grid
-The system SHALL provide a bento-style statistics grid for the dashboard, supporting asymmetric card spans (wide = 2 columns, tall = 2 rows) with glass surfaces and top highlight lines.
+The system SHALL provide a bento-style statistics grid for the dashboard, supporting asymmetric card spans (wide = 2 columns, tall = 2 rows) with glass surfaces and top highlight lines. All statistic values MUST come from the dashboard statistics endpoint; the grid MUST NOT render hard-coded or placeholder series.
 
 #### Scenario: Grid layout rendering
 - **WHEN** the dashboard page loads
@@ -18,13 +18,9 @@ The system SHALL provide a bento-style statistics grid for the dashboard, suppor
 - **WHEN** a tall running-card stat includes a progress ring
 - **THEN** system renders a circular element using `conic-gradient` with the primary teal color for the filled arc and `rgba(255,255,255,0.08)` for the remaining arc, with an inner cutout showing the percentage text
 
-#### Scenario: Sparkline bar chart
-- **WHEN** a tall running-card stat includes historical data
-- **THEN** system renders a flex row of vertical bars with heights proportional to values, using a gradient fill from `--teal` to transparent
-
-#### Scenario: Model distribution rows
-- **WHEN** a wide model-card stat is rendered
-- **THEN** it displays a list of model names with horizontal progress bars and percentage labels, each bar using a distinct gradient (teal→cyan, violet→teal, etc.)
+#### Scenario: No fabricated series are rendered
+- **WHEN** the dashboard renders its statistic grid
+- **THEN** no sparkline bar chart, no model distribution rows, and no hard-coded call counts appear, because the backend provides no historical or per-model series
 
 ### Requirement: Glass agent cards
 The system SHALL render Agent list items as glassmorphic cards with top highlight lines, hover elevation, mouse-follow glow, and status badges.

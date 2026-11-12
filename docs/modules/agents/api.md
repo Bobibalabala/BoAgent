@@ -7,6 +7,7 @@
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/` | 分页查询 Agent |
+| GET | `/stats` | 总览页聚合统计，按当前用户权限范围计算全量口径 |
 | POST | `/` | 创建编辑态 Agent，状态固定为 `draft` |
 | GET | `/{agent_id}` | 查询 Agent 详情，含 `published_version` |
 | PATCH | `/{agent_id}` | 更新可编辑字段，状态重置为 `draft`，保留线上发布版本 |
@@ -20,6 +21,47 @@
 | GET | `/{agent_id}/versions/{version_id}` | 查询单个发布版本及配置快照 |
 | POST | `/{agent_id}/rollback` | 将请求体指定版本恢复到草稿，不切换线上版本 |
 | POST | `/{agent_id}/mcps/{mcp_id}/discover` | 校验 Agent 权限后实时发现 MCP 原始工具 |
+
+## 总览统计
+
+`GET /stats` 返回总览页使用的聚合数据。路由必须注册在 `/{agent_id}` 之前，否则会被详情路由吞掉。所有数字都是当前用户可见范围内的全量值，不依赖列表分页。
+
+```json
+{
+  "agent_total": 12,
+  "agent_running": 5,
+  "agent_enabled": 8,
+  "enabled_percent": 67,
+  "turn_total": 1234,
+  "status_counts": {"draft": 4, "published": 5, "archived": 0},
+  "recent_agents": [
+    {
+      "agent_id": "agent_xxx",
+      "name": "客服助手",
+      "description": "处理常见问题",
+      "status": "draft",
+      "enabled": true,
+      "published_version": "version_xxx",
+      "updated_at": 1791547200000,
+      "turn_count": 42
+    }
+  ]
+}
+```
+
+口径定义：
+
+| 字段 | 定义 |
+|------|------|
+| `agent_total` | 未软删除且 `status != 'archived'` 的 Agent 数，与列表接口一致 |
+| `agent_running` | `enabled = 1` 且 `published_version` 非空，且未软删除、未归档。**不看编辑态 `status`**，编辑后仍可 stream 的 Agent 计入 |
+| `agent_enabled` | `enabled = 1`，且未软删除、未归档 |
+| `enabled_percent` | `round(agent_enabled / agent_total * 100)`，`agent_total = 0` 时为 `0` |
+| `turn_total` | 当前用户可见 Agent 的 Turn 总数，经 `PublicSessionsCapability` 统计，不直接查 `boagent_turns` |
+| `status_counts` | 按 `status` 分组计数，固定包含 `draft` / `published` / `archived` 三个键，含归档记录 |
+| `recent_agents` | 未软删除、未归档，按 `updated_at` 倒序、`agent_id` 升序取 5 条，每条带该 Agent 的 `turn_count` |
+
+普通用户只统计自己的 Agent；管理员统计全部未删除 Agent。没有可见 Agent 时不执行 Turn 统计查询。
 
 ## MCP 绑定、发布与运行边界
 

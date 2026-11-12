@@ -436,21 +436,24 @@
   font-size: 20px;
 }
 
-.stat-card__visual + .spark {
-  margin-top: 46px;
-}
-
 .stat-value__suffix {
   font-size: 18px;
   color: var(--fg-dim);
   margin-left: 2px;
 }
 
-.model-dist {
-  margin-top: 10px;
+.dashboard-error {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--rose) 30%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--rose) 10%, transparent);
+  color: var(--rose);
+  font-size: 13px;
 }
 
 /* ============================================================
@@ -545,56 +548,6 @@
   font-size: 13px;
   font-weight: 700;
   font-family: 'Space Grotesk', sans-serif;
-}
-
-/* sparkline 柱组 */
-.spark {
-  height: 38px;
-  margin-top: 10px;
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-}
-
-.spark > i {
-  flex: 1;
-  border-radius: 2px 2px 0 0;
-  background: linear-gradient(180deg, var(--teal), color-mix(in srgb, var(--teal) 20%, transparent));
-  opacity: 0.7;
-}
-
-/* 模型分布行 */
-.model-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-}
-
-.model-row__name {
-  width: 70px;
-  color: var(--fg-dim);
-}
-
-.model-row__bar {
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-
-.model-row__bar > i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-}
-
-.model-row__pct {
-  width: 32px;
-  text-align: right;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
 }
 
 /* ============================================================

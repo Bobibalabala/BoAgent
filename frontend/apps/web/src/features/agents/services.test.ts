@@ -17,6 +17,25 @@ describe('agentService', () => {
     expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'GET' }))
   })
 
+  it('requests dashboard statistics without pagination parameters', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({
+      agent_total: 0,
+      agent_running: 0,
+      agent_enabled: 0,
+      enabled_percent: 0,
+      turn_total: 0,
+      status_counts: { draft: 0, published: 0, archived: 0 },
+      recent_agents: [],
+    }))
+    const stats = await agentService.stats('token')
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/v1/agents/stats')
+    expect(fetchMock.mock.calls[0]?.[0]).not.toContain('?')
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'GET' }))
+    const headers = fetchMock.mock.calls[0]?.[1]?.headers as Headers
+    expect(headers.get('Authorization')).toBe('Bearer token')
+    expect(stats.agent_total).toBe(0)
+  })
+
   it('loads the public model catalog for selection', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ items: [] }))
     await agentService.listModels('token')

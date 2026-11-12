@@ -1,4 +1,4 @@
-import { Bot, Boxes, Cable, Settings2, Sparkles, Wrench } from 'lucide-react'
+import { Bot, Boxes, Cable, LayoutDashboard, Settings2, Sparkles, Wrench } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 
@@ -11,9 +11,12 @@ interface NavEntry {
   label: string
   section: 'workspace' | 'admin'
   adminOnly?: boolean
+  /** 精确匹配路径：仅 `/` 需要，否则所有路由都会命中总览 */
+  end?: boolean
 }
 
 const NAV_ITEMS: NavEntry[] = [
+  { to: '/', icon: <LayoutDashboard />, label: '总览', section: 'workspace', end: true },
   { to: '/agents', icon: <Bot />, label: 'Agent 管理', section: 'workspace' },
   { to: '/skills', icon: <Sparkles />, label: 'Skill 管理', section: 'workspace' },
   { to: '/models', icon: <Boxes />, label: '模型目录', section: 'workspace' },
@@ -88,6 +91,7 @@ function SidebarNavItem({ item }: { item: NavEntry }) {
   return (
     <NavLink
       to={item.to}
+      end={item.end}
       data-tooltip={item.label}
       className={({ isActive }) => cn('nav-item', isActive && 'is-active')}
     >

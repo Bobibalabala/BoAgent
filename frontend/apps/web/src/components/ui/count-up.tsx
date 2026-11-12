@@ -15,12 +15,15 @@ export interface CountUpProps {
  * C 方案 count-up 数字动画
  * requestAnimationFrame + cubic ease-out (1-(1-p)^3)
  * locale 格式化整数
+ *
+ * ``target`` 变化（如重试后拿到新数据）会重置并重播，避免停在旧数值。
  */
 export function CountUp({ target, duration = 1100, delay = 250, className }: CountUpProps) {
   const [display, setDisplay] = useState(0)
   const started = useRef(false)
 
   useEffect(() => {
+    started.current = false
     const timer = setTimeout(() => {
       if (started.current) return
       started.current = true

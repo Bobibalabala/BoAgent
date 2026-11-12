@@ -1,35 +1,64 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { CountUp } from '@/components/ui/count-up'
-import { ModelDistribution, ProgressRing, Sparkline, StatCard } from '@/components/ui/stat-card'
+import { ProgressRing, StatCard } from '@/components/ui/stat-card'
 import { useRiseAnimation } from '@/hooks/useRiseAnimation'
-import { useAgentStore } from '@/features/agents/stores'
+import { agentService } from '@/features/agents/services'
+import type { DashboardStats } from '@/features/agents/types'
 import { useAuthStore } from '@/shared/stores/auth'
 
-const sparkData = [40, 55, 35, 70, 50, 80, 60, 95, 65, 75, 50, 88]
-const modelRows = [
-  { name: 'GPT-4o', percent: 46, gradient: 'linear-gradient(90deg, var(--teal), var(--cyan))' },
-  { name: 'Claude', percent: 28, gradient: 'linear-gradient(90deg, var(--violet), var(--teal))' },
-  { name: 'GLM', percent: 16, gradient: 'linear-gradient(90deg, var(--cyan), var(--violet))' },
-  { name: '其它', percent: 10, gradient: 'linear-gradient(90deg, var(--fg-faint), transparent)' },
-]
+const EMPTY_STATS: DashboardStats = {
+  agent_total: 0,
+  agent_running: 0,
+  agent_enabled: 0,
+  enabled_percent: 0,
+  turn_total: 0,
+  status_counts: { draft: 0, published: 0, archived: 0 },
+  recent_agents: [],
+}
 
 export function IndexPage() {
   const navigate = useNavigate()
-  const agents = useAgentStore((state) => state.agents)
-  const total = useAgentStore((state) => state.total)
-  const fetchAgents = useAgentStore((state) => state.fetchAgents)
   const token = useAuthStore((state) => state.accessToken)
+  const [stats, setStats] = useState<DashboardStats | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    if (token && agents.length === 0) void fetchAgents(token)
-  }, [agents.length, fetchAgents, token])
+    if (!token) {
+      setIsLoading(false)
+      return
+    }
+    let cancelled = false
+    setIsLoading(true)
+    setError(null)
+    void agentService.stats(token)
+      .then((data) => {
+        if (!cancelled) setStats(data)
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) {
+          setError(requestError instanceof Error ? requestError.message : '统计加载失败，请稍后重试')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, reloadKey])
 
-  useRiseAnimation([agents.length])
+  useRiseAnimation([isLoading, stats?.agent_total ?? 0])
 
-  const runningCount = agents.filter((agent) => agent.status === 'published' && agent.enabled).length
-  const enabledPercent = total ? Math.round((agents.filter((agent) => agent.enabled).length / total) * 100) : 0
+  const data = stats ?? EMPTY_STATS
+  const runningPercent = data.agent_total
+    ? Math.min(100, Math.round((data.agent_running / data.agent_total) * 100))
+    : 0
+  /** 首次加载中显示占位，避免先闪一个 0 再跳成真实值。 */
+  const displayValue = (value: number) => (isLoading && !stats ? '—' : value)
 
   return (
     <div className="dashboard-page">
@@ -45,17 +74,22 @@ export function IndexPage() {
         </div>
       </header>
 
+      {error && (
+        <div role="alert" className="dashboard-error">
+          <span>{error}</span>
+          <button type="button" className="btn-c btn-c--ghost" onClick={() => setReloadKey((key) => key + 1)}>
+            重试
+          </button>
+        </div>
+      )}
+
       <section className="bento" aria-label="Agent 统计">
-        <StatCard label="运行中的 Agent" value={runningCount} delta={{ direction: 'up', text: '已发布且启用' }} wide tall>
-          <div className="stat-card__visual"><ProgressRing percent={Math.min(100, Math.round((runningCount / Math.max(total, 1)) * 100))} /></div>
-          <Sparkline data={sparkData} />
+        <StatCard label="运行中的 Agent" value={displayValue(data.agent_running)} delta={{ direction: 'up', text: '已启用且已发布' }} wide tall>
+          <div className="stat-card__visual"><ProgressRing percent={runningPercent} /></div>
         </StatCard>
-        <StatCard label="Agent 总数" value={total} delta={{ direction: 'up', text: '全部状态' }} />
-        <StatCard label="当前页 Agent" value={agents.length} delta={{ direction: 'up', text: '本页数据' }} />
-        <StatCard label="启用占比" value={enabledPercent} suffix="%" delta={{ direction: 'up', text: '当前页估算' }} />
-        <StatCard label="模型分布" wide>
-          <ModelDistribution rows={modelRows} />
-        </StatCard>
+        <StatCard label="Agent 总数" value={displayValue(data.agent_total)} delta={{ direction: 'up', text: '不含已归档' }} />
+        <StatCard label="启用中" value={displayValue(data.agent_enabled)} delta={{ direction: 'up', text: `占比 ${data.enabled_percent}%` }} />
+        <StatCard label="累计对话轮数" value={displayValue(data.turn_total)} delta={{ direction: 'up', text: '已发布会话' }} />
       </section>
 
       <section className="dashboard-agents">
@@ -63,14 +97,16 @@ export function IndexPage() {
           <h2>最近 Agent</h2>
           <button type="button" className="btn-c btn-c--ghost" onClick={() => navigate('/agents')}>查看全部</button>
         </div>
-        {!agents.length ? (
+        {!data.recent_agents.length ? (
           <div className="glass-card dashboard-empty" data-rise>
-            <p>还没有 Agent，创建一个开始使用。</p>
-            <button type="button" className="btn-c btn-c--primary" onClick={() => navigate('/agents/new')}>创建 Agent</button>
+            <p>{isLoading ? '正在加载统计…' : '还没有 Agent，创建一个开始使用。'}</p>
+            {!isLoading && (
+              <button type="button" className="btn-c btn-c--primary" onClick={() => navigate('/agents/new')}>创建 Agent</button>
+            )}
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {agents.slice(0, 3).map((agent) => (
+            {data.recent_agents.map((agent) => (
               <article key={agent.agent_id} className="glass-card glass-card--lift dashboard-agent" data-rise>
                 <div className="dashboard-agent__head">
                   <div className="ac-icon"><span>✦</span></div>
@@ -83,7 +119,7 @@ export function IndexPage() {
                 <p className="dashboard-agent__desc">{agent.description || '暂无描述'}</p>
                 <div className="dashboard-agent__foot">
                   <span>{agent.status}</span>
-                  <span><CountUp target={0} delay={0} /> 次调用</span>
+                  <span><CountUp target={agent.turn_count} delay={0} /> 轮对话</span>
                 </div>
               </article>
             ))}

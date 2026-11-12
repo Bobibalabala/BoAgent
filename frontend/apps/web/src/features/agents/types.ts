@@ -92,6 +92,29 @@ export interface AgentListResponse {
   total: number
 }
 
+/** 总览页「最近 Agent」条目，字段与 `/agents/stats` 响应一致。 */
+export interface RecentAgentStat {
+  agent_id: string
+  name: string
+  description: string | null
+  status: string
+  enabled: boolean
+  published_version: string | null
+  updated_at: number
+  turn_count: number
+}
+
+/** 总览页聚合统计，全部为当前用户可见范围内的全量值。 */
+export interface DashboardStats {
+  agent_total: number
+  agent_running: number
+  agent_enabled: number
+  enabled_percent: number
+  turn_total: number
+  status_counts: Record<string, number>
+  recent_agents: RecentAgentStat[]
+}
+
 export interface AgentValues {
   name: string
   description: string

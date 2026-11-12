@@ -27,6 +27,25 @@ describe('AppSidebar', () => {
     expect(screen.getByRole('button', { name: '收缩侧栏' })).toBeInTheDocument()
   })
 
+  it('places the dashboard entry first in the workspace group', () => {
+    render(<MemoryRouter><AppSidebar /></MemoryRouter>)
+    const links = screen.getAllByRole('link')
+    expect(links[0]).toHaveTextContent('总览')
+    expect(links[0]).toHaveAttribute('href', '/')
+  })
+
+  it('highlights only the dashboard entry on the root route', () => {
+    render(<MemoryRouter initialEntries={['/']}><AppSidebar /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: '总览' })).toHaveClass('is-active')
+    expect(screen.getByRole('link', { name: 'Agent 管理' })).not.toHaveClass('is-active')
+  })
+
+  it('does not highlight the dashboard entry on other routes', () => {
+    render(<MemoryRouter initialEntries={['/agents']}><AppSidebar /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: '总览' })).not.toHaveClass('is-active')
+    expect(screen.getByRole('link', { name: 'Agent 管理' })).toHaveClass('is-active')
+  })
+
   it('toggles collapsed class and arrow accessible label', async () => {
     const userEventInstance = userEvent.setup()
     const { container } = render(<MemoryRouter><AppSidebar /></MemoryRouter>)

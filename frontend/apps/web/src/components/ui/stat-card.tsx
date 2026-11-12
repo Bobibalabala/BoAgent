@@ -72,37 +72,3 @@ export function ProgressRing({ percent, label }: { percent: number; label?: stri
     </div>
   )
 }
-
-/* ---------- sparkline 柱组 ---------- */
-export function Sparkline({ data }: { data: number[] }) {
-  return (
-    <div className="spark" aria-hidden="true">
-      {data.map((h, i) => (
-        <i key={i} style={{ height: `${h}%` }} />
-      ))}
-    </div>
-  )
-}
-
-/* ---------- 模型分布行 ---------- */
-export interface ModelDistRow {
-  name: string
-  percent: number
-  gradient: string
-}
-
-export function ModelDistribution({ rows }: { rows: ModelDistRow[] }) {
-  return (
-    <div className="model-dist">
-      {rows.map((row) => (
-        <div className="model-row" key={row.name}>
-          <span className="model-row__name">{row.name}</span>
-          <span className="model-row__bar">
-            <i style={{ width: `${row.percent}%`, background: row.gradient }} />
-          </span>
-          <span className="model-row__pct">{row.percent}%</span>
-        </div>
-      ))}
-    </div>
-  )
-}

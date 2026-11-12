@@ -13,6 +13,7 @@ from boagent.modules.agents.presentation.schemas import AgentPublishRequest
 from boagent.modules.agents.presentation.schemas import AgentRollbackRequest
 from boagent.modules.agents.presentation.schemas import AgentUpdateRequest
 from boagent.modules.agents.presentation.schemas import agent_to_response
+from boagent.modules.agents.presentation.schemas import dashboard_stats_to_response
 from boagent.modules.agents.presentation.schemas import published_to_response
 from boagent.modules.users.presentation.deps import get_current_user
 
@@ -54,6 +55,20 @@ async def create_agent(
         **data.model_dump(by_alias=True),
     )
     return ok(request, agent_to_response(agent).model_dump(by_alias=True))
+
+
+@router.get('/stats')
+async def get_dashboard_stats(
+    request: Request,
+    user=Depends(get_current_user),
+    service: AgentService = Depends(get_agent_service),
+):
+    """总览页聚合统计，按当前用户权限范围计算。"""
+    stats = await service.aget_dashboard_stats(
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    return ok(request, dashboard_stats_to_response(stats).model_dump())
 
 
 @router.get('/{agent_id}')

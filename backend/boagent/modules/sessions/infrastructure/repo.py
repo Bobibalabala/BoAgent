@@ -140,3 +140,32 @@ class TurnRepository(BaseRepository[TurnORM]):
         statement = select(TurnORM).where(TurnORM.turn_id.in_(turn_ids))
         result = await self.session.execute(statement)
         return list(result.scalars().all())
+
+    async def acount_all(self, agent_ids: Sequence[str] | None = None) -> int:
+        """统计 Turn 数量。
+
+        :param agent_ids: ``None`` 表示不限 Agent 范围；空序列表示没有可见
+            Agent，直接返回 0。
+        """
+        if agent_ids is not None and not agent_ids:
+            return 0
+        statement = select(func.count()).select_from(TurnORM)
+        if agent_ids is not None:
+            statement = statement.where(TurnORM.agent_id.in_(agent_ids))
+        return int(await self.session.scalar(statement) or 0)
+
+    async def acount_by_agent(self, agent_ids: Sequence[str]) -> dict[str, int]:
+        """按 Agent 分组统计 Turn 数量。
+
+        单条 ``GROUP BY`` 查询，避免按 Agent 逐个计数。没有 Turn 的 Agent
+        不会出现在结果里，由调用方补 0。
+        """
+        if not agent_ids:
+            return {}
+        statement = (
+            select(TurnORM.agent_id, func.count())
+            .where(TurnORM.agent_id.in_(agent_ids))
+            .group_by(TurnORM.agent_id)
+        )
+        result = await self.session.execute(statement)
+        return {agent_id: int(total) for agent_id, total in result.all()}

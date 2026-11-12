@@ -10,6 +10,7 @@ from pydantic import field_validator
 
 from boagent.modules.agents.domain.config import DEFAULT_HISTORY_TURNS
 from boagent.modules.agents.domain.config import MAX_HISTORY_TURNS
+from boagent.modules.agents.domain.dashboard import DashboardStats
 from boagent.modules.agents.domain.mcp import agent_mcp_bindings
 from boagent.modules.agents.domain.mcp import normalize_mcp_bindings
 
@@ -131,6 +132,56 @@ class AgentResponse(BaseModel):
     skill_ids: list[str]
     created_at: int
     updated_at: int
+
+
+class RecentAgentResponse(BaseModel):
+    """总览页最近 Agent 条目。"""
+
+    agent_id: str
+    name: str
+    description: str | None
+    status: str
+    enabled: bool
+    published_version: str | None
+    updated_at: int
+    turn_count: int
+
+
+class DashboardStatsResponse(BaseModel):
+    """总览页统计数据。"""
+
+    agent_total: int
+    agent_running: int
+    agent_enabled: int
+    enabled_percent: int
+    turn_total: int
+    status_counts: dict[str, int]
+    recent_agents: list[RecentAgentResponse]
+
+
+def dashboard_stats_to_response(stats: DashboardStats) -> DashboardStatsResponse:
+    """将领域统计结果转为响应模型。"""
+    return DashboardStatsResponse(
+        agent_total=stats.agent_total,
+        agent_running=stats.agent_running,
+        agent_enabled=stats.agent_enabled,
+        enabled_percent=stats.enabled_percent,
+        turn_total=stats.turn_total,
+        status_counts=stats.status_counts,
+        recent_agents=[
+            RecentAgentResponse(
+                agent_id=agent.agent_id,
+                name=agent.name,
+                description=agent.description,
+                status=agent.status,
+                enabled=agent.enabled,
+                published_version=agent.published_version,
+                updated_at=agent.updated_at,
+                turn_count=agent.turn_count,
+            )
+            for agent in stats.recent_agents
+        ],
+    )
 
 
 def agent_to_response(agent: Any) -> AgentResponse:

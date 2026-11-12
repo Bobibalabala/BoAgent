@@ -1,6 +1,7 @@
 """Session 与 Turn 的对外能力。"""
 
 from collections.abc import Mapping
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -118,6 +119,34 @@ class PublicSessionsCapability:
     ) -> SessionORM | None:
         """获取当前用户拥有的 Session。"""
         return await SessionRepository(session).aget_owned(session_id, owner_id)
+
+    @classmethod
+    async def count_turns(
+        cls,
+        session: AsyncSession,
+        *,
+        agent_ids: Sequence[str] | None = None,
+    ) -> int:
+        """统计 Turn 总数。
+
+        :param agent_ids: ``None`` 表示不限 Agent 范围（管理员视角）；空序列
+            表示调用方没有可见 Agent，直接返回 0 且不发查询。
+        """
+        if agent_ids is not None and not agent_ids:
+            return 0
+        return await TurnRepository(session).acount_all(agent_ids)
+
+    @classmethod
+    async def count_turns_by_agent(
+        cls,
+        session: AsyncSession,
+        *,
+        agent_ids: Sequence[str],
+    ) -> dict[str, int]:
+        """按 Agent 统计 Turn 数量，单条分组查询。"""
+        if not agent_ids:
+            return {}
+        return await TurnRepository(session).acount_by_agent(agent_ids)
 
     @staticmethod
     def query_text(query: dict[str, Any]) -> str:

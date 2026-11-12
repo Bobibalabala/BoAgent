@@ -17,6 +17,10 @@ from boagent.core.security.crypto import decrypt
 from boagent.modules.agents.infrastructure.published_orm import AgentPublishedORM
 from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
 from boagent.modules.agents.domain.config import normalize_agent_config
+from boagent.modules.agents.domain.dashboard import DashboardStats
+from boagent.modules.agents.domain.dashboard import RecentAgentStat
+from boagent.modules.agents.domain.dashboard import enabled_percent as calculate_enabled_percent
+from boagent.modules.agents.domain.dashboard import normalize_status_counts
 from boagent.modules.agents.domain.mcp import agent_mcp_bindings
 from boagent.modules.agents.domain.mcp import normalize_mcp_bindings
 from boagent.modules.agents.infrastructure.orm import AgentORM
@@ -26,10 +30,13 @@ from boagent.modules.models.infrastructure.orm import ModelORM
 from boagent.modules.models.infrastructure.repo import ModelRepository
 from boagent.modules.mcp.application.service import MCPService
 from boagent.modules.mcp.infrastructure.repo import MCPRepository
+from boagent.modules.shared import PublicSessionsCapability
 from boagent.modules.shared import PublicSkillsCapability
 from boagent.modules.tools.infrastructure.repo import ToolRepository
 
 _AGENT_NOT_FOUND = 40410
+
+RECENT_AGENT_LIMIT = 5
 
 
 class AgentService:
@@ -40,6 +47,7 @@ class AgentService:
         session: AsyncSession,
         spec_storage: AgentSpecStorage | None = None,
     ) -> None:
+        self._session = session
         self._agents = AgentRepository(session)
         self._published = AgentPublishedRepository(session)
         self._tools = ToolRepository(session)
@@ -93,6 +101,55 @@ class AgentService:
         for agent in agents:
             await self._attach_published_version(agent)
         return agents, total
+
+    async def aget_dashboard_stats(
+        self,
+        *,
+        actor_id: str,
+        is_admin: bool = False,
+    ) -> DashboardStats:
+        """聚合总览页统计数据。
+
+        全部数字都是当前用户权限范围内的全量值，不依赖列表分页。Turn 统计
+        走 sessions 模块的公开端口，不直接查 ``boagent_turns``。
+        """
+        owner_id = None if is_admin else actor_id
+        counts = await self._agents.acount_stats(owner_id=owner_id)
+        status_counts = await self._agents.acount_by_status(owner_id=owner_id)
+        recent = await self._agents.alist_recent(owner_id=owner_id, limit=RECENT_AGENT_LIMIT)
+
+        if counts.total == 0:
+            turn_total = 0
+            turn_counts: dict[str, int] = {}
+        else:
+            visible_ids = await self._agents.alist_visible_ids(owner_id=owner_id)
+            turn_total = await PublicSessionsCapability.count_turns(self._session, agent_ids=visible_ids)
+            turn_counts = await PublicSessionsCapability.count_turns_by_agent(
+                self._session,
+                agent_ids=[agent.agent_id for agent in recent],
+            )
+
+        return DashboardStats(
+            agent_total=counts.total,
+            agent_running=counts.running,
+            agent_enabled=counts.enabled,
+            enabled_percent=calculate_enabled_percent(counts.enabled, counts.total),
+            turn_total=turn_total,
+            status_counts=normalize_status_counts(status_counts),
+            recent_agents=[
+                RecentAgentStat(
+                    agent_id=agent.agent_id,
+                    name=agent.name,
+                    description=agent.description,
+                    status=agent.status,
+                    enabled=bool(agent.enabled),
+                    published_version=agent.published_version,
+                    updated_at=agent.updated_at,
+                    turn_count=turn_counts.get(agent.agent_id, 0),
+                )
+                for agent in recent
+            ],
+        )
 
     async def acreate(
         self,

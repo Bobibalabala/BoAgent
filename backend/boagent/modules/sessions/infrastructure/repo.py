@@ -30,31 +30,65 @@ class SessionRepository(BaseRepository[SessionORM]):
         )
         return await self.session.scalar(statement)
 
+    async def alist_agent_ids(
+        self,
+        *,
+        owner_id: str,
+        agent_id: str | None = None,
+        created_from: int | None = None,
+        created_to: int | None = None,
+    ) -> list[str]:
+        """读取当前用户符合筛选条件的会话 Agent ID。"""
+        conditions = [
+            SessionORM.owner_id == owner_id,
+            SessionORM.deleted_at.is_(None),
+        ]
+        if agent_id:
+            conditions.append(SessionORM.agent_id == agent_id)
+        if created_from is not None:
+            conditions.append(SessionORM.created_at >= created_from)
+        if created_to is not None:
+            conditions.append(SessionORM.created_at <= created_to)
+        statement = select(SessionORM.agent_id).where(*conditions).distinct()
+        result = await self.session.execute(statement)
+        return list(result.scalars().all())
+
     async def alist_owned(
         self,
         *,
         owner_id: str,
         agent_id: str | None = None,
+        created_from: int | None = None,
+        created_to: int | None = None,
+        agent_ids: Sequence[str] | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> tuple[list[SessionORM], int]:
-        """分页获取当前用户未删除的 Session。"""
+        """分页获取当前用户未删除且符合筛选条件的会话。"""
         condition = [
             SessionORM.owner_id == owner_id,
             SessionORM.deleted_at.is_(None),
         ]
         if agent_id:
             condition.append(SessionORM.agent_id == agent_id)
+        if created_from is not None:
+            condition.append(SessionORM.created_at >= created_from)
+        if created_to is not None:
+            condition.append(SessionORM.created_at <= created_to)
+        if agent_ids is not None:
+            if not agent_ids:
+                return [], 0
+            condition.append(SessionORM.agent_id.in_(agent_ids))
         statement = (
             select(SessionORM)
             .where(*condition)
-            .order_by(SessionORM.updated_at.desc())
+            .order_by(SessionORM.updated_at.desc(), SessionORM.session_id.asc())
             .offset(offset)
             .limit(limit)
         )
         count_statement = select(func.count()).select_from(SessionORM).where(*condition)
         result = await self.session.execute(statement)
-        total = await self.session.scalar(count_statement) or 0
+        total = int(await self.session.scalar(count_statement) or 0)
         return list(result.scalars().all()), total
 
 
@@ -140,6 +174,18 @@ class TurnRepository(BaseRepository[TurnORM]):
         statement = select(TurnORM).where(TurnORM.turn_id.in_(turn_ids))
         result = await self.session.execute(statement)
         return list(result.scalars().all())
+
+    async def acount_by_session(self, session_ids: Sequence[str]) -> dict[str, int]:
+        """按 Session ID 批量统计 Turn 数。"""
+        if not session_ids:
+            return {}
+        statement = (
+            select(TurnORM.session_id, func.count(TurnORM.turn_id))
+            .where(TurnORM.session_id.in_(session_ids))
+            .group_by(TurnORM.session_id)
+        )
+        result = await self.session.execute(statement)
+        return {session_id: int(total) for session_id, total in result.all()}
 
     async def acount_all(self, agent_ids: Sequence[str] | None = None) -> int:
         """统计 Turn 数量。

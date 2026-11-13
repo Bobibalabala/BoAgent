@@ -24,6 +24,7 @@ describe('AppSidebar', () => {
     render(<MemoryRouter><AppSidebar /></MemoryRouter>)
     expect(screen.getByText('Agent 管理')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Agent 管理' })).toHaveAttribute('data-tooltip', 'Agent 管理')
+    expect(screen.getByRole('link', { name: '会话管理' })).toHaveAttribute('href', '/sessions')
     expect(screen.getByRole('button', { name: '收缩侧栏' })).toBeInTheDocument()
   })
 

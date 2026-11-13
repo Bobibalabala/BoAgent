@@ -10,6 +10,22 @@ class PublicAgentsCapability:
     """提供 Agent 资源引用的只读查询能力。"""
 
     @classmethod
+    async def alist_names(
+        cls,
+        session: AsyncSession,
+        agent_ids: list[str],
+    ) -> dict[str, str]:
+        """按 ID 批量读取未删除 Agent 名称。"""
+        if not agent_ids:
+            return {}
+        statement = select(AgentORM.agent_id, AgentORM.name).where(
+            AgentORM.agent_id.in_(agent_ids),
+            AgentORM.deleted_at.is_(None),
+        )
+        result = await session.execute(statement)
+        return {agent_id: name for agent_id, name in result.all()}
+
+    @classmethod
     async def ais_skill_referenced(
         cls,
         session: AsyncSession,

@@ -6,11 +6,25 @@
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/v1/sessions` | 当前用户的 Session 列表，可按 `agent_id` 筛选并分页 |
+| GET | `/api/v1/sessions` | 当前用户的 Session 列表，可按 `agent_id`、创建时间范围筛选并分页 |
 | GET | `/api/v1/sessions/{session_id}` | Session 详情及按 `turn_index` 排序的 Turn 历史 |
 | DELETE | `/api/v1/sessions/{session_id}` | 软删除 owned Session |
 | POST | `/api/v1/agents/{agent_id}/turn/stream` | 创建/继续 published Session，并以 SSE 执行一轮 |
 | POST | `/api/v1/agents/{agent_id}/turn/debug` | draft 调试；不创建或更新 Session/Turn |
+
+## Session 列表
+
+`GET /api/v1/sessions` 支持以下 query 参数：
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `agent_id` | 无 | 按 Agent 筛选 |
+| `created_from` | 无 | `created_at` 起始毫秒时间戳，包含边界 |
+| `created_to` | 无 | `created_at` 截止毫秒时间戳，包含边界 |
+| `page` | `1` | 从 1 开始；小于 1 时按 1 处理 |
+| `page_size` | `20` | 每页条数，服务端限制为 1–100 |
+
+默认按 `updated_at` 倒序（同一时间按 `session_id` 升序）返回，列表条目包含 `agent_name`、`turn_count`、`title`、`created_at`、`updated_at` 和 `last_turn_at`。只返回关联 Agent 仍存在且未软删除的会话。所有筛选始终叠加当前用户 owner 条件。详情接口遇到 Agent 已删除或不存在的会话时返回 `404 session not found`，不返回历史内容。`created_from > created_to` 返回 HTTP 400、业务码 `40020`。
 
 ## Published turn 请求体
 
@@ -55,13 +69,15 @@
 
 ## Session 详情响应
 
-统一响应信封中的 `data`：
+统一响应信封中的 `data` 包含 `agent_name`、`turn_count` 以及当前详情页的 `turns` / `turn_total`。详情接口字段示例：
 
 ```json
 {
   "session_id": "session_123",
   "agent_id": "agent_123",
+  "agent_name": "研究助手",
   "title": "请总结这篇文章",
+  "turn_count": 1,
   "created_at": 1791547200000,
   "updated_at": 1791547260000,
   "turns": [

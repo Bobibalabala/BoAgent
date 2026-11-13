@@ -1,0 +1,328 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Bot, CalendarDays, ChevronLeft, ChevronRight, Search } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { MarkdownContent } from '@/features/agents/components/MarkdownContent'
+import { useAuthStore } from '@/shared/stores/auth'
+
+import { sessionService } from './services'
+import type { AgentFilterOption, SessionDetail, SessionListItem, SessionListParams, ToolCallRecord, TurnRecord } from './types'
+
+const PAGE_SIZE = 20
+const TURN_PAGE_SIZE = 50
+
+function localDateStart(value: string) {
+  if (!value) return undefined
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day).getTime()
+}
+
+function localDateEnd(value: string) {
+  if (!value) return undefined
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day + 1).getTime() - 1
+}
+
+function formatTime(timestamp: number | null) {
+  if (timestamp === null) return '—'
+  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp)
+}
+
+function textFromBlocks(blocks: unknown) {
+  if (!Array.isArray(blocks)) return ''
+  return blocks.flatMap((block: unknown) => {
+    if (!block || typeof block !== 'object') return []
+    const value = block as { type?: unknown; text?: unknown }
+    return value.type === 'text' && typeof value.text === 'string' ? [value.text] : []
+  }).join('\n')
+}
+
+function jsonText(value: unknown) {
+  if (typeof value === 'string') return value
+  if (value === undefined || value === null) return '无'
+  return JSON.stringify(value, null, 2)
+}
+
+function ToolCall({ call }: { call: ToolCallRecord }) {
+  return <details className="rounded-md border bg-muted/30 px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{call.name || '工具调用'} · {call.status || '未知状态'}</summary><div className="mt-3 grid gap-3 text-xs sm:grid-cols-2"><div><p className="mb-1 font-medium text-muted-foreground">参数</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2">{jsonText(call.arguments)}</pre></div><div><p className="mb-1 font-medium text-muted-foreground">结果</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2">{jsonText(call.result)}</pre></div></div>{call.duration_ms !== undefined && <p className="mt-2 text-xs text-muted-foreground">耗时 {call.duration_ms} ms</p>}</details>
+}
+
+function TurnItem({ turn }: { turn: TurnRecord }) {
+  const toolCalls = turn.answer?.tool_calls ?? []
+  const query = textFromBlocks(turn.query.blocks)
+  const answer = textFromBlocks(turn.answer?.blocks)
+  return <article className="border-b py-5 last:border-b-0"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="text-xs font-medium text-muted-foreground">第 {turn.turn_index} 轮 · {formatTime(turn.started_at)}</h3><span className="rounded-md border px-2 py-1 text-xs text-muted-foreground">{turn.status}</span></div><div className="space-y-4"><div className="flex justify-end"><div className="max-w-[88%] rounded-2xl rounded-br-md bg-primary px-4 py-3 text-sm text-primary-foreground"><p className="whitespace-pre-wrap break-words">{query || '无文本内容'}</p></div></div><div className="flex items-start gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[88%] rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm">{answer ? <MarkdownContent content={answer} /> : <p className="text-muted-foreground">暂无回答</p>}{toolCalls.length > 0 && <section className="mt-3 space-y-2"><h4 className="text-xs font-medium text-muted-foreground">工具调用（{toolCalls.length}）</h4>{toolCalls.map((call, index) => <ToolCall key={call.call_id || `${turn.turn_id}:${index}`} call={call} />)}</section>}{turn.error_message && <p role="status" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{turn.error_message}</p>}</div></div></div></article>
+}
+
+export function SessionsPage() {
+  const token = useAuthStore((state) => state.accessToken)
+  const [items, setItems] = useState<SessionListItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [agents, setAgents] = useState<AgentFilterOption[]>([])
+  const [selected, setSelected] = useState<SessionDetail | null>(null)
+  const [agentId, setAgentId] = useState('')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
+  const [appliedFilters, setAppliedFilters] = useState({ agentId: '', fromDate: '', toDate: '' })
+  const [page, setPage] = useState(1)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isLoadingAgents, setIsLoadingAgents] = useState(true)
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [agentError, setAgentError] = useState<string | null>(null)
+  const [detailError, setDetailError] = useState<string | null>(null)
+  const [filterError, setFilterError] = useState<string | null>(null)
+  const detailRequestId = useRef(0)
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const filters = useMemo(() => appliedFilters, [appliedFilters])
+
+  useEffect(() => {
+    if (!token) return
+    let active = true
+    setIsLoadingAgents(true)
+    void sessionService.listAgentOptions(token).then((result) => {
+      if (active) setAgents(result)
+    }).catch((requestError: unknown) => {
+      if (active) setAgentError(requestError instanceof Error ? requestError.message : 'Agent 列表加载失败')
+    }).finally(() => {
+      if (active) setIsLoadingAgents(false)
+    })
+    return () => { active = false }
+  }, [token])
+
+  useEffect(() => {
+    if (!token) return
+    let active = true
+    setIsLoading(true)
+    setError(null)
+    const params: SessionListParams = { page, page_size: PAGE_SIZE }
+    if (filters.agentId) params.agent_id = filters.agentId
+    const createdFrom = localDateStart(filters.fromDate)
+    const createdTo = localDateEnd(filters.toDate)
+    if (createdFrom !== undefined) params.created_from = createdFrom
+    if (createdTo !== undefined) params.created_to = createdTo
+    void sessionService.list(params, token).then((result) => {
+      if (!active) return
+      setItems(result.items)
+      setTotal(result.total)
+      setSelected((current) => current && result.items.some((item) => item.session_id === current.session_id) ? current : null)
+    }).catch((requestError: unknown) => {
+      if (active) setError(requestError instanceof Error ? requestError.message : '会话列表加载失败')
+    }).finally(() => {
+      if (active) setIsLoading(false)
+    })
+    return () => { active = false }
+  }, [filters, page, reloadKey, token])
+
+  async function loadSession(item: SessionListItem) {
+    if (!token) return
+    const requestId = detailRequestId.current + 1
+    detailRequestId.current = requestId
+    setSelected({ ...item, turn_count: item.turn_count ?? 0, turns: [], turn_total: item.turn_count ?? 0 })
+    setIsLoadingDetail(true)
+    setDetailError(null)
+    try {
+      const first = await sessionService.get(item.session_id, { page: 1, page_size: TURN_PAGE_SIZE }, token)
+      const pages = Math.ceil(first.turn_total / TURN_PAGE_SIZE)
+      const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>
+        sessionService.get(item.session_id, { page: index + 2, page_size: TURN_PAGE_SIZE }, token),
+      ))
+      if (detailRequestId.current === requestId) {
+        setSelected({ ...first, agent_name: first.agent_name ?? item.agent_name, turn_count: first.turn_count ?? item.turn_count, turns: [first, ...rest].flatMap((result) => result.turns) })
+      }
+    } catch (requestError) {
+      if (detailRequestId.current === requestId) {
+        setDetailError(requestError instanceof Error ? requestError.message : '会话详情加载失败')
+      }
+    } finally {
+      if (detailRequestId.current === requestId) setIsLoadingDetail(false)
+    }
+  }
+
+  function applyFilters(nextAgentId = agentId, useDraftDates = true) {
+    setFilterError(null)
+    const nextFromDate = useDraftDates ? fromDate : appliedFilters.fromDate
+    const nextToDate = useDraftDates ? toDate : appliedFilters.toDate
+    const from = localDateStart(nextFromDate)
+    const to = localDateStart(nextToDate)
+    if (from !== undefined && to !== undefined && from > to) {
+      setFilterError('开始日期不能晚于结束日期')
+      return
+    }
+    setAgentId(nextAgentId)
+    setAppliedFilters({ agentId: nextAgentId, fromDate: nextFromDate, toDate: nextToDate })
+    setSelected(null)
+    detailRequestId.current += 1
+    setPage(1)
+    setReloadKey((value) => value + 1)
+  }
+
+  function resetFilters() {
+    setAgentId('')
+    setFromDate('')
+    setToDate('')
+    setAppliedFilters({ agentId: '', fromDate: '', toDate: '' })
+    setFilterError(null)
+    setSelected(null)
+    detailRequestId.current += 1
+    setPage(1)
+    setReloadKey((value) => value + 1)
+  }
+
+  function returnToList() {
+    detailRequestId.current += 1
+    setSelected(null)
+    setDetailError(null)
+    setIsLoadingDetail(false)
+  }
+
+  return (
+    <section className="space-y-5">
+      {selected ? (
+        <>
+          <header className="flex flex-wrap items-center gap-3 border-b border-[var(--glass-border)] pb-4">
+            <Button type="button" variant="outline" size="icon" aria-label="返回会话列表" onClick={returnToList}>
+              <ArrowLeft />
+            </Button>
+            <div className="min-w-0">
+              <div className="page-head__eyebrow">工作台 / 会话 / 对话记录</div>
+              <h1 className="truncate text-xl font-semibold">{selected.agent_name || '会话详情'}</h1>
+              <p className="truncate text-sm text-muted-foreground">{selected.title || '新会话'}</p>
+            </div>
+          </header>
+          <section aria-label="会话详情" className="mx-auto w-full max-w-4xl px-2 sm:px-5">
+            {isLoadingDetail ? (
+              <p role="status" className="py-12 text-center text-sm text-muted-foreground">正在加载完整对话记录…</p>
+            ) : detailError ? (
+              <div className="py-8">
+                <p role="alert" className="text-sm text-destructive">{detailError}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => {
+                    const item = items.find((value) => value.session_id === selected.session_id)
+                    if (item) void loadSession(item)
+                  }}
+                >
+                  重试
+                </Button>
+              </div>
+            ) : (
+              <div className="max-h-[calc(100vh-14rem)] overflow-y-auto">
+                {selected.turns.length ? (
+                  selected.turns.map((turn) => <TurnItem key={turn.turn_id} turn={turn} />)
+                ) : (
+                  <p className="py-10 text-center text-sm text-muted-foreground">此会话还没有对话轮次</p>
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      ) : (
+        <>
+          <header className="page-head">
+            <div>
+              <div className="page-head__eyebrow">工作台 / 会话</div>
+              <h1 className="page-head__title">会话管理</h1>
+              <p className="page-head__desc">浏览和查看已保存的正式对话记录。</p>
+            </div>
+          </header>
+          <section aria-label="会话筛选" className="flex flex-wrap items-end gap-3 border-b border-[var(--glass-border)] pb-4">
+            <label className="grid min-w-48 gap-1.5 text-xs text-muted-foreground">
+              Agent
+              <select
+                aria-label="按 Agent 筛选"
+                className="h-10 rounded-lg border bg-background px-3 text-sm text-foreground"
+                value={agentId}
+                onChange={(event) => applyFilters(event.target.value, false)}
+                disabled={isLoadingAgents}
+              >
+                <option value="">所有 Agent</option>
+                {agents.map((agent) => <option key={agent.agent_id} value={agent.agent_id}>{agent.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-xs text-muted-foreground">
+              开始日期
+              <Input aria-label="开始日期" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+            </label>
+            <label className="grid gap-1.5 text-xs text-muted-foreground">
+              结束日期
+              <Input aria-label="结束日期" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+            </label>
+            <Button type="button" onClick={() => applyFilters()}><Search />筛选</Button>
+            <Button type="button" variant="outline" onClick={resetFilters}>重置</Button>
+          </section>
+          {filterError && <p role="alert" className="text-sm text-destructive">{filterError}</p>}
+          {agentError && <p role="alert" className="text-sm text-destructive">{agentError}</p>}
+          {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+          <section aria-label="会话列表" className="min-w-0">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold">最近会话</h2>
+              <span className="text-xs text-muted-foreground">共 {total} 个</span>
+            </div>
+            {isLoading ? (
+              <p role="status" className="py-10 text-center text-sm text-muted-foreground">正在加载会话…</p>
+            ) : !items.length ? (
+              <div className="rounded-lg border border-dashed p-10 text-center">
+                <CalendarDays className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
+                <p className="text-sm font-medium">没有符合条件的会话</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full min-w-[620px] text-sm">
+                  <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-medium">Title</th>
+                      <th scope="col" className="w-24 px-4 py-3 text-right font-medium">轮数</th>
+                      <th scope="col" className="w-48 px-4 py-3 font-medium">Agent</th>
+                      <th scope="col" className="w-52 px-4 py-3 font-medium">时间</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item) => (
+                      <tr
+                        key={item.session_id}
+                        tabIndex={0}
+                        className="cursor-pointer border-t transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        onClick={() => void loadSession(item)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            void loadSession(item)
+                          }
+                        }}
+                      >
+                        <td className="max-w-0 px-4 py-3">
+                          <span className="block truncate font-medium">{item.title || '新会话'}</span>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{item.turn_count}</td>
+                        <td className="px-4 py-3">
+                          <span className="block truncate">{item.agent_name}</span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          <time>{formatTime(item.last_turn_at ?? item.updated_at)}</time>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {total > 0 && (
+              <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+                <span>{page} / {pageCount}</span>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant="outline" aria-label="上一页" disabled={page <= 1 || isLoading} onClick={() => setPage((value) => value - 1)}><ChevronLeft /></Button>
+                  <Button type="button" size="sm" variant="outline" aria-label="下一页" disabled={page >= pageCount || isLoading} onClick={() => setPage((value) => value + 1)}><ChevronRight /></Button>
+                </div>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </section>
+  )
+}

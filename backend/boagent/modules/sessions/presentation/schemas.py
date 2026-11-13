@@ -10,7 +10,9 @@ class SessionResponse(BaseModel):
 
     session_id: str
     agent_id: str
+    agent_name: str | None = None
     title: str | None
+    turn_count: int | None = None
     created_at: int
     updated_at: int
     last_turn_at: int | None

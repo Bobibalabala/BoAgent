@@ -4,8 +4,10 @@ from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import Request
 
+from boagent.core.http.exceptions import BadRequestError
 from boagent.core.http.responses import ok
 from boagent.core.http.responses import page as page_response
+from boagent.modules.sessions.application.service import SessionListItem
 from boagent.modules.sessions.application.service import SessionService
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
@@ -18,15 +20,30 @@ from boagent.modules.users.presentation.deps import get_current_user
 router = APIRouter(prefix='/api/v1/sessions', tags=['sessions'])
 
 
-def _session_response(session: SessionORM) -> dict[str, object]:
+def _session_response(
+    session: SessionORM,
+    *,
+    agent_name: str = '已删除的 Agent',
+    turn_count: int | None = None,
+) -> dict[str, object]:
     return SessionResponse(
         session_id=session.session_id,
         agent_id=session.agent_id,
+        agent_name=agent_name,
         title=session.title,
+        turn_count=turn_count,
         created_at=session.created_at,
         updated_at=session.updated_at,
         last_turn_at=session.last_turn_at,
     ).model_dump()
+
+
+def _session_list_response(item: SessionListItem) -> dict[str, object]:
+    return _session_response(
+        item.session,
+        agent_name=item.agent_name,
+        turn_count=item.turn_count,
+    )
 
 
 def _turn_response(turn: TurnORM) -> dict[str, object]:
@@ -50,19 +67,32 @@ def _turn_response(turn: TurnORM) -> dict[str, object]:
 async def list_sessions(
     request: Request,
     agent_id: str | None = None,
+    created_from: int | None = None,
+    created_to: int | None = None,
     page: int = 1,
     page_size: int = 20,
     user=Depends(get_current_user),
     service: SessionService = Depends(get_session_service),
 ):
     """分页列出当前用户的 published Session。"""
+    if created_from is not None and created_to is not None and created_from > created_to:
+        raise BadRequestError(
+            'created_from must be less than or equal to created_to',
+            code=40020,
+        )
     sessions, total = await service.alist_sessions(
         owner_id=user.user_id,
         agent_id=agent_id,
+        created_from=created_from,
+        created_to=created_to,
         page=page,
         page_size=page_size,
     )
-    return page_response(request, [_session_response(item) for item in sessions], total)
+    return page_response(
+        request,
+        [_session_list_response(item) for item in sessions],
+        total,
+    )
 
 
 @router.get('/{session_id}')

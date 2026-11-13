@@ -1,6 +1,7 @@
 """Session 与 Turn 的应用服务。"""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,7 @@ from boagent.core.common.clock import now_ms
 from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import ConflictError
 from boagent.core.http.exceptions import NotFoundError
+from boagent.modules.shared import PublicAgentsCapability
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
 from boagent.modules.sessions.infrastructure.repo import SessionRepository
@@ -17,6 +19,15 @@ from boagent.modules.sessions.infrastructure.repo import TurnRepository
 _SESSION_NOT_FOUND = 40420
 _TURN_CONFLICT = 40920
 _SESSION_BUSY = 40921
+
+
+@dataclass(frozen=True)
+class SessionListItem:
+    """会话列表展示所需的只读数据。"""
+
+    session: SessionORM
+    agent_name: str
+    turn_count: int
 
 
 class SessionService:
@@ -118,18 +129,44 @@ class SessionService:
         *,
         owner_id: str,
         agent_id: str | None,
+        created_from: int | None,
+        created_to: int | None,
         page: int,
         page_size: int,
-    ) -> tuple[list[SessionORM], int]:
+    ) -> tuple[list[SessionListItem], int]:
         """分页读取当前用户的 Session。"""
         normalized_page = max(page, 1)
         normalized_size = min(max(page_size, 1), 100)
-        return await self._sessions.alist_owned(
+        candidate_agent_ids = await self._sessions.alist_agent_ids(
             owner_id=owner_id,
             agent_id=agent_id,
+            created_from=created_from,
+            created_to=created_to,
+        )
+        agent_names = await PublicAgentsCapability.alist_names(
+            self._session,
+            candidate_agent_ids,
+        )
+        sessions, total = await self._sessions.alist_owned(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            created_from=created_from,
+            created_to=created_to,
+            agent_ids=list(agent_names),
             limit=normalized_size,
             offset=(normalized_page - 1) * normalized_size,
         )
+        turn_counts = await self._turns.acount_by_session(
+            [chat_session.session_id for chat_session in sessions],
+        )
+        return [
+            SessionListItem(
+                session=chat_session,
+                agent_name=agent_names[chat_session.agent_id],
+                turn_count=turn_counts.get(chat_session.session_id, 0),
+            )
+            for chat_session in sessions
+        ], total
 
     async def aget_session(
         self,
@@ -142,6 +179,12 @@ class SessionService:
         """读取 Session 及其 Turn 历史。"""
         chat_session = await self._sessions.aget_owned(session_id, owner_id)
         if chat_session is None:
+            raise NotFoundError('session not found', code=_SESSION_NOT_FOUND)
+        agent_names = await PublicAgentsCapability.alist_names(
+            self._session,
+            [chat_session.agent_id],
+        )
+        if chat_session.agent_id not in agent_names:
             raise NotFoundError('session not found', code=_SESSION_NOT_FOUND)
         normalized_page = max(page, 1)
         normalized_size = min(max(page_size, 1), 100)

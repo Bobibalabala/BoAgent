@@ -10,8 +10,8 @@ from boagent.modules.tools.public import PublicToolsCapability
 __all__ = [
     'PublicAgentsCapability',
     'PublicMCPCapability',
-    'PublicSessionsCapability',
     'PublicModelsCapability',
+    'PublicSessionsCapability',
     'PublicSkillsCapability',
     'PublicToolsCapability',
 ]

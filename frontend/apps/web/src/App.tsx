@@ -16,6 +16,7 @@ import { ModelsPage } from '@/pages/models'
 import { ToolCatalogPage } from '@/pages/tools'
 import { McpManagementPage } from '@/pages/mcps'
 import { SkillsPage } from '@/pages/skills'
+import { SessionsPage } from '@/features/sessions/SessionsPage'
 import { SkillDetailPage } from '@/pages/skill-detail'
 import { NotFoundPage } from '@/pages/404'
 import { IndexPage } from '@/pages/index'
@@ -116,6 +117,16 @@ function App() {
               <ProtectedRoute>
                 <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
                   <SkillDetailPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/sessions"
+            element={
+              <ProtectedRoute>
+                <AppLayout header={<AppHeader />} sidebar={<AppSidebar />}>
+                  <SessionsPage />
                 </AppLayout>
               </ProtectedRoute>
             }

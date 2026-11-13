@@ -25,3 +25,30 @@ def test_reversed_creation_range_returns_stable_client_error() -> None:
 
     assert response.status_code == 400
     assert response.json()['code'] == 40020
+
+
+def test_session_detail_includes_live_agent_name() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: _User()
+
+    class _Service:
+        async def aget_session(self, session_id: str, **kwargs):
+            class _Session:
+                session_id = 'session.live'
+                agent_id = 'agent.test'
+                title = '测试会话'
+                created_at = 1
+                updated_at = 1
+                last_turn_at = None
+
+            return _Session(), [], 0, '测试Agent'
+
+    app.dependency_overrides[get_session_service] = lambda: _Service()
+
+    with TestClient(app) as client:
+        response = client.get('/api/v1/sessions/session.live')
+
+    assert response.status_code == 200
+    assert response.json()['data']['agent_name'] == '测试Agent'

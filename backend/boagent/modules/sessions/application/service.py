@@ -175,8 +175,8 @@ class SessionService:
         owner_id: str,
         page: int = 1,
         page_size: int = 50,
-    ) -> tuple[SessionORM, list[TurnORM], int]:
-        """读取 Session 及其 Turn 历史。"""
+    ) -> tuple[SessionORM, list[TurnORM], int, str]:
+        """读取 Session、关联 Agent 名称及 Turn 历史。"""
         chat_session = await self._sessions.aget_owned(session_id, owner_id)
         if chat_session is None:
             raise NotFoundError('session not found', code=_SESSION_NOT_FOUND)
@@ -193,7 +193,7 @@ class SessionService:
             limit=normalized_size,
             offset=(normalized_page - 1) * normalized_size,
         )
-        return chat_session, turns, total
+        return chat_session, turns, total, agent_names[chat_session.agent_id]
 
     async def adelete_session(self, session_id: str, *, owner_id: str) -> None:
         """软删除当前用户拥有的 Session。"""

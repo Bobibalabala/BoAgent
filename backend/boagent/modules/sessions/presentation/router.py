@@ -105,14 +105,14 @@ async def get_session(
     service: SessionService = Depends(get_session_service),
 ):
     """读取当前用户 Session 及其 Turn 历史。"""
-    session, turns, total = await service.aget_session(
+    session, turns, total, agent_name = await service.aget_session(
         session_id,
         owner_id=user.user_id,
         page=page,
         page_size=page_size,
     )
     detail = SessionDetailResponse(
-        **_session_response(session),
+        **_session_response(session, agent_name=agent_name),
         turns=[_turn_response(turn) for turn in turns],
         turn_total=total,
     )

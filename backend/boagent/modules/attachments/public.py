@@ -163,11 +163,31 @@ class PublicAttachmentsCapability:
                 extracted_text=None,
             )
             content = await storage.aget(metadata.object_key)
+            extracted_text = None
+            if not metadata.mime_type.startswith('image/'):
+                cached_metadata = await AttachmentService(storage).aget_metadata(
+                    metadata.file_id,
+                    owner_id=owner_id,
+                    agent_id=agent_id,
+                    session_id=session_id,
+                )
+                extracted_text = cached_metadata.extracted_text
+                metadata = AttachmentMetadata(
+                    file_id=metadata.file_id,
+                    session_id=metadata.session_id,
+                    owner_id=metadata.owner_id,
+                    agent_id=metadata.agent_id,
+                    filename=metadata.filename,
+                    mime_type=metadata.mime_type,
+                    size=metadata.size,
+                    object_key=metadata.object_key,
+                    extracted_text=extracted_text,
+                )
             output.append((
                 int(entry.get('block_index', 0)),
                 metadata,
                 content,
-                None,
+                extracted_text,
                 metadata.mime_type,
             ))
         return output

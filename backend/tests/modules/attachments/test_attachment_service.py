@@ -164,6 +164,35 @@ async def test_execution_resolves_files_in_input_order(cache: RedisClient) -> No
 
 
 @pytest.mark.asyncio
+async def test_debug_turn_attachment_resolves_cached_markdown_text(cache: RedisClient) -> None:
+    storage = FakeStorage()
+    metadata = await AttachmentService(storage, cache).aupload(
+        owner_id='user_1',
+        agent_id='agent_1',
+        session_id='debugsession_1',
+        filename='notes.md',
+        content=b'# Findings\nText from the report.',
+        mode=AttachmentStorageMode.DEBUG,
+    )
+    entry = {
+        **metadata.turn_dict(block_index=1),
+    }
+
+    resolved = await PublicAttachmentsCapability.resolve_turn_attachments(
+        storage,
+        entries=[entry],
+        owner_id='user_1',
+        agent_id='agent_1',
+        session_id='debugsession_1',
+        mode=AttachmentStorageMode.DEBUG,
+    )
+
+    assert resolved[0][2] == b'# Findings\nText from the report.'
+    assert resolved[0][3] == '# Findings\nText from the report.'
+    assert resolved[0][1].extracted_text == '# Findings\nText from the report.'
+
+
+@pytest.mark.asyncio
 async def test_attachment_resolver_enforces_session_namespace(cache: RedisClient) -> None:
     storage = FakeStorage()
     entry = {

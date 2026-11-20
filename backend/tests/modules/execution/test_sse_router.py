@@ -150,7 +150,9 @@ class SkillErrorTurnService(FakeTurnService):
 
 
 @pytest.mark.asyncio
-async def test_runtime_failure_is_redacted_and_emits_stable_error() -> None:
+async def test_runtime_failure_is_redacted_and_emits_stable_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     class FailingTurnService(FakeTurnService):
         async def aassemble(self, spec: dict[str, Any]) -> AgentAssembly:
             raise RuntimeError('unsupported image payload secret=private')
@@ -173,6 +175,15 @@ async def test_runtime_failure_is_redacted_and_emits_stable_error() -> None:
     assert 'turn_execution_failed' in raw
     assert 'unsupported image payload' not in raw
     assert 'private' not in raw
+    assert any(
+        record.getMessage() == 'Agent turn execution failed'
+        and record.exc_info is not None
+        and record.agent_id == 'agent.one'
+        and record.session_id == 'session.one'
+        and record.turn_id == 'turn.one'
+        and record.mode == 'debug'
+        for record in caplog.records
+    )
 
 
 @pytest.mark.asyncio

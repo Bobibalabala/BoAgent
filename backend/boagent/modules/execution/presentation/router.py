@@ -587,7 +587,16 @@ def _stream_response(
                     answer={'blocks': [{'type': 'text', 'text': answer_text}], 'tool_calls': list(tool_calls.values())},
                 )
             raise
-        except Exception as exc:
+        except Exception:
+            logger.exception(
+                'Agent turn execution failed',
+                extra={
+                    'agent_id': agent_id,
+                    'session_id': turn.session_id,
+                    'turn_id': turn.turn_id,
+                    'mode': mode,
+                },
+            )
             if mode == 'stream' and db_session is not None:
                 await PublicSessionsCapability.finalize_turn(
                     db_session,

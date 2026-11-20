@@ -10,7 +10,7 @@ describe('debug event aggregation', () => {
     state = applyDebugEvent(state, { ...base, event_id: 'turn-1:2', event_seq: 2, kind: 'message.delta', data: { message_id: 'message-1', content_delta: 'hello' } })
     state = applyDebugEvent(state, { ...base, event_id: 'turn-1:3', event_seq: 3, kind: 'message.delta', data: { message_id: 'message-1', content_delta: ' world' } })
     expect(state.sessionId).toBe('server-session')
-    expect(state.messages).toContainEqual(expect.objectContaining({ id: 'message-1', content: 'hello world' }))
+    expect(state.messages).toContainEqual(expect.objectContaining({ id: 'assistant:turn-1:message-1', content: 'hello world' }))
   })
 
   it('places reasoning before its assistant message and aggregates deltas', () => {
@@ -106,7 +106,76 @@ describe('debug event aggregation', () => {
     let state = applyDebugEvent(initialDebugState, { ...base, kind: 'message.completed', data: { message_id: 'message-1', content: 'answer-1' } })
     state = applyDebugEvent(state, { ...base, turn_id: 'turn-2', event_id: 'turn-2:1', event_seq: 1, kind: 'tool.call.delta', data: { message_id: 'message-2', tool_call_id: 'call-1', name: 'lookup', arguments_delta: '{}' } })
     state = applyDebugEvent(state, { ...base, turn_id: 'turn-2', event_id: 'turn-2:2', event_seq: 2, kind: 'message.completed', data: { message_id: 'message-2', content: 'answer-2' } })
-    expect(state.messages.map((message) => message.id)).toEqual(['message-1', 'tool-call:turn-2:call-1', 'message-2'])
+    expect(state.messages.map((message) => message.id)).toEqual([
+      'assistant:turn-1:message-1',
+      'tool-call:turn-2:call-1',
+      'assistant:turn-2:message-2',
+    ])
+  })
+
+  it('removes a previous answer prefix repeated at the start of the next turn', () => {
+    let state = applyDebugEvent(initialDebugState, {
+      ...base,
+      kind: 'message.delta',
+      data: { message_id: 'model-run-1', content_delta: '你也好！很高兴见到你。' },
+    })
+    state = applyDebugEvent(state, {
+      ...base,
+      event_id: 'turn-1:2',
+      event_seq: 2,
+      kind: 'message.completed',
+      data: { message_id: 'model-run-1', content: '你也好！很高兴见到你。' },
+    })
+    state = applyDebugEvent(state, {
+      ...base,
+      turn_id: 'turn-2',
+      event_id: 'turn-2:1',
+      event_seq: 1,
+      kind: 'message.delta',
+      data: {
+        message_id: 'model-run-2',
+        content_delta: '你也好！很高兴见到你。哈哈哈哈哈 😂 今天心情不错呀！',
+      },
+    })
+
+    expect(state.messages.filter((message) => message.kind === 'assistant')).toEqual([
+      expect.objectContaining({ content: '你也好！很高兴见到你。' }),
+      expect.objectContaining({ content: '哈哈哈哈哈 😂 今天心情不错呀！' }),
+    ])
+  })
+
+  it('keeps assistant messages from different turns separate when the model reuses a message ID', () => {
+    let state = applyDebugEvent(initialDebugState, {
+      ...base,
+      kind: 'message.delta',
+      data: { message_id: 'model-run-1', content_delta: '你也好' },
+    })
+    state = applyDebugEvent(state, {
+      ...base,
+      event_id: 'turn-1:2',
+      event_seq: 2,
+      kind: 'message.completed',
+      data: { message_id: 'model-run-1', content: '你也好' },
+    })
+    state = applyDebugEvent(state, {
+      ...base,
+      turn_id: 'turn-2',
+      event_id: 'turn-2:1',
+      event_seq: 1,
+      kind: 'message.delta',
+      data: { message_id: 'model-run-1', content_delta: '看得出来你很高兴' },
+    })
+
+    expect(state.messages.filter((message) => message.kind === 'assistant')).toEqual([
+      expect.objectContaining({
+        id: 'assistant:turn-1:model-run-1',
+        content: '你也好',
+      }),
+      expect.objectContaining({
+        id: 'assistant:turn-2:model-run-1',
+        content: '看得出来你很高兴',
+      }),
+    ])
   })
 
   it('does not merge identical call IDs across turns', () => {

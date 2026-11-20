@@ -11,6 +11,7 @@ from boagent.modules.sessions.application.service import SessionListItem
 from boagent.modules.sessions.application.service import SessionService
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
+from boagent.modules.attachments.application.service import AttachmentMetadata
 from boagent.modules.sessions.presentation.deps import get_session_service
 from boagent.modules.sessions.presentation.schemas import SessionDetailResponse
 from boagent.modules.sessions.presentation.schemas import SessionResponse
@@ -47,6 +48,14 @@ def _session_list_response(item: SessionListItem) -> dict[str, object]:
 
 
 def _turn_response(turn: TurnORM) -> dict[str, object]:
+    attachments = [
+        {
+            key: entry[key]
+            for key in ('file_id', 'session_id', 'filename', 'mime_type', 'size', 'block_index')
+            if key in entry
+        }
+        for entry in turn.attachments or []
+    ]
     return TurnResponse(
         turn_id=turn.turn_id,
         agent_id=turn.agent_id,
@@ -54,6 +63,7 @@ def _turn_response(turn: TurnORM) -> dict[str, object]:
         turn_index=turn.turn_index,
         status=turn.status,
         query=turn.query,
+        attachments=attachments or None,
         answer=turn.answer,
         usage=turn.usage,
         error_code=turn.error_code,

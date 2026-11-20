@@ -27,6 +27,7 @@ class TurnResponse(BaseModel):
     turn_index: int
     status: str
     query: dict[str, Any]
+    attachments: list[dict[str, Any]] | None = None
     answer: dict[str, Any] | None
     usage: dict[str, Any] | None
     error_code: str | None

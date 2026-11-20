@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD
-
 ## Requirements
-
 ### Requirement: Published Agent sessions SHALL be persisted and owner-scoped
 The system SHALL persist a Session for each formal published Agent conversation. A Session SHALL belong to the authenticated owner and one Agent. Session list, detail, continuation, and deletion operations SHALL verify ownership and SHALL NOT expose another user's session. Debug execution SHALL NOT create or modify persisted Sessions.
 
@@ -29,15 +27,19 @@ The system SHALL persist a Session for each formal published Agent conversation.
 - **THEN** the system emits debug SSE events without creating or modifying persisted Sessions or Turns
 
 ### Requirement: Published turns SHALL persist structured query and answer data
-Each published user submission SHALL create one Turn with a stable `turn_id`, a per-Session `turn_index`, the selected `agent_id`, the exact `agent_version_id` used, a status, and structured JSON `query` and `answer` values. Query and answer SHALL use a `blocks` array; answer SHALL additionally provide a `tool_calls` array. Text blocks SHALL preserve text, and future supported image/file inputs SHALL be represented as typed blocks with resource references and media metadata. The system SHALL NOT duplicate query text into an `input_text` column or add a JSON schema version field. Turn usage and safe error code/message SHALL be persisted when available.
+Each published user submission SHALL create one Turn with stable identity, per-Session order, selected Agent/version, status, and structured JSON query/answer. Before SQL persistence, the same turn SHALL be staged in Redis using the same session/turn/message JSON schema as Debug; messages SHALL contain ordered blocks and attachment metadata SHALL belong to its user message/turn. After Redis staging succeeds, SQL SHALL persist the canonical formal Turn. SQL remains authoritative for confirmed formal history; Redis unavailability SHALL prevent turn execution, and SQL commit failure SHALL NOT be reported as a successful persisted turn. Query and answer SHALL use ordered `blocks`; answer SHALL additionally contain `tool_calls`. Text and file/image reference blocks SHALL preserve submitted order. The Turn SHALL have one nullable JSON `attachments` column containing safe attachment metadata for that turn: file ID, filename, validated MIME, byte size, S3 object key and original block index. Reusing a same-session object in a later turn SHALL copy the metadata reference into that Turn JSON without copying the S3 object. File bytes and extracted full text SHALL NOT be stored in query/attachments JSON. The system SHALL NOT create separate attachment asset or attachment-turn-reference SQL tables.
 
 #### Scenario: Persist a text query and answer
 - **WHEN** a published Agent completes a text-only turn
-- **THEN** the stored query and answer each contain a text block, the answer contains an empty `tool_calls` array, and the Turn references the published version used
+- **THEN** the stored query and answer each contain a text block, attachments is null or empty, answer has an empty `tool_calls` array, and Turn references the published version used
 
-#### Scenario: Preserve ordered multimodal query blocks
-- **WHEN** a caller submits supported text together with image or file references
-- **THEN** the Turn stores typed blocks in the submitted order, including the text and media references, without flattening them into a duplicated text field
+#### Scenario: Persist ordered references and turn attachment metadata
+- **WHEN** a caller submits interleaved text/file/image blocks
+- **THEN** query.blocks preserves their order and Turn.attachments stores safe metadata in matching block order without file bytes or extracted text
+
+#### Scenario: Reuse an S3 object in a later turn
+- **WHEN** the owner selects an attachment already used by an earlier turn in the same Session
+- **THEN** the new Turn stores its own attachment metadata entry with the same object key and does not upload or copy the S3 object
 
 #### Scenario: Persist tool invocation details in answer
 - **WHEN** runtime emits tool calls and results during a published turn
@@ -48,23 +50,23 @@ Each published user submission SHALL create one Turn with a stable `turn_id`, a 
 - **THEN** the Turn is marked failed with a stable error code and safe user-facing message, without provider secrets, credentials, or raw sensitive exception details
 
 ### Requirement: Published turn history SHALL build subsequent runtime context
-When continuing a Session, execution SHALL load that Session's completed Turns in ascending `turn_index` order and include their query and answer content in the runtime context before the current query. Failed and cancelled Turns SHALL remain available in history but SHALL NOT be included as completed conversational context. History loading SHALL enforce the validated `agent_config.context.history_turns` bound (default `10`, platform maximum `50`) from the immutable published Agent spec for the new Turn. Session and turn requests SHALL NOT override this bound.
+When continuing a Session, execution SHALL load completed Turns in ascending `turn_index` order and include their query/answer before the current query. Failed/cancelled turns SHALL remain queryable but SHALL NOT enter completed conversational context. History loading SHALL enforce immutable published `history_turns` (default 10, maximum 50), which requests cannot override. For each included Turn, execution SHALL resolve its attachment JSON entries against private S3 and merge them with query blocks by original block index; turns outside the history window SHALL NOT cause object reads.
 
 #### Scenario: Include completed prior turns
-- **WHEN** a Session has completed Turns and a new published Turn is started
-- **THEN** the runtime context contains completed prior query/answer content in order followed by the current query
+- **WHEN** a Session has completed Turns and a new published Turn starts
+- **THEN** runtime contains their query/answer in order followed by the current query
 
-#### Scenario: Exclude incomplete prior turns from model context
-- **WHEN** the Session contains failed or cancelled Turns
-- **THEN** those Turns remain queryable but are excluded from the next runtime context
+#### Scenario: Exclude incomplete prior turns
+- **WHEN** a Session contains failed or cancelled Turns
+- **THEN** they remain queryable but are excluded from model context
 
-#### Scenario: Bound history loaded for execution
-- **WHEN** the Session contains more completed history than the configured context bound
-- **THEN** execution includes only the most recent bounded history while preserving chronological order
+#### Scenario: Bound attachments to history window
+- **WHEN** completed history exceeds configured N
+- **THEN** only the most recent N turns' attachment JSON is read in chronological/block order
 
-#### Scenario: Pin the version used by each turn
-- **WHEN** a later published version becomes current after an earlier Turn completed
-- **THEN** the earlier Turn retains its original `agent_version_id` and the new Turn records the version selected for its own execution
+#### Scenario: Pin version per turn
+- **WHEN** the active published version changes later
+- **THEN** earlier Turns retain their recorded `agent_version_id`
 
 ### Requirement: Session turns SHALL execute sequentially and be idempotent by turn ID
 The system SHALL allow at most one running Turn per Session. A request for a Session with a running Turn SHALL be rejected with a stable `session_busy` error. A client-supplied `turn_id` SHALL be used as an idempotency key scoped to the owner and Session; replaying the same completed Turn SHALL NOT execute the Agent again. Turn indices SHALL be positive, strictly increasing within a Session, and unique per Session.
@@ -105,24 +107,12 @@ An accepted published Turn SHALL transition from running to exactly one terminal
 - **THEN** it does not write each delta to the database and stores only aggregated turn content and lifecycle data
 
 ### Requirement: Session history APIs SHALL support published H5 restoration
-The system SHALL provide authenticated APIs to list a caller's Sessions, read a Session with its ordered Turns, and delete an owned Session. Session deletion SHALL make it unavailable to subsequent reads and turn submissions while preserving access isolation. Published H5 SHALL load history from these APIs on entry and render persisted query, answer, and tool-call details after refresh. The UI SHALL disable sending while a Turn is running and SHALL display tool name, arguments, result, and call status when tool-call data is present.
+Authenticated Session APIs SHALL return ordered query blocks and safe display attachment metadata projected from each Turn.attachments JSON; they SHALL NOT return object keys or permanent URLs. Published H5 SHALL render attachment metadata and load image previews through the authorized content endpoint. Existing owner-scoping, pagination, soft-delete, tool details, and send locking SHALL remain unchanged.
 
-#### Scenario: Restore session history after refresh
-- **WHEN** an owner opens a published Agent session after refreshing the page
-- **THEN** the UI loads and displays the persisted Turns in `turn_index` order
+#### Scenario: Restore attachment history after refresh
+- **WHEN** an owner reloads a Session with attachment turns
+- **THEN** the UI displays each turn's text/file/image blocks and safe attachment metadata, and previews images through the authorized content endpoint
 
-#### Scenario: List only sessions owned by caller
-- **WHEN** an authenticated caller requests the Session list
-- **THEN** the response contains only Sessions owned by that caller and supports bounded pagination
-
-#### Scenario: Delete an owned session
-- **WHEN** an owner deletes an active Session
-- **THEN** it is soft-deleted and no longer appears in list/detail or accepts new turns
-
-#### Scenario: Display tool-call details
-- **WHEN** a persisted answer contains tool calls
-- **THEN** the UI displays each tool name and provides a readable view of its arguments, result, status, and duration
-
-#### Scenario: Prevent duplicate UI sends
-- **WHEN** a Turn is running in the published H5 page
-- **THEN** the send control is disabled until the Turn reaches a terminal state
+#### Scenario: Do not expose object keys
+- **WHEN** Session detail is returned
+- **THEN** attachment display data includes file ID/name/MIME/size but no S3 object key or permanent URL

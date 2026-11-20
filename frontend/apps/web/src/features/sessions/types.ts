@@ -16,12 +16,20 @@ export interface TurnRecord {
   turn_index: number
   status: 'running' | 'completed' | 'failed' | 'cancelled' | string
   query: { blocks: ContentBlock[] }
+  attachments?: AttachmentRecord[] | null
   answer: { blocks?: ContentBlock[]; tool_calls?: ToolCallRecord[] } | null
   usage: Record<string, number | null> | null
   error_code: string | null
   error_message: string | null
   started_at: number
   completed_at: number | null
+}
+
+export interface AttachmentRecord {
+  file_id: string
+  filename: string
+  mime_type: string
+  size: number
 }
 
 export interface ContentBlock {

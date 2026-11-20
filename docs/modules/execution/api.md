@@ -4,7 +4,7 @@
 
 ## 当前实现状态
 
-当前已实现 draft 调试和 published SSE 流式执行，使用 JWT 和 Agent 所有权校验。会话、消息、turn 和运行记录尚未持久化；`session_id` 仅用于请求与事件关联。
+当前已实现 draft 调试与 published SSE 执行。Published Session/Turn 保存在 `sessions` 模块；debug Session/Turn 保存在独立 debug 表，不出现在正式会话列表。两种执行均使用 JWT 与 Agent 所有权校验，Turn query 保存有序文本/附件引用 block，文件内容仅在执行时按历史窗口加载。
 
 
 | 方法 | 路径 | 说明 |
@@ -20,21 +20,29 @@
 
 ```json
 {
-  "message": "你好，请介绍一下自己",
-  "session_id": "session.example",
+  "blocks": [
+    {"type": "text", "text": "先阅读说明"},
+    {"type": "file", "file_id": "file.1"},
+    {"type": "text", "text": "再分析图片"},
+    {"type": "image", "file_id": "file.2"}
+  ],
+  "session_id": "server-issued-session",
   "version": "published",
   "turn_id": "turn.client.1"
 }
 ```
 
+兼容的 text-only 请求可以继续使用 `message`；新请求使用有序 `blocks`，不能同时提交 `message`。block 支持 `text`、`file`、`image`，最多 5 个附件；附件 block 只允许 `file_id`，MIME/文件名由服务器读取元数据，不信任客户端声明。单轮附件总数由后端和前端共同限制为 5。
+
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| `message` | string | 是 | 当前用户输入 |
-| `session_id` | string | 否 | 对话关联标识；缺失时服务端生成 |
-| `version` | `published` | 否 | 只接受 `published`；debug 路由固定使用 draft spec，stream 路由固定使用 published spec |
-| `turn_id` | string | 否 | 客户端追踪字段；当前不承担幂等或恢复职责 |
+| `blocks` | object[] | 与 `message` 二选一 | 当前用户有序文本与附件引用 |
+| `message` | string | 与 `blocks` 二选一 | 兼容旧 text-only 请求 |
+| `session_id` | string | 否 | published Session 或 Redis DebugSession ID；缺失时按请求类型服务端创建 |
+| `version` | `published` | 否 | 仅 stream 接受 `published`；debug 固定执行 draft |
+| `turn_id` | string | 否 | published 客户端追踪字段；debug turn ID 由服务端生成 |
 
-`session_id` 当前只用于关联同一对话的请求和事件，不代表服务端已保存上下文。相同 `session_id` 的后续请求不会自动加载历史消息。
+已完成历史只加载 Agent 配置的最近 N 个 turn（默认 10，平台最大 50）；failed/cancelled 不进入历史。超出窗口的附件仍持久化，不读取给模型。debug history 与 published history 隔离。`turn.started` 返回 server-issued `session_id` 和 `turn_id`。
 
 ## Skill 本地目录
 

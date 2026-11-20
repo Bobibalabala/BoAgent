@@ -1,11 +1,12 @@
-import { ArrowLeft, Bot, CircleAlert, LoaderCircle, Plus, Send, Square } from 'lucide-react'
-import type { FormEvent, KeyboardEvent } from 'react'
+import { ArrowLeft, Bot, CircleAlert, FileText, ImagePlus, LoaderCircle, Plus, Send, Square, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { MarkdownContent } from '@/features/agents/components/MarkdownContent'
+import { attachmentService } from '@/features/agents/attachment-service'
 import type { DebugMessage } from '@/features/agents/debug-types'
 import { usePublishedSession } from '@/features/agents/usePublishedSession'
 import { agentService } from '@/features/agents/services'
@@ -19,9 +20,29 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Agent 信息加载失败，请稍后重试'
 }
 
-function MessageBubble({ message }: { message: DebugMessage }) {
+function MessageBubble({ message, agentId, token }: { message: DebugMessage; agentId?: string; token: string | null }) {
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
+  const attachments = message.kind === 'human' && 'attachments' in message ? message.attachments ?? [] : []
+
+  useEffect(() => {
+    if (!agentId || !token) return
+    let active = true
+    const urls: string[] = []
+    void Promise.all(attachments.filter((file) => file.mime_type.startsWith('image/')).map(async (file) => {
+      try {
+        const url = await attachmentService.loadImage(agentId, file.session_id, file.file_id, token)
+        urls.push(url)
+        if (active) setImageUrls((current) => ({ ...current, [file.file_id]: url }))
+        else URL.revokeObjectURL(url)
+      } catch {
+        if (active) setImageUrls((current) => ({ ...current, [file.file_id]: '' }))
+      }
+    }))
+    return () => { active = false; urls.forEach(URL.revokeObjectURL) }
+  }, [agentId, attachments.map((file) => file.file_id).join(','), token])
+
   if (message.kind === 'human') {
-    return <div className="flex justify-end"><div className="max-w-[88%] rounded-2xl rounded-br-md bg-primary px-4 py-3 text-sm text-primary-foreground"><p className="whitespace-pre-wrap break-words">{message.content}</p></div></div>
+    return <div className="flex justify-end"><div className="max-w-[88%] rounded-lg bg-primary px-4 py-3 text-sm text-primary-foreground"><p className="whitespace-pre-wrap break-words">{message.content}</p>{attachments.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{attachments.map((file) => file.mime_type.startsWith('image/') ? imageUrls[file.file_id] ? <img key={file.file_id} alt={file.filename} className="max-h-56 max-w-full rounded-md object-contain" src={imageUrls[file.file_id]} /> : <span key={file.file_id} className="rounded bg-primary-foreground/15 px-2 py-1 text-xs">图片加载失败：{file.filename}</span> : <span key={file.file_id} className="flex max-w-60 items-center gap-2 rounded-md bg-primary-foreground/15 px-2 py-1 text-xs"><FileText className="h-4 w-4 shrink-0" /><span className="truncate">{file.filename}</span></span>)}</div>}</div></div>
   }
   if (message.kind === 'assistant') {
     return <div className="flex gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[88%] rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm"><MarkdownContent content={message.content || (message.status === 'streaming' ? '正在生成…' : '')} />{message.finishReason && <p className="mt-2 text-xs text-muted-foreground">{message.finishReason}</p>}</div></div>
@@ -42,6 +63,7 @@ export function ChatPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const session = usePublishedSession(agentId, token)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!agentId || !token) return
@@ -58,6 +80,12 @@ export function ChatPage() {
     viewportRef.current?.scrollTo({ top: viewportRef.current.scrollHeight, behavior: 'auto' })
   }, [session.messages.length, session.messages.map((message) => message.kind === 'assistant' ? message.content : '').join('')])
 
+  function handleFileSelection(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? [])
+    if (files.length) void session.addAttachments(files)
+    event.target.value = ''
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     void session.sendMessage()
@@ -70,8 +98,8 @@ export function ChatPage() {
     }
   }
 
-  const canSend = Boolean(agentId && token && session.input.trim() && !session.isRunning && !loadError)
+  const canSend = Boolean(agentId && token && (session.input.trim() || session.attachments.some((item) => item.metadata)) && session.attachments.every((item) => item.metadata && !item.error && !item.isUploading) && !session.isRunning && !loadError)
   const isLoading = !agent && !loadError
 
-  return <main className="flex min-h-screen flex-col bg-background"><header className="flex shrink-0 items-center justify-between border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-6"><div className="flex min-w-0 items-center gap-3"><Button type="button" variant="ghost" size="icon" aria-label="返回 Agent 列表" onClick={() => navigate('/agents')}><ArrowLeft /></Button><div className="min-w-0"><h1 className="truncate font-semibold">{agent?.name || 'Agent 对话'}</h1><p className="truncate text-xs text-muted-foreground">{agent ? '已发布版本 · 对话会自动保存' : '正式对话'}</p></div></div><Button type="button" variant="outline" size="sm" onClick={session.clear} disabled={session.isRunning}><Plus />新会话</Button></header><div ref={viewportRef} className="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-6" role="log" aria-live="polite">{isLoading && <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground"><LoaderCircle className="mr-2 h-4 w-4 animate-spin" />正在加载 Agent…</div>}{loadError && <div className="m-auto flex max-w-md flex-col items-center gap-3 text-center"><CircleAlert className="h-8 w-8 text-destructive" /><p role="alert" className="text-sm text-destructive">{loadError}</p><Button type="button" variant="outline" onClick={() => navigate('/agents')}>返回 Agent 列表</Button></div>}{!isLoading && !loadError && !session.messages.length && <div className="m-auto flex max-w-md flex-col items-center gap-3 text-center"><div className="rounded-full bg-primary/10 p-4 text-primary"><Bot className="h-8 w-8" /></div><h2 className="text-xl font-semibold">开始与 {agent?.name || 'Agent'} 对话</h2><p className="text-sm text-muted-foreground">这是已发布版本的正式对话。对话会自动保存，可在刷新后继续。</p></div>}{session.messages.map((message) => <MessageBubble key={message.id} message={message} />)}{session.error && <div role="alert" className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"><CircleAlert className="h-4 w-4" />{session.error}</div>}</div><div className="bg-background/95 p-3 backdrop-blur sm:p-4"><form className="mx-auto flex w-full max-w-3xl items-end gap-2" onSubmit={submit}><Textarea aria-label="对话消息" className="min-h-11 resize-none text-base" placeholder={loadError ? '当前 Agent 不可用' : '输入消息…'} disabled={!agent || Boolean(loadError)} value={session.input} onChange={(event) => session.setInput(event.target.value)} onKeyDown={handleKeyDown} />{session.isRunning ? <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="停止生成" onClick={session.cancel}><Square /></Button> : <Button type="submit" size="icon" className="h-11 w-11 shrink-0" aria-label="发送消息" disabled={!canSend}><Send /></Button>}</form><p className="mx-auto mt-2 max-w-3xl text-center text-[11px] text-muted-foreground">Enter 发送，Shift + Enter 换行</p></div></main>
+  return <main className="flex min-h-screen flex-col bg-background"><header className="flex shrink-0 items-center justify-between border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-6"><div className="flex min-w-0 items-center gap-3"><Button type="button" variant="ghost" size="icon" aria-label="返回 Agent 列表" onClick={() => navigate('/agents')}><ArrowLeft /></Button><div className="min-w-0"><h1 className="truncate font-semibold">{agent?.name || 'Agent 对话'}</h1><p className="truncate text-xs text-muted-foreground">{agent ? '已发布版本 · 对话会自动保存' : '正式对话'}</p></div></div><Button type="button" variant="outline" size="sm" onClick={session.clear} disabled={session.isRunning}><Plus />新会话</Button></header><div ref={viewportRef} className="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-6" role="log" aria-live="polite">{isLoading && <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground"><LoaderCircle className="mr-2 h-4 w-4 animate-spin" />正在加载 Agent…</div>}{loadError && <div className="m-auto flex max-w-md flex-col items-center gap-3 text-center"><CircleAlert className="h-8 w-8 text-destructive" /><p role="alert" className="text-sm text-destructive">{loadError}</p><Button type="button" variant="outline" onClick={() => navigate('/agents')}>返回 Agent 列表</Button></div>}{!isLoading && !loadError && !session.messages.length && <div className="m-auto flex max-w-md flex-col items-center gap-3 text-center"><div className="rounded-full bg-primary/10 p-4 text-primary"><Bot className="h-8 w-8" /></div><h2 className="text-xl font-semibold">开始与 {agent?.name || 'Agent'} 对话</h2><p className="text-sm text-muted-foreground">这是已发布版本的正式对话。对话会自动保存，可在刷新后继续。</p></div>}{session.messages.map((message) => <MessageBubble key={message.id} message={message} agentId={agentId} token={token} />)}{session.error && <div role="alert" className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"><CircleAlert className="h-4 w-4" />{session.error}</div>}</div><div className="bg-background/95 p-3 backdrop-blur sm:p-4"><div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap gap-2">{session.attachments.map((item) => <div key={item.localId} className="flex min-w-0 items-center gap-2 rounded-md border bg-card px-2 py-1 text-xs"><span className="max-w-48 truncate" title={item.file.name}>{item.file.name}</span>{item.isUploading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-label="上传中" /> : item.error ? <span role="alert" className="text-destructive">上传失败</span> : <span className="text-muted-foreground">{Math.ceil(item.file.size / 1024)} KB</span>}<Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label={`移除 ${item.file.name}`} disabled={session.isRunning} onClick={() => session.removeAttachment(item.localId)}><X className="h-3.5 w-3.5" /></Button></div>)}</div><form className="mx-auto flex w-full max-w-3xl items-end gap-2" onSubmit={submit}><input ref={fileInputRef} className="sr-only" type="file" multiple accept=".txt,.md,.csv,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,text/csv,image/png,image/jpeg,image/webp" onChange={handleFileSelection} /><Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="添加附件" title={`添加附件（最多 5 个，当前 ${session.attachments.length} 个）`} disabled={!agent || Boolean(loadError) || session.isRunning || session.attachments.length >= 5} onClick={() => fileInputRef.current?.click()}><ImagePlus /></Button><Textarea aria-label="对话消息" className="min-h-11 resize-none text-base" placeholder={loadError ? '当前 Agent 不可用' : '输入消息…'} disabled={!agent || Boolean(loadError)} value={session.input} onChange={(event) => session.setInput(event.target.value)} onKeyDown={handleKeyDown} />{session.isRunning ? <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="停止生成" onClick={session.cancel}><Square /></Button> : <Button type="submit" size="icon" className="h-11 w-11 shrink-0" aria-label="发送消息" disabled={!canSend}><Send /></Button>}</form><p className="mx-auto mt-2 max-w-3xl text-center text-[11px] text-muted-foreground">Enter 发送，Shift + Enter 换行</p></div></main>
 }

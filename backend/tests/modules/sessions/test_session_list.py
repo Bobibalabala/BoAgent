@@ -13,6 +13,44 @@ from boagent.modules.sessions.infrastructure.orm import TurnORM
 
 
 @pytest.mark.asyncio
+async def test_soft_delete_session_keeps_attachment_snapshots_unchanged(
+    async_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with async_session_factory() as session:
+        chat_session = _session('session.keep-files', 'owner.a', 'agent.a', 1, 1)
+        session.add(_agent('agent.a', 'owner.a', 'Agent A'))
+        session.add(chat_session)
+        attachment_snapshot = {
+            'file_id': 'file.keep',
+            'object_key': 'sessions/session.keep-files/attachments/file.keep',
+        }
+        session.add(TurnORM(
+            turn_id='turn.keep-files',
+            session_id=chat_session.session_id,
+            agent_id=chat_session.agent_id,
+            agent_version_id='version.a',
+            turn_index=1,
+            status='completed',
+            query={'blocks': [{'type': 'file', 'file_id': 'file.keep'}]},
+            attachments=[attachment_snapshot],
+            started_at=1,
+            created_at=1,
+        ))
+        await session.flush()
+
+        await SessionService(session).adelete_session(
+            chat_session.session_id,
+            owner_id='owner.a',
+        )
+        await session.flush()
+        await session.refresh(chat_session)
+        turn = await session.get(TurnORM, 'turn.keep-files')
+
+    assert chat_session.deleted_at is not None
+    assert turn is not None and turn.attachments == [attachment_snapshot]
+
+
+@pytest.mark.asyncio
 async def test_agent_name_capability_returns_only_requested_live_agents(
     async_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

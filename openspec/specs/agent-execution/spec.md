@@ -1,5 +1,7 @@
-## ADDED Requirements
+## Purpose
 
+Define how execution assembles a selected Agent runtime with bounded workspace, Skill, tool, and MCP capabilities.
+## Requirements
 ### Requirement: Assemble bound Skills independently from Session workspace
 The execution module SHALL resolve and expose all bound Skill roots whenever `skills` is non-empty, regardless of `workspace_enabled`. It SHALL create an ordinary Session workspace root only when `workspace_enabled` is true. Both capabilities SHALL use the existing single filesystem tool set; Skill paths under `/skills/<skill_id>/` SHALL be read-only and ordinary workspace paths SHALL be writable only when the ordinary root is enabled.
 
@@ -16,7 +18,7 @@ The execution module SHALL resolve and expose all bound Skill roots whenever `sk
 - **THEN** it adds no separate `read_skill_file` or `list_skills` tool and uses the existing filesystem tools for both namespaces
 
 ### Requirement: Inject a compact Skill catalog into Agent context
-The execution context SHALL include one compact Skill catalog entry per bound Skill containing `skill_id`, `name`, `description`, and `instructions_file` equal to `/skills/<skill_id>/SKILL.md`. It SHALL instruct the Agent to read the entry file with the existing file tool when the task is relevant and then load referenced files progressively. It MUST NOT inject the full `SKILL.md` or all package file paths by default.
+The execution context SHALL include one compact Skill catalog entry per bound Skill containing `skill_id`, `name`, `description`, and `instructions_file` equal to `/skills/<skill_id>/SKILL.md`. It SHALL instruct the Agent to read the entry file with the existing workspace file tool when the task is relevant and then load referenced files progressively. It SHALL explicitly prohibit `skills://` URIs, `skills__list`, `tools.skills__list`, guessed Skill IDs, and any unregistered external Skill tool. It MUST NOT inject the full `SKILL.md` or all package file paths by default.
 
 #### Scenario: Provide an explicit Skill entry path
 - **WHEN** an Agent spec contains a bound Skill with indexed metadata
@@ -24,8 +26,11 @@ The execution context SHALL include one compact Skill catalog entry per bound Sk
 
 #### Scenario: Progressively load Skill content
 - **WHEN** the Agent determines a Skill is relevant
-- **THEN** the prompt directs it to use the existing read file tool for `SKILL.md`, and any further reference files are read only when the instructions require them
+- **THEN** the prompt directs it to use the existing workspace read file tool for `SKILL.md`, and any further reference files are read only when the instructions require them
 
+#### Scenario: Reject external Skill discovery instructions
+- **WHEN** the Agent spec contains a bound Skill
+- **THEN** the prompt explicitly rejects `skills://`, `skills__list`, `tools.skills__list`, guessed paths, and unregistered external Skill tools
 
 ### Requirement: Execution SHALL assemble a runnable AgentRuntime from a selected spec
 The execution module SHALL accept a caller-selected runtime spec source, create the configured chat model through AICore, resolve `agent_info.agent_type` through the AICore Agent Creator, and return an AgentRuntime-backed assembly. The assembly process SHALL NOT choose draft versus published, query business ORM records, or accept arbitrary client filesystem paths. When the spec contains a non-empty `mcps` array, execution SHALL asynchronously assemble each MCP runtime from the spec's self-contained MCP connection configuration, discover tools via the LangChain MCP adapter, filter them by the binding's `allowed_tools`, apply the configured `tool_namespace`, and pass the resulting LangChain tools to the Agent Creator alongside any builtin or HTTP tools. When the spec contains bound Skills, execution SHALL resolve only their already-materialized local directories and pass those authorized directories to the workspace runtime; it SHALL NOT download Skill files from S3 during a turn or expose the central Skill root. If an MCP runtime cannot be connected or its tools cannot be discovered, execution SHALL log the MCP failure, omit that MCP's tools for the current turn, and continue assembling the Agent with other available tools. MCP configuration and credential errors, invalid tool selections, missing Skill materializations, model construction errors, and Agent Creator errors SHALL retain stable failure semantics. When `mcps` is empty, execution SHALL use the synchronous assembly path without creating MCP objects.

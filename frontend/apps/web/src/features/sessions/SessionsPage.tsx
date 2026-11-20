@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Bot, CalendarDays, ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { ArrowLeft, Bot, CalendarDays, ChevronLeft, ChevronRight, FileText, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MarkdownContent } from '@/features/agents/components/MarkdownContent'
+import { attachmentService } from '@/features/agents/attachment-service'
 import { useAuthStore } from '@/shared/stores/auth'
 
 import { sessionService } from './services'
@@ -48,11 +49,28 @@ function ToolCall({ call }: { call: ToolCallRecord }) {
   return <details className="rounded-md border bg-muted/30 px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{call.name || '工具调用'} · {call.status || '未知状态'}</summary><div className="mt-3 grid gap-3 text-xs sm:grid-cols-2"><div><p className="mb-1 font-medium text-muted-foreground">参数</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2">{jsonText(call.arguments)}</pre></div><div><p className="mb-1 font-medium text-muted-foreground">结果</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2">{jsonText(call.result)}</pre></div></div>{call.duration_ms !== undefined && <p className="mt-2 text-xs text-muted-foreground">耗时 {call.duration_ms} ms</p>}</details>
 }
 
-function TurnItem({ turn }: { turn: TurnRecord }) {
+function TurnItem({ turn, agentId, sessionId, token }: { turn: TurnRecord; agentId: string; sessionId: string; token: string }) {
   const toolCalls = turn.answer?.tool_calls ?? []
   const query = textFromBlocks(turn.query.blocks)
   const answer = textFromBlocks(turn.answer?.blocks)
-  return <article className="border-b py-5 last:border-b-0"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="text-xs font-medium text-muted-foreground">第 {turn.turn_index} 轮 · {formatTime(turn.started_at)}</h3><span className="rounded-md border px-2 py-1 text-xs text-muted-foreground">{turn.status}</span></div><div className="space-y-4"><div className="flex justify-end"><div className="max-w-[88%] rounded-2xl rounded-br-md bg-primary px-4 py-3 text-sm text-primary-foreground"><p className="whitespace-pre-wrap break-words">{query || '无文本内容'}</p></div></div><div className="flex items-start gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[88%] rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm">{answer ? <MarkdownContent content={answer} /> : <p className="text-muted-foreground">暂无回答</p>}{toolCalls.length > 0 && <section className="mt-3 space-y-2"><h4 className="text-xs font-medium text-muted-foreground">工具调用（{toolCalls.length}）</h4>{toolCalls.map((call, index) => <ToolCall key={call.call_id || `${turn.turn_id}:${index}`} call={call} />)}</section>}{turn.error_message && <p role="status" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{turn.error_message}</p>}</div></div></div></article>
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
+  const attachments = turn.attachments ?? []
+  useEffect(() => {
+    let active = true
+    const urls: string[] = []
+    void Promise.all(attachments.filter((item) => item.mime_type.startsWith('image/')).map(async (item) => {
+      try {
+        const url = await attachmentService.loadImage(agentId, sessionId, item.file_id, token)
+        urls.push(url)
+        if (active) setImageUrls((current) => ({ ...current, [item.file_id]: url }))
+        else URL.revokeObjectURL(url)
+      } catch {
+        if (active) setImageUrls((current) => ({ ...current, [item.file_id]: '' }))
+      }
+    }))
+    return () => { active = false; urls.forEach((url) => URL.revokeObjectURL?.(url)) }
+  }, [agentId, attachments.map((item) => item.file_id).join(','), sessionId, token])
+  return <article className="border-b py-5 last:border-b-0"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="text-xs font-medium text-muted-foreground">第 {turn.turn_index} 轮 · {formatTime(turn.started_at)}</h3><span className="rounded-md border px-2 py-1 text-xs text-muted-foreground">{turn.status}</span></div><div className="space-y-4"><div className="flex justify-end"><div className="max-w-[88%] rounded-lg bg-primary px-4 py-3 text-sm text-primary-foreground">{query ? <p className="whitespace-pre-wrap break-words">{query}</p> : <p className="text-xs opacity-80">附件消息</p>}{attachments.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{attachments.map((item) => item.mime_type.startsWith('image/') ? imageUrls[item.file_id] ? <img key={item.file_id} alt={item.filename} className="max-h-56 max-w-full rounded-md object-contain" src={imageUrls[item.file_id]} /> : <span key={item.file_id} role="status" className="rounded bg-primary-foreground/15 px-2 py-1 text-xs">图片加载中或不可用：{item.filename}</span> : <span key={item.file_id} className="flex max-w-56 items-center gap-2 rounded-md bg-primary-foreground/15 px-2 py-1 text-xs"><FileText className="h-4 w-4 shrink-0" /><span className="truncate">{item.filename}</span></span>)}</div>}</div></div><div className="flex items-start gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[88%] rounded-lg border bg-card px-4 py-3 text-sm">{answer ? <MarkdownContent content={answer} /> : <p className="text-muted-foreground">暂无回答</p>}{toolCalls.length > 0 && <section className="mt-3 space-y-2"><h4 className="text-xs font-medium text-muted-foreground">工具调用（{toolCalls.length}）</h4>{toolCalls.map((call, index) => <ToolCall key={call.call_id || `${turn.turn_id}:${index}`} call={call} />)}</section>}{turn.error_message && <p role="status" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{turn.error_message}</p>}</div></div></div></article>
 }
 
 export function SessionsPage() {
@@ -213,7 +231,7 @@ export function SessionsPage() {
             ) : (
               <div className="max-h-[calc(100vh-14rem)] overflow-y-auto">
                 {selected.turns.length ? (
-                  selected.turns.map((turn) => <TurnItem key={turn.turn_id} turn={turn} />)
+                  selected.turns.map((turn) => <TurnItem key={turn.turn_id} turn={turn} agentId={selected.agent_id} sessionId={selected.session_id} token={token ?? ''} />)
                 ) : (
                   <p className="py-10 text-center text-sm text-muted-foreground">此会话还没有对话轮次</p>
                 )}

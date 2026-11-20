@@ -46,7 +46,9 @@ class Message:
 
 @dataclass(frozen=True, slots=True)
 class HumanMessage(Message):
-    """用户消息。"""
+    """用户消息，支持 LangChain 标准文本和多模态 content blocks。"""
+
+    content_blocks: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

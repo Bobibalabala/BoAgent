@@ -53,11 +53,11 @@ The editor SHALL disable debug submission until a newly created Agent has been s
 - **THEN** the request executes the latest saved draft and the UI indicates that unsaved changes are not included
 
 ### Requirement: Debug client SHALL consume POST SSE events
-The frontend SHALL call the authenticated debug turn endpoint with `fetch` and a POST body, parse the `text/event-stream` response incrementally across arbitrary network chunk boundaries, and expose cancellation through `AbortController`.
+The frontend SHALL call the authenticated debug turn endpoint with `fetch` and a POST body, parse the `text/event-stream` response incrementally across arbitrary network chunk boundaries, and expose cancellation through `AbortController`. The debug composer SHALL support uploading text/image attachments, removing any pending attachment before submission, and submitting no more than five attachments with a turn. After submission, the debug transcript SHALL display those attachments on the corresponding user message, including authorized image previews.
 
 #### Scenario: Start a debug request
-- **WHEN** the user submits a non-empty debug message for a saved Agent
-- **THEN** the client sends `POST /api/v1/agents/{agent_id}/turn/debug` with the message and authorization token and starts consuming SSE events
+- **WHEN** the user submits a non-empty debug message for a saved Agent with zero to five fully uploaded valid attachments
+- **THEN** the client sends `POST /api/v1/agents/{agent_id}/turn/debug` with the message, attachment IDs, authorization token, and any stored server-issued debug session ID, then consumes SSE events
 
 #### Scenario: Parse split SSE data
 - **WHEN** one SSE event is split across multiple readable stream chunks
@@ -70,6 +70,18 @@ The frontend SHALL call the authenticated debug turn endpoint with `fetch` and a
 #### Scenario: Handle failed response
 - **WHEN** the debug endpoint returns a non-success response or a response without a readable body
 - **THEN** the debug workspace shows a sanitized request error and does not create a completed assistant message
+
+#### Scenario: Remove an unsent attachment
+- **WHEN** the user removes a pending attachment before submitting the message
+- **THEN** that attachment ID is omitted from the turn request and no message transcript entry is created for it
+
+#### Scenario: Enforce the per-turn attachment limit
+- **WHEN** the user has five pending attachments
+- **THEN** the add control prevents selecting a sixth attachment and communicates the five-item limit accessibly
+
+#### Scenario: Display sent debug attachments
+- **WHEN** a debug turn is accepted with text or image attachments
+- **THEN** the human transcript row displays each attachment's safe metadata and loads image previews through the authorized content endpoint
 
 ### Requirement: Frontend SHALL reuse a server-issued session identifier
 The frontend SHALL omit `session_id` from the first debug request, SHALL store the `session_id` received in a valid SSE envelope, and SHALL include only that stored value in subsequent requests. The frontend MUST NOT generate session identifiers.
@@ -91,11 +103,11 @@ The frontend SHALL omit `session_id` from the first debug request, SHALL store t
 - **THEN** the client stops aggregating that stream and reports a protocol error
 
 ### Requirement: Debug messages SHALL aggregate normalized runtime events
-The workspace SHALL present tool-call records as the UI for tool invocations. Assistant text SHALL be aggregated by model `message_id` and rendered in the order events arrive. A tool-call delta with an explicit originating `tool_call_id` SHALL create one loading card. Tool start, completion, and result events SHALL update only the card with the exact same `tool_call_id`; the card's key and position SHALL remain stable. The workspace MUST NOT merge or complete calls by tool name, event order, `run_id`, or by selecting a uniquely pending card. Events without an explicit originating `tool_call_id` MUST NOT create a synthetic invocation card or alter another call. Tool result content and completed/failed status SHALL be displayed in the originating call's card. Empty assistant lifecycle events MUST NOT create visible assistant rows. The workspace SHALL preserve event order and MUST NOT synthesize assistant text.
+The workspace SHALL present tool-call records as the UI for tool invocations. Assistant text SHALL be aggregated by model `message_id` and rendered in the order events arrive. A tool-call delta with an explicit originating `tool_call_id` SHALL create one loading card. Tool start, completion, and result events SHALL update only the card with the exact same `tool_call_id`; the card's key and position SHALL remain stable. The workspace MUST NOT merge or complete calls by tool name, event order, `run_id`, or by selecting a uniquely pending card. Events without an explicit originating `tool_call_id` MUST NOT create a synthetic invocation card or alter another call. Tool result content and completed/failed status SHALL be displayed in the originating call's card. The workspace SHALL preserve event order and MUST NOT synthesize assistant text. User messages SHALL also render sent attachment metadata and authorized image previews without exposing storage keys or permanent URLs.
 
 #### Scenario: Render human input
 - **WHEN** a debug request is accepted
-- **THEN** the workspace displays the submitted text as one human message
+- **THEN** the workspace displays the submitted text and associated attachment metadata as one human message
 
 #### Scenario: Aggregate assistant text within a stream segment
 - **WHEN** multiple `message.delta` events identify the same assistant message and no tool-call event has intervened
@@ -112,14 +124,6 @@ The workspace SHALL present tool-call records as the UI for tool invocations. As
 #### Scenario: Keep concurrent same-name calls separate
 - **WHEN** two calls with the same tool name have distinct IDs and their results arrive independently
 - **THEN** each result updates only the card with its own ID
-
-#### Scenario: Ignore lifecycle events without call identity
-- **WHEN** a start or result event lacks the originating `tool_call_id`
-- **THEN** the workspace neither creates a synthetic tool card nor updates/completes another pending card
-
-#### Scenario: Preserve assistant and tool event order
-- **WHEN** the stream delivers assistant text, tool-call deltas, later assistant text, and additional calls
-- **THEN** the workspace presents them in received order and updates each call card in place
 
 #### Scenario: Ignore lifecycle events without call identity
 - **WHEN** a start or result event lacks the originating `tool_call_id`
@@ -147,10 +151,14 @@ The workspace SHALL present tool-call records as the UI for tool invocations. As
 
 #### Scenario: Display terminal state
 - **WHEN** `run.completed`, `run.failed`, or `run.cancelled` is received
-- **THEN** the workspace marks the active run terminal, preserves received messages, and makes a subsequent message possible
+- **THEN** the workspace marks the active run terminal, preserves received messages and attachments, and makes a subsequent message possible
+
+#### Scenario: Render an image attachment safely
+- **WHEN** a debug human message contains a persisted image attachment
+- **THEN** the workspace displays its preview using the authenticated content endpoint and never renders a permanent S3 URL
 
 ### Requirement: Debug workspace SHALL communicate first-token waiting state
-The debug workspace SHALL show a dynamic loading indicator with accessible status text while a run is active and no non-empty assistant or reasoning content has arrived. It SHALL hide that indicator after the first valid content delta or terminal event.
+The debug workspace SHALL show a dynamic loading indicator with accessible status text while a run is active and no non-empty assistant or reasoning content has arrived. It SHALL hide that indicator after the first valid content delta or terminal event. Pending attachment upload progress SHALL be presented separately from model first-token waiting state.
 
 #### Scenario: Waiting before output
 - **WHEN** a run is active after the human message and no assistant or reasoning content has arrived
@@ -159,6 +167,10 @@ The debug workspace SHALL show a dynamic loading indicator with accessible statu
 #### Scenario: Waiting ends at first content
 - **WHEN** a non-empty assistant or reasoning delta arrives
 - **THEN** the waiting indicator is hidden while the received message remains visible
+
+#### Scenario: Distinguish upload from model waiting
+- **WHEN** an attachment is still uploading or being validated
+- **THEN** the composer shows that attachment's upload state and does not indicate that the model turn has started
 
 ### Requirement: Debug messages SHALL render Markdown without executing raw HTML
 Assistant and reasoning presentation SHALL render Markdown/GFM content for common structured text, including lists, links, code blocks, and tables, while raw HTML from model output SHALL NOT be executed.
@@ -191,15 +203,19 @@ The debug message viewport SHALL automatically follow new output while the user 
 - **THEN** the workspace hides the unread control and resumes automatic following
 
 ### Requirement: Debug composer SHALL remain fixed within its workspace
-The debug input composer SHALL remain at the bottom of the debug area while only the message viewport scrolls. It SHALL provide clear disabled, running, sending, empty, and error states. On desktop-sized viewports the composer SHALL remain visible while the editor viewport is fixed; on narrow screens it SHALL remain visible within the debug panel as the page scrolls between vertically arranged workspaces.
+The debug input composer SHALL remain at the bottom of the debug area while only the message viewport scrolls. It SHALL provide clear disabled, running, sending, empty, upload, and error states. It SHALL allow removal of pending uploaded attachment chips before submission and SHALL disable attachment addition at five pending items. On desktop-sized viewports the composer SHALL remain visible while the editor viewport is fixed; on narrow screens it SHALL remain visible within the debug panel as the page scrolls between vertically arranged workspaces.
 
 #### Scenario: Keep composer visible
 - **WHEN** the message list grows beyond the available debug height
 - **THEN** the message list scrolls independently while the composer remains visible at the bottom of the debug workspace
 
 #### Scenario: Prevent empty submission
-- **WHEN** the composer contains only whitespace
+- **WHEN** the composer contains only whitespace and no attachments
 - **THEN** the submit control remains disabled and no request is sent
+
+#### Scenario: Submit attachments without text
+- **WHEN** the composer has at least one fully uploaded attachment and no text
+- **THEN** the submit control is enabled and submits the attachment-only user turn
 
 #### Scenario: Submit while running
 - **WHEN** a debug request is active
@@ -209,8 +225,16 @@ The debug input composer SHALL remain at the bottom of the debug area while only
 - **WHEN** the user scrolls the vertically arranged narrow-screen editor to the debug workspace
 - **THEN** the composer is not pushed out by message content and remains reachable after scrolling the message viewport
 
+#### Scenario: Remove a pending attachment
+- **WHEN** a pending attachment chip's remove control is activated before submission
+- **THEN** only that attachment is removed from the next turn payload and the control has an accessible name
+
+#### Scenario: Stop at five attachments
+- **WHEN** five attachments are pending in the debug composer
+- **THEN** the add control is disabled and a sixth attachment cannot be included
+
 ### Requirement: Debug workspace SHALL adapt to narrow viewports
-The editor SHALL preserve usable configuration and debug interaction on narrow screens by switching from side-by-side panes to a vertically arranged or segmented layout. The narrow-screen page MAY scroll vertically, but it SHALL NOT overflow horizontally, and the debug viewport and composer SHALL retain their independent behavior.
+The editor SHALL preserve usable configuration and debug interaction on narrow screens by switching from side-by-side panes to a vertically arranged or segmented layout. The narrow-screen page MAY scroll vertically, but it SHALL NOT overflow horizontally, and the debug viewport and composer SHALL retain their independent behavior. Attachment names, upload controls, and previews SHALL fit or wrap within the debug workspace without hiding message actions.
 
 #### Scenario: Render desktop split view
 - **WHEN** the viewport meets the desktop breakpoint
@@ -223,6 +247,10 @@ The editor SHALL preserve usable configuration and debug interaction on narrow s
 #### Scenario: Preserve debug scrolling on narrow view
 - **WHEN** a narrow-screen debug message list exceeds the debug panel's available height
 - **THEN** the message list scrolls inside the debug panel while the composer remains reachable and the page itself does not become horizontally scrollable
+
+#### Scenario: Keep long attachment names contained
+- **WHEN** an attachment has a long filename or an image preview is wider than the narrow viewport
+- **THEN** the filename wraps or truncates accessibly and the preview remains within the message column without horizontal overflow
 
 ### Requirement: Agent editor SHALL constrain content to the available viewport width
 The Agent editor SHALL set shrinkable width constraints on its outer container, grid/flex children, configuration form, debug panel, and message content. Long names, prompts, Markdown, tool arguments, MCP data, and other untrusted-length content SHALL wrap or scroll within the responsible local container rather than increasing the editor or application width.

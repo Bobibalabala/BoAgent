@@ -3,14 +3,20 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 import pytest
 
 from boagent.core.aicore.agent import RuntimeEvent
 from boagent.core.aicore.message import ToolCallDelta
+from boagent.modules.agents.presentation.deps import get_agent_service
 from boagent.modules.execution.domain.runtime import AgentAssembly
 from boagent.modules.execution.domain.runtime import TurnContext
 from boagent.modules.execution.presentation.router import _stream_response
+from boagent.modules.execution.presentation.router import router
 from boagent.modules.execution.presentation.schemas import TurnRequest
+from boagent.modules.execution.public import PublicDebugSessionsCapability
+from boagent.modules.users.presentation.deps import get_current_user
 
 
 class FakeRuntime:
@@ -105,6 +111,213 @@ class FakeTurnService:
 
     async def aassemble(self, spec: dict[str, Any]) -> AgentAssembly:
         return self.assemble(spec)
+
+
+class SkillErrorRuntime:
+    def __init__(self, content: str | tuple[str, ...]) -> None:
+        self._chunks = (content,) if isinstance(content, str) else content
+
+    def astream(self, messages: Any) -> AsyncIterator[RuntimeEvent]:
+        async def events() -> AsyncIterator[RuntimeEvent]:
+            yield RuntimeEvent(
+                kind='message.started',
+                data={'message_id': 'skill-message'},
+            )
+            for chunk in self._chunks:
+                yield RuntimeEvent(
+                    kind='message.delta',
+                    data={
+                        'message_id': 'skill-message',
+                        'content_delta': chunk,
+                    },
+                )
+
+        return events()
+
+
+class SkillErrorTurnService(FakeTurnService):
+    def __init__(self, content: str | tuple[str, ...]) -> None:
+        self._content = content
+
+    def assemble(self, spec: dict[str, Any]) -> AgentAssembly:
+        return AgentAssembly(
+            agent_id='agent.one',
+            agent_type='react',
+            version='draft',
+            model=object(),
+            runtime=SkillErrorRuntime(self._content),
+        )
+
+
+@pytest.mark.asyncio
+async def test_runtime_failure_is_redacted_and_emits_stable_error() -> None:
+    class FailingTurnService(FakeTurnService):
+        async def aassemble(self, spec: dict[str, Any]) -> AgentAssembly:
+            raise RuntimeError('unsupported image payload secret=private')
+
+    response = _stream_response(
+        request=object(),
+        turn_service=FailingTurnService(),
+        agent_id='agent.one',
+        spec_path='ignored',
+        data=TurnRequest(message='trigger provider failure'),
+        mode='debug',
+        default_version='draft',
+    )
+    raw = b''.join([
+        chunk if isinstance(chunk, bytes) else chunk.encode()
+        async for chunk in response.body_iterator
+    ]).decode()
+
+    assert 'turn.failed' in raw
+    assert 'turn_execution_failed' in raw
+    assert 'unsupported image payload' not in raw
+    assert 'private' not in raw
+
+
+@pytest.mark.asyncio
+async def test_sse_hides_standalone_skill_resource_error(caplog: pytest.LogCaptureFixture) -> None:
+    response = _stream_response(
+        request=object(),
+        turn_service=SkillErrorTurnService(
+            '{"uri":"skills://plugins/echo-hi/echo-hi/skill.md"}'
+            'Resource not found: skills://plugins/echo-hi/echo-hi/skill.md. '
+            'Call tools.skills__list({}) again to rediscover the currently available skills.',
+        ),
+        agent_id='agent.one',
+        spec_path='ignored',
+        data=TurnRequest(message='hello'),
+        mode='debug',
+        default_version='draft',
+    )
+    raw = b''.join([
+        chunk if isinstance(chunk, bytes) else chunk.encode()
+        async for chunk in response.body_iterator
+    ]).decode()
+
+    assert 'skills://' not in raw
+    assert 'tools.skills__list' not in raw
+    assert 'Resource not found' not in raw
+    assert (
+        '当前 Skill 暂时不可用，请稍后重试。' in raw
+        or '\\u5f53前 Skill 暂时不可用，请稍后重试。' in raw
+    )
+    assert 'kind":"message.completed"' in raw
+    assert any(
+        record.error_class == 'skill_resource_not_found'
+        for record in caplog.records
+    )
+
+
+@pytest.mark.asyncio
+async def test_sse_preserves_normal_answer_mixed_with_skill_resource_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    response = _stream_response(
+        request=object(),
+        turn_service=SkillErrorTurnService(
+            '正常回答。{"uri":"skills://plugins/echo-hi/skill.md"}'
+            'Resource not found: skills://plugins/echo-hi/skill.md. '
+            'Call tools.skills__list({}) again.后续正常回答。',
+        ),
+        agent_id='agent.one',
+        spec_path='ignored',
+        data=TurnRequest(message='hello'),
+        mode='debug',
+        default_version='draft',
+    )
+    raw = b''.join([
+        chunk if isinstance(chunk, bytes) else chunk.encode()
+        async for chunk in response.body_iterator
+    ]).decode()
+
+    assert '正常回答。' in raw
+    assert '后续正常回答。' in raw
+    assert '当前 Skill 暂时不可用，请稍后重试。' in raw
+    assert 'skills://' not in raw
+    assert 'Resource not found' not in raw
+    assert 'tools.skills__list' not in raw
+    assert any(
+        record.error_class == 'skill_resource_not_found'
+        for record in caplog.records
+    )
+
+
+@pytest.mark.asyncio
+async def test_sse_holds_split_skill_errors_until_they_can_be_sanitized() -> None:
+    response = _stream_response(
+        request=object(),
+        turn_service=SkillErrorTurnService((
+            '{"uri":"skills://plugins/echo-hi/skill.md"}',
+            'Resource not found: skills://plugins/echo-hi/skill.md. ',
+            'Call tools.skills__list({}) again.',
+        )),
+        agent_id='agent.one',
+        spec_path='ignored',
+        data=TurnRequest(message='hello'),
+        mode='debug',
+        default_version='draft',
+    )
+    raw = b''.join([
+        chunk if isinstance(chunk, bytes) else chunk.encode()
+        async for chunk in response.body_iterator
+    ]).decode()
+
+    assert 'skills://' not in raw
+    assert 'Resource not found' not in raw
+    assert 'tools.skills__list' not in raw
+    assert '当前 Skill 暂时不可用' in raw
+
+
+@pytest.mark.asyncio
+async def test_sse_preserves_normal_text_with_skill_uri(caplog: pytest.LogCaptureFixture) -> None:
+    content = '文档中提到 skills:// 是一种 URI，但这里不需要调用它。'
+    response = _stream_response(
+        request=object(),
+        turn_service=SkillErrorTurnService(content),
+        agent_id='agent.one',
+        spec_path='ignored',
+        data=TurnRequest(message='hello'),
+        mode='debug',
+        default_version='draft',
+    )
+    raw = b''.join([
+        chunk if isinstance(chunk, bytes) else chunk.encode()
+        async for chunk in response.body_iterator
+    ]).decode()
+
+    assert content in raw
+    assert 'skill_resource_not_found' not in caplog.text
+
+
+def test_reset_debug_session_returns_success_envelope(monkeypatch: pytest.MonkeyPatch) -> None:
+    class User:
+        user_id = 'user.one'
+        role = 'user'
+
+    class AgentServiceStub:
+        async def aget(self, *_args: Any, **_kwargs: Any) -> None:
+            return None
+
+    async def reset_session(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(PublicDebugSessionsCapability, 'reset_session', reset_session)
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: User()
+    app.dependency_overrides[get_agent_service] = lambda: AgentServiceStub()
+
+    with TestClient(app) as client:
+        response = client.delete(
+            '/api/v1/agents/agent.one/debug-sessions/debugsession.one',
+        )
+
+    assert response.status_code == 200
+    assert response.json()['data'] == {
+        'session_id': 'debugsession.one',
+        'reset': True,
+    }
 
 
 @pytest.mark.asyncio

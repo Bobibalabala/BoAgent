@@ -13,6 +13,10 @@ from boagent.core.aicore.agent import RuntimeEvent
 from boagent.core.aicore.workspace import LocalWorkspace
 from boagent.core.aicore.workspace import WorkspaceRuntime
 from boagent.core.common.ids import new_id
+from boagent.core.http.exceptions import BadRequestError
+from boagent.core.infra.cache import RedisClient
+from boagent.core.infra.storage import S3Client
+from boagent.modules.attachments.domain.models import AttachmentStorageMode
 from boagent.modules.execution.application.assembler import AgentAssembler
 from boagent.modules.execution.application.context import ContextManager
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
@@ -20,7 +24,10 @@ from boagent.modules.execution.domain.runtime import AgentAssembly
 from boagent.modules.execution.domain.runtime import TurnContext
 from boagent.modules.execution.infrastructure.spec_loader import RuntimeSpecLoader
 from boagent.modules.execution.infrastructure.workspace import WorkspacePathResolver
-from boagent.modules.sessions.public import PublicSessionsCapability
+from boagent.modules.attachments.domain.models import AttachmentStorageMode
+from boagent.modules.shared import PublicAttachmentsCapability
+from boagent.modules.shared import PublicDebugSessionsCapability
+from boagent.modules.shared import PublicSessionsCapability
 from boagent.modules.shared import PublicSkillsCapability
 
 
@@ -33,10 +40,13 @@ class TurnService:
         loader: RuntimeSpecLoader | None = None,
         assembler: AgentAssembler | None = None,
         context_manager: ContextManager | None = None,
+        storage: S3Client | None = None,
     ) -> None:
         self._loader = loader or RuntimeSpecLoader()
         self._assembler = assembler or AgentAssembler()
         self._context_manager = context_manager or ContextManager()
+        self._storage = storage
+        self._cache = RedisClient()
 
     def create_context(
         self,
@@ -45,9 +55,11 @@ class TurnService:
         spec_path: str,
         message: str,
         session_id: str | None,
-        turn_id: str | None = None,
+        turn_id: str | None,
+        blocks: tuple[dict[str, str], ...] = (),
         mode: str,
         owner_id: str | None = None,
+        attachments: tuple[tuple[str, bytes, str | None, str], ...] = (),
     ) -> tuple[TurnContext, dict[str, Any], tuple[Any, ...], WorkspaceRuntime | None]:
         """加载 spec、生成标识并构建当前消息上下文。"""
         spec = self._loader.load(spec_path)
@@ -64,6 +76,8 @@ class TurnService:
             spec=spec,
             message=message,
             session_id=resolved_session,
+            attachments=attachments,
+            blocks=blocks,
         )
         workspace = None
         skill_roots = self._resolve_skill_roots(spec)
@@ -91,23 +105,88 @@ class TurnService:
         message: str,
         session_id: str | None,
         turn_id: str | None,
+        blocks: tuple[dict[str, str], ...] = (),
+        attachment_positions: dict[str, int] | None = None,
     ) -> tuple[TurnContext, dict[str, Any], tuple[Any, ...], WorkspaceRuntime | None]:
-        """创建 published Turn 并把已完成历史装配为运行上下文。"""
+        """创建 published Turn 并组装附件历史窗口。"""
         spec = self._loader.load(spec_path)
-        query = {'blocks': [{'type': 'text', 'text': message}]}
+        attachment_ids = [
+            block['file_id']
+            for block in blocks
+            if block.get('type') in {'file', 'image'}
+        ]
+        resolved_session_id = session_id
+        if attachment_ids and resolved_session_id is None:
+            resolved_session_id = await PublicSessionsCapability.create_session_for_attachments(
+                db_session,
+                owner_id=owner_id,
+                agent_id=agent_id,
+            )
+        metadata_by_id: dict[str, dict[str, Any]] = {}
+        if attachment_ids:
+            if self._storage is None or resolved_session_id is None:
+                raise RuntimeConfigurationError('attachment storage is unavailable')
+            snapshots: dict[str, dict[str, Any]] = {}
+            for file_id in attachment_ids:
+                try:
+                    item = (await PublicAttachmentsCapability.get_pending_metadata(
+                        self._storage,
+                        [file_id],
+                        owner_id=owner_id,
+                        agent_id=agent_id,
+                        session_id=resolved_session_id,
+                    ))[0]
+                    snapshots[file_id] = item.turn_dict(block_index=0)
+                except NotFoundError:
+                    snapshots.update(await PublicSessionsCapability.get_attachment_snapshots(
+                        db_session,
+                        session_id=resolved_session_id,
+                        owner_id=owner_id,
+                        file_ids=[file_id],
+                    ))
+            metadata_by_id = snapshots
+            blocks = tuple(
+                {
+                    **block,
+                    'type': 'image' if metadata_by_id[block['file_id']]['mime_type'].startswith('image/') else 'file',
+                    'name': metadata_by_id[block['file_id']]['filename'],
+                    'mime_type': metadata_by_id[block['file_id']]['mime_type'],
+                } if block.get('type') in {'file', 'image'} else block
+                for block in blocks
+            )
+        attachment_snapshots = [
+            {
+                **metadata_by_id[block['file_id']],
+                'block_index': index,
+            }
+            for index, block in enumerate(blocks)
+            if block.get('type') in {'file', 'image'}
+        ]
+        query = {'blocks': list(blocks) if blocks else [{'type': 'text', 'text': message}]}
         chat_session, turn = await PublicSessionsCapability.prepare_turn(
             db_session,
             owner_id=owner_id,
             agent_id=agent_id,
             agent_version_id=agent_version_id,
             query=query,
-            session_id=session_id,
+            session_id=resolved_session_id,
             turn_id=turn_id,
+            attachments=attachment_snapshots or None,
+        )
+        await PublicSessionsCapability.stage_turn_message(
+            self._cache,
+            owner_id=owner_id,
+            agent_id=agent_id,
+            session_id=chat_session.session_id,
+            turn_id=turn.turn_id,
+            turn_index=turn.turn_index,
+            query=query,
+            attachments=attachment_snapshots,
         )
         context_config = (spec.get('agent_config') or {}).get('context') or {}
         history_turns = context_config.get('history_turns', 10)
-        workspace = None
         skill_roots = self._resolve_skill_roots(spec)
+        workspace = None
         if bool(spec.get('workspace_enabled', True)):
             workspace_root = WorkspacePathResolver().resolve(
                 owner_id,
@@ -122,11 +201,41 @@ class TurnService:
             session_id=chat_session.session_id,
             history_turns=history_turns,
         )
+        if self._storage is None and any(item.attachments for item in history):
+            raise RuntimeConfigurationError('attachment storage is unavailable')
+        turn_attachments: dict[str, list[tuple[int, Any, bytes | None, str | None, str]]] = {}
+        for history_turn in history:
+            entries = history_turn.attachments or []
+            turn_attachments[history_turn.turn_id] = (
+                await PublicAttachmentsCapability.resolve_turn_attachments(
+                    self._storage,
+                    entries=entries,
+                    owner_id=owner_id,
+                    agent_id=agent_id,
+                    session_id=chat_session.session_id,
+                ) if entries and self._storage is not None else []
+            )
+        current_attachments = (
+            await PublicAttachmentsCapability.resolve_turn_attachments(
+                self._storage,
+                entries=attachment_snapshots,
+                owner_id=owner_id,
+                agent_id=agent_id,
+                session_id=chat_session.session_id,
+            ) if attachment_snapshots and self._storage is not None else []
+        )
+        current_blocks = tuple(
+            (item.filename, content, text, mime_type)
+            for _, item, content, text, mime_type in current_attachments
+        )
         messages = self._context_manager.build_published(
             spec=spec,
             history=history,
             message=message,
             session_id=chat_session.session_id,
+            attachments_by_turn=turn_attachments,
+            current_attachments=current_blocks,
+            current_blocks=blocks,
         )
         return (
             TurnContext(
@@ -170,6 +279,158 @@ class TurnService:
                 raise ValueError('skill spec must contain Skill IDs')
             skill_ids.append(skill_id)
         return skill_ids
+
+    async def create_debug_context(
+        self,
+        *,
+        owner_id: str,
+        agent_id: str,
+        spec_path: str,
+        message: str,
+        session_id: str | None,
+        blocks: tuple[dict[str, str], ...],
+        attachment_ids: tuple[str, ...],
+        attachment_positions: Mapping[str, int],
+    ) -> tuple[TurnContext, dict[str, Any], tuple[Any, ...], WorkspaceRuntime | None]:
+        """Persist a Redis-only debug turn and assemble its history window."""
+        spec = self._loader.load(spec_path)
+        context_config = (spec.get('agent_config') or {}).get('context') or {}
+        history_turns = context_config.get('history_turns', 10)
+        if attachment_ids:
+            if self._storage is None:
+                raise RuntimeConfigurationError('attachment storage is unavailable')
+            metadata_by_id: dict[str, dict[str, Any]] = {}
+            for file_id in attachment_ids:
+                try:
+                    item = (await PublicAttachmentsCapability.get_pending_metadata(
+                        self._storage,
+                        [file_id],
+                        owner_id=owner_id,
+                        agent_id=agent_id,
+                        session_id=session_id or '',
+                    ))[0]
+                    metadata_by_id[file_id] = item.turn_dict(
+                        block_index=attachment_positions[file_id],
+                    )
+                except NotFoundError:
+                    metadata_by_id.update(await PublicDebugSessionsCapability.get_attachment_snapshots(
+                        self._cache,
+                        session_id or '',
+                        owner_id=owner_id,
+                        agent_id=agent_id,
+                        file_ids=[file_id],
+                    ))
+            blocks = tuple(
+                {
+                    **block,
+                    'type': 'image' if metadata_by_id[block['file_id']]['mime_type'].startswith('image/') else 'file',
+                    'name': metadata_by_id[block['file_id']]['filename'],
+                    'mime_type': metadata_by_id[block['file_id']]['mime_type'],
+                } if block.get('type') in {'file', 'image'} else block
+                for block in blocks
+            )
+        attachment_snapshots = [
+            {**metadata_by_id[block['file_id']], 'block_index': attachment_positions[block['file_id']]}
+            for block in blocks
+            if block.get('type') in {'file', 'image'}
+        ] if attachment_ids else []
+        query = {'blocks': list(blocks)}
+        debug_context = await PublicDebugSessionsCapability.prepare_turn(
+            self._cache,
+            session_id=session_id,
+            owner_id=owner_id,
+            agent_id=agent_id,
+            query=query,
+            history_turns=history_turns,
+            attachments=attachment_snapshots,
+        )
+        debug_session = debug_context.session
+        turn = debug_context.turn
+        history = debug_context.history
+        skill_roots = self._resolve_skill_roots(spec)
+        workspace = None
+        if bool(spec.get('workspace_enabled', True)):
+            workspace_root = WorkspacePathResolver(
+                directory_name=settings.workspace_debug_dir,
+            ).resolve(owner_id, agent_id, debug_session.session_id)
+            workspace = LocalWorkspace(workspace_root, skill_roots=skill_roots)
+        elif skill_roots:
+            workspace = LocalWorkspace(None, skill_roots=skill_roots)
+        attachments_by_turn = {
+            item.turn_id: await PublicAttachmentsCapability.resolve_turn_attachments(
+                self._storage,
+                entries=item.attachments,
+                owner_id=owner_id,
+                agent_id=agent_id,
+                session_id=debug_session.session_id,
+                mode=AttachmentStorageMode.DEBUG,
+            )
+            for item in history
+            if item.attachments and self._storage is not None
+        }
+        current_attachments = (
+            await PublicAttachmentsCapability.resolve_turn_attachments(
+                self._storage,
+                entries=attachment_snapshots,
+                owner_id=owner_id,
+                agent_id=agent_id,
+                session_id=debug_session.session_id,
+                mode=AttachmentStorageMode.DEBUG,
+            ) if attachment_snapshots and self._storage is not None else []
+        )
+        current_content = tuple(
+            (metadata.filename, content, text, mime_type)
+            for _, metadata, content, text, mime_type in current_attachments
+        )
+        messages = self._context_manager.build_published(
+            spec=spec,
+            history=history,
+            message=message,
+            session_id=debug_session.session_id,
+            attachments_by_turn=attachments_by_turn,
+            current_attachments=current_content,
+            current_blocks=blocks,
+        )
+        return (
+            TurnContext(
+                session_id=debug_session.session_id,
+                turn_id=turn.turn_id,
+                agent_id=agent_id,
+                message=message,
+                mode='debug',
+                version='draft',
+            ),
+            spec,
+            messages,
+            workspace,
+        )
+
+    async def aresolve_attachments(
+        self,
+        *,
+        db_session: AsyncSession,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+        file_ids: tuple[str, ...],
+        accept_pending: bool,
+    ) -> tuple[tuple[str, bytes, str | None, str], ...]:
+        """Load authorized attachment data through the shared capability."""
+        if self._storage is None:
+            raise RuntimeConfigurationError('attachment storage is unavailable')
+        loaded = await PublicAttachmentsCapability.get_for_execution(
+            db_session,
+            self._storage,
+            file_ids,
+            owner_id=owner_id,
+            session_id=session_id,
+            agent_id=agent_id,
+            accept_pending=accept_pending,
+        )
+        return tuple(
+            (metadata.filename, content, text, mime_type)
+            for metadata, content, text, mime_type in loaded
+        )
 
     def assemble(
         self,

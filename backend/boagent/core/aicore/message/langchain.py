@@ -168,10 +168,24 @@ def from_langchain_chunk(chunk: LangChainAIMessageChunk) -> AIMessageChunk:
     )
 
 
+def _to_langchain_content_block(block: Mapping[str, Any]) -> dict[str, Any]:
+    """Convert platform text/image blocks to LangChain standard blocks."""
+    block_type = block.get('type')
+    if block_type == 'text':
+        return {'type': 'text', 'text': str(block.get('text', ''))}
+    if block_type == 'image':
+        return {
+            'type': 'image_url',
+            'image_url': {'url': str(block.get('url', ''))},
+        }
+    raise ValueError('unsupported HumanMessage content block')
+
+
 def to_langchain_message(message: Message) -> BaseMessage:
     """将平台消息转换为 LangChain 消息。"""
     if isinstance(message, HumanMessage):
-        return LangChainHumanMessage(content=message.content)
+        content = [_to_langchain_content_block(block) for block in message.content_blocks]
+        return LangChainHumanMessage(content=content or message.content)
     if isinstance(message, SystemMessage):
         return LangChainSystemMessage(content=message.content)
     if isinstance(message, ToolMessage):

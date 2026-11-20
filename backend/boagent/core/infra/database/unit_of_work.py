@@ -23,6 +23,8 @@ UnitOfWork 管理 Session 的生命周期和事务边界：
     # 自动 commit/rollback/close
 """
 
+from collections.abc import Awaitable
+from collections.abc import Callable
 from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,6 +52,20 @@ class UnitOfWork:
         Session 在 __enter__ / __aenter__ 时创建，此处不创建。
         """
         self.session: Session | AsyncSession | None = None
+        self._acommit_callbacks: list[Callable[[bool], Awaitable[None]]] = []
+
+    def aon_commit(self, callback: Callable[[bool], Awaitable[None]]) -> None:
+        """Register an async callback receiving the final transaction outcome."""
+        self._acommit_callbacks.append(callback)
+
+    @property
+    def has_commit_callbacks(self) -> bool:
+        """Return whether a transaction outcome callback is registered."""
+        return bool(self._acommit_callbacks)
+
+    async def _notify_commit_outcome(self, committed: bool) -> None:
+        for callback in self._acommit_callbacks:
+            await callback(committed)
 
     def __enter__(self) -> Self:
         """进入上下文（同步）：创建 Session。

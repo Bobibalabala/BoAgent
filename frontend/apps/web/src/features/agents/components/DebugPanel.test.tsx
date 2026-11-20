@@ -16,6 +16,10 @@ const { session } = vi.hoisted(() => ({
     setInput: vi.fn(),
     sendMessage: vi.fn(),
     cancel: vi.fn(),
+    attachments: [] as Array<{ localId: string; file: File; isUploading: boolean; metadata?: { file_id: string; session_id: string; filename: string; mime_type: string; size: number }; error?: string }>,
+    addAttachments: vi.fn(),
+    removeAttachment: vi.fn(),
+    clear: vi.fn(),
   },
 }))
 
@@ -34,11 +38,52 @@ function resetSession() {
     setInput: vi.fn(),
     sendMessage: vi.fn(),
     cancel: vi.fn(),
+    attachments: [],
+    addAttachments: vi.fn(),
+    removeAttachment: vi.fn(),
+    clear: vi.fn(),
   })
 }
 
 describe('DebugPanel', () => {
   beforeEach(resetSession)
+
+  it('disables adding a sixth attachment and allows removing pending attachments', async () => {
+    const user = userEvent.setup()
+    session.attachments = Array.from({ length: 5 }, (_, index) => ({
+      localId: `local-${index}`,
+      file: new File(['x'], `file-${index}.txt`, { type: 'text/plain' }),
+      isUploading: false,
+      metadata: {
+        file_id: `file-${index}`,
+        session_id: 'debugsession.1',
+        filename: `file-${index}.txt`,
+        mime_type: 'text/plain',
+        size: 1,
+      },
+    }))
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    expect(screen.getByRole('button', { name: '添加调试附件' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '移除 file-0.txt' }))
+    expect(session.removeAttachment).toHaveBeenCalledWith('local-0')
+  })
+
+  it('allows submitting an attachment-only debug turn', () => {
+    session.attachments = [{
+      localId: 'local-1',
+      file: new File(['x'], 'note.txt', { type: 'text/plain' }),
+      isUploading: false,
+      metadata: {
+        file_id: 'file-1',
+        session_id: 'debugsession.1',
+        filename: 'note.txt',
+        mime_type: 'text/plain',
+        size: 1,
+      },
+    }]
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    expect(screen.getByRole('button', { name: '发送调试消息' })).toBeEnabled()
+  })
 
   it('keeps the message viewport scrollable and the composer separate', () => {
     const { container } = render(<DebugPanel agentId="agent-1" token="token" />)
@@ -50,6 +95,24 @@ describe('DebugPanel', () => {
     expect(composer.closest('form')?.className).toContain('shrink-0')
     expect(container.querySelector('section')?.className).toContain('min-w-0')
   })
+  it('aligns the composer controls on one row with matching heights', () => {
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    const input = screen.getByRole('textbox', { name: '调试消息' })
+    const form = input.closest('form')
+    const upload = screen.getByRole('button', { name: '添加调试附件' })
+    const send = screen.getByRole('button', { name: '发送调试消息' })
+
+    expect(form?.className).toContain('items-center')
+    expect(form?.className).not.toContain('items-end')
+    expect(input.className).toContain('min-h-11')
+    expect(upload.className).toContain('h-11')
+    expect(upload.className).toContain('w-11')
+    expect(upload.className).toContain('shrink-0')
+    expect(send.className).toContain('h-11')
+    expect(send.className).toContain('w-11')
+    expect(send.className).toContain('shrink-0')
+  })
+
   it('shows a dynamic waiting state before the first content delta', () => {
     session.isRunning = true
     session.messages = [{ id: 'human:1', kind: 'human', content: 'hello' }]

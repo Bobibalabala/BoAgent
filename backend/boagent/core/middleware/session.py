@@ -1,5 +1,7 @@
 """请求级工作单元中间件。"""
 
+import logging
+
 from starlette.requests import Request
 from starlette.types import ASGIApp
 from starlette.types import Message
@@ -8,6 +10,21 @@ from starlette.types import Scope
 from starlette.types import Send
 
 from boagent.core.infra.database import UnitOfWork
+
+logger = logging.getLogger(__name__)
+
+
+def _has_commit_callbacks(uow: UnitOfWork) -> bool:
+    return bool(getattr(uow, 'has_commit_callbacks', False))
+
+
+async def _notify_commit_outcome(uow: UnitOfWork, committed: bool) -> None:
+    notifier = getattr(uow, '_notify_commit_outcome', None)
+    if notifier is not None:
+        try:
+            await notifier(committed)
+        except Exception:
+            logger.exception('request commit outcome callback failed')
 
 
 class SessionMiddleware:
@@ -44,9 +61,20 @@ class SessionMiddleware:
         try:
             await self.app(scope, receive, send_with_status)
             if response_status is not None and response_status < 400:
-                await uow.acommit()
+                if _has_commit_callbacks(uow):
+                    try:
+                        await uow.acommit()
+                    except Exception:
+                        logger.exception('request database commit failed')
+                        await uow.arollback()
+                        await _notify_commit_outcome(uow, False)
+                    else:
+                        await _notify_commit_outcome(uow, True)
+                else:
+                    await uow.acommit()
             else:
                 await uow.arollback()
+                await _notify_commit_outcome(uow, False)
         except Exception:
             await uow.arollback()
             raise

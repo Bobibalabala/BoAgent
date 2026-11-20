@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from typing import Any
@@ -13,7 +14,12 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from boagent.core.common.ids import new_id
+from boagent.core.http.exceptions import BadRequestError
 from boagent.core.http.exceptions import ConflictError
+from boagent.core.http.responses import Envelope
+from boagent.core.http.responses import ok
+from boagent.core.infra.cache import RedisClient
+from boagent.core.infra.database import UnitOfWork
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.presentation.deps import get_agent_service
 from boagent.modules.execution.application.turn_service import TurnService
@@ -23,13 +29,173 @@ from boagent.modules.execution.presentation.schemas import TurnEventEnvelope
 from boagent.modules.execution.presentation.schemas import TurnRequest
 from boagent.modules.execution.presentation.schemas import encode_sse
 from boagent.modules.execution.presentation.schemas import now_timestamp
+from boagent.modules.shared import PublicAttachmentsCapability
+from boagent.modules.shared import PublicDebugSessionsCapability
+from boagent.modules.shared import PublicSessionsCapability
 from boagent.modules.sessions.domain.errors import TURN_EXECUTION_FAILED
 from boagent.modules.sessions.domain.errors import error_message
-from boagent.modules.sessions.public import PublicSessionsCapability
 from boagent.modules.users.presentation.deps import get_current_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1/agents', tags=['agent-execution'])
+
+_SKILL_UNAVAILABLE_MESSAGE = '当前 Skill 暂时不可用，请稍后重试。'
+_SKILL_RESOURCE_NOT_FOUND_MARKERS = (
+    'resource not found',
+    'resource_not_found',
+)
+_SKILL_PROTOCOL_MARKERS = (
+    'skills://',
+    'skills__list',
+    'tools.skills__list',
+)
+
+
+def _is_skill_protocol_candidate(content: str) -> bool:
+    """Return whether content may contain an external Skill protocol payload."""
+    lowered = content.lower()
+    return any(marker in lowered for marker in _SKILL_PROTOCOL_MARKERS)
+
+
+def _is_skill_error_candidate(content: str) -> bool:
+    """Return whether content contains a recognizable Skill error payload."""
+    lowered = content.lower()
+    return (
+        any(marker in lowered for marker in _SKILL_RESOURCE_NOT_FOUND_MARKERS)
+        and any(marker in lowered for marker in _SKILL_PROTOCOL_MARKERS)
+    )
+
+
+def _normalize_skill_error(
+    content: str,
+    *,
+    session_id: str,
+    turn_id: str,
+    message_id: str,
+) -> tuple[str, bool]:
+    """Hide recognizable external Skill resource errors from assistant output."""
+    lowered = content.lower()
+    protocol_positions = [
+        position
+        for marker in _SKILL_PROTOCOL_MARKERS
+        if (position := lowered.find(marker)) >= 0
+    ]
+    not_found_positions = [
+        position
+        for marker in _SKILL_RESOURCE_NOT_FOUND_MARKERS
+        if (position := lowered.find(marker)) >= 0
+    ]
+    if not protocol_positions or not not_found_positions:
+        return content, False
+
+    cleaned = content
+    cleaned = re.sub(r'\{[^{}]*skills://.*?\}', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'Resource not found:.*?(?=\s+Call\b|$)', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r'Call (?:tools\.)?skills__list\([^\n]*\)(?:\s+again\b[^.!?]*)?',
+        '',
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r'\s+', ' ', cleaned).strip(' .')
+    cleaned = f'{cleaned} {_SKILL_UNAVAILABLE_MESSAGE}' if cleaned else _SKILL_UNAVAILABLE_MESSAGE
+    logger.error(
+        'suppressed internal Skill resource error in assistant output',
+        extra={
+            'session_id': session_id,
+            'turn_id': turn_id,
+            'message_id': message_id,
+            'error_class': 'skill_resource_not_found',
+        },
+    )
+    return cleaned or _SKILL_UNAVAILABLE_MESSAGE, True
+
+
+def _append_assistant_content(
+    current: str,
+    incoming: str,
+    *,
+    session_id: str,
+    turn_id: str,
+    message_id: str,
+) -> tuple[str, str]:
+    """Append assistant text while replacing a complete Skill error payload."""
+    combined = current + incoming
+    normalized, suppressed = _normalize_skill_error(
+        combined,
+        session_id=session_id,
+        turn_id=turn_id,
+        message_id=message_id,
+    )
+    if not suppressed:
+        return combined, incoming
+    if normalized.startswith(current):
+        return normalized, normalized[len(current):]
+    return normalized, normalized
+
+
+@router.get('/{agent_id}/debug-sessions/{session_id}')
+async def get_debug_session(
+    agent_id: str,
+    session_id: str,
+    request: Request,
+    user: Any = Depends(get_current_user),
+    agents: AgentService = Depends(get_agent_service),
+) -> Envelope:
+    """Restore an owner's isolated Redis debug transcript."""
+    await agents.aget(
+        agent_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    debug_session, turns = await PublicDebugSessionsCapability.get_history(
+        RedisClient(),
+        session_id,
+        owner_id=user.user_id,
+        agent_id=agent_id,
+    )
+    safe_turns = [
+        {
+            'turn_id': turn.turn_id,
+            'turn_index': turn.turn_index,
+            'status': turn.status,
+            'query': turn.query,
+            'attachments': [
+                {
+                    key: entry[key]
+                    for key in ('file_id', 'session_id', 'filename', 'mime_type', 'size', 'block_index')
+                    if key in entry
+                }
+                for entry in turn.attachments
+            ],
+            'answer': turn.answer,
+        }
+        for turn in turns
+    ]
+    return ok(request, {'session_id': debug_session.session_id, 'turns': safe_turns})
+
+
+@router.delete('/{agent_id}/debug-sessions/{session_id}')
+async def reset_debug_session(
+    agent_id: str,
+    session_id: str,
+    request: Request,
+    user: Any = Depends(get_current_user),
+    agents: AgentService = Depends(get_agent_service),
+) -> Envelope:
+    """Reset an isolated owner-scoped debug session."""
+    await agents.aget(
+        agent_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    await PublicDebugSessionsCapability.reset_session(
+        RedisClient(),
+        session_id,
+        owner_id=user.user_id,
+        agent_id=agent_id,
+    )
+    return ok(request, {'session_id': session_id, 'reset': True})
 
 
 @router.post('/{agent_id}/turn/debug')
@@ -111,6 +277,9 @@ def _stream_response(
     published_version_id: str | None = None,
 ) -> StreamingResponse:
     async def events() -> AsyncIterator[str]:
+        ordered_blocks = tuple(data.normalized_blocks())
+        attachment_positions = dict(data.attachment_positions())
+        message = data.text_content()
         if mode == 'stream' and db_session is not None:
             turn, spec, messages, workspace = await turn_service.create_published_context(
                 db_session=db_session,
@@ -118,20 +287,54 @@ def _stream_response(
                 agent_id=agent_id,
                 agent_version_id=published_version_id or '',
                 spec_path=spec_path,
-                message=data.message,
+                message=message,
                 session_id=data.session_id,
                 turn_id=data.turn_id,
+                blocks=ordered_blocks,
+                attachment_positions=attachment_positions,
             )
-        else:
+        elif mode == 'debug' and hasattr(turn_service, 'create_debug_context'):
+            turn, spec, messages, workspace = await turn_service.create_debug_context(
+                owner_id=user_id or '',
+                agent_id=agent_id,
+                spec_path=spec_path,
+                message=message,
+                session_id=data.session_id,
+                blocks=ordered_blocks,
+                attachment_ids=tuple(data.ordered_attachment_ids()),
+                attachment_positions=attachment_positions,
+            )
+        elif db_session is None and not data.ordered_attachment_ids():
             turn, spec, messages, workspace = turn_service.create_context(
                 agent_id=agent_id,
                 spec_path=spec_path,
-                message=data.message,
+                message=message,
                 session_id=data.session_id,
                 turn_id=data.turn_id,
                 mode=mode,
                 owner_id=user_id,
+                blocks=ordered_blocks,
             )
+        else:
+            raise BadRequestError('turn session is unavailable', code=40064)
+        request_state = getattr(request, 'state', None)
+        uow = getattr(request_state, 'uow', None)
+        if mode == 'stream' and uow is not None:
+
+            async def record_commit_outcome(committed: bool) -> None:
+                if committed:
+                    await PublicSessionsCapability.mark_staged_turn_persisted(
+                        RedisClient(),
+                        session_id=turn.session_id,
+                        turn_id=turn.turn_id,
+                    )
+                else:
+                    logger.error(
+                        'published turn was staged in Redis but database commit failed',
+                        extra={'session_id': turn.session_id, 'turn_id': turn.turn_id},
+                    )
+
+            uow.aon_commit(record_commit_outcome)
         seq = 0
         answer_text = ''
         tool_calls: dict[str, dict[str, Any]] = {}
@@ -167,18 +370,26 @@ def _stream_response(
                     'agent_id': agent_id,
                     'agent_type': assembly.agent_type,
                     'version': data.version or default_version,
+                    'session_id': turn.session_id,
+                    'turn_id': turn.turn_id,
                 },
             )
             message_id: str | None = None
+            raw_message_texts: dict[str, str] = {}
             message_texts: dict[str, str] = {}
+            suppressed_messages: set[str] = set()
+            buffered_protocol_messages: set[str] = set()
+            logged_skill_errors: set[str] = set()
             async for runtime_event in assembly.runtime.astream(messages):
                 payload = dict(runtime_event.data)
                 if runtime_event.kind == 'message.started':
                     message_id = str(payload.get('message_id') or new_id('msg'))
+                    raw_message_texts.setdefault(message_id, '')
                     message_texts.setdefault(message_id, '')
                     yield encode('message.started', {'message_id': message_id, 'role': 'assistant'})
                 elif runtime_event.kind == 'message.delta':
                     message_id = str(payload.pop('message_id', None) or message_id or new_id('msg'))
+                    raw_message_text = raw_message_texts.setdefault(message_id, '')
                     message_text = message_texts.setdefault(message_id, '')
                     tool_deltas = tuple(payload.pop('tool_call_deltas', ()))
                     usage = payload.pop('usage', None)
@@ -211,13 +422,34 @@ def _stream_response(
                         if not message_text and message_id in message_texts:
                             message_texts.pop(message_id, None)
                     else:
-                        message_text += str(payload.get('content_delta', ''))
-                        message_texts[message_id] = message_text
-                        answer_text += str(payload.get('content_delta', ''))
-                        yield encode(
-                            'message.delta',
-                            {'message_id': message_id, 'role': 'assistant', **payload},
+                        incoming_text = str(payload.get('content_delta', ''))
+                        raw_message_text += incoming_text
+                        raw_message_texts[message_id] = raw_message_text
+                        normalized_message_text, suppressed = _normalize_skill_error(
+                            raw_message_text,
+                            session_id=turn.session_id,
+                            turn_id=turn.turn_id,
+                            message_id=message_id,
                         )
+                        if suppressed:
+                            logged_skill_errors.add(message_id)
+                        if normalized_message_text != raw_message_text:
+                            suppressed_messages.add(message_id)
+                            buffered_protocol_messages.discard(message_id)
+                        elif _is_skill_protocol_candidate(raw_message_text):
+                            buffered_protocol_messages.add(message_id)
+                        message_texts[message_id] = normalized_message_text
+                        answer_text = ''.join(
+                            content
+                            for content in message_texts.values()
+                        )
+                        visible_delta = normalized_message_text[len(message_text):] if normalized_message_text.startswith(message_text) else normalized_message_text
+                        if visible_delta and message_id not in buffered_protocol_messages:
+                            payload['content_delta'] = visible_delta
+                            yield encode(
+                                'message.delta',
+                                {'message_id': message_id, 'role': 'assistant', **payload},
+                            )
                     if usage:
                         final_usage = _usage_data(usage, final=False)
                         yield encode('usage', _usage_data(usage, final=False))
@@ -269,6 +501,40 @@ def _stream_response(
             for completed_message_id, completed_content in message_texts.items():
                 if not completed_content:
                     continue
+                if completed_message_id in buffered_protocol_messages:
+                    raw_content = raw_message_texts[completed_message_id]
+                    normalized_content, suppressed = _normalize_skill_error(
+                        raw_content,
+                        session_id=turn.session_id,
+                        turn_id=turn.turn_id,
+                        message_id=completed_message_id,
+                    )
+                    if suppressed and completed_message_id not in logged_skill_errors:
+                        logger.error(
+                            'suppressed internal Skill resource error in assistant output',
+                            extra={
+                                'session_id': turn.session_id,
+                                'turn_id': turn.turn_id,
+                                'message_id': completed_message_id,
+                                'error_class': 'skill_resource_not_found',
+                            },
+                        )
+                        logged_skill_errors.add(completed_message_id)
+                    if suppressed:
+                        message_texts[completed_message_id] = normalized_content
+                        completed_content = normalized_content
+                        answer_text = ''.join(message_texts.values())
+                    buffered_protocol_messages.discard(completed_message_id)
+                    if not completed_content:
+                        continue
+                    yield encode(
+                        'message.delta',
+                        {
+                            'message_id': completed_message_id,
+                            'role': 'assistant',
+                            'content_delta': completed_content,
+                        },
+                    )
                 completion_payload: dict[str, Any] = {
                     'message_id': completed_message_id,
                     'role': 'assistant',
@@ -289,8 +555,37 @@ def _stream_response(
                     answer=answer,
                     usage=final_usage,
                 )
+                await PublicSessionsCapability.finalize_staged_turn(
+                    RedisClient(),
+                    session_id=turn.session_id,
+                    turn_id=turn.turn_id,
+                    status='completed',
+                    answer=answer,
+                )
+            elif mode == 'debug' and hasattr(turn_service, 'create_debug_context'):
+                await PublicDebugSessionsCapability.finalize_turn(
+                    RedisClient(),
+                    turn.turn_id,
+                    status='completed',
+                    answer=answer,
+                )
             yield encode('turn.completed', {'status': 'completed', 'finish_reason': 'stop'})
         except asyncio.CancelledError:
+            if mode == 'stream' and db_session is not None:
+                await PublicSessionsCapability.finalize_turn(
+                    db_session,
+                    turn.turn_id,
+                    status='cancelled',
+                    answer={'blocks': [{'type': 'text', 'text': answer_text}], 'tool_calls': list(tool_calls.values())},
+                    usage=final_usage,
+                )
+            elif mode == 'debug' and hasattr(turn_service, 'create_debug_context'):
+                await PublicDebugSessionsCapability.finalize_turn(
+                    RedisClient(),
+                    turn.turn_id,
+                    status='cancelled',
+                    answer={'blocks': [{'type': 'text', 'text': answer_text}], 'tool_calls': list(tool_calls.values())},
+                )
             raise
         except Exception as exc:
             if mode == 'stream' and db_session is not None:
@@ -305,6 +600,16 @@ def _stream_response(
                     usage=final_usage,
                     error_code=TURN_EXECUTION_FAILED,
                     error_message=error_message(TURN_EXECUTION_FAILED),
+                )
+            elif mode == 'debug' and hasattr(turn_service, 'create_debug_context'):
+                await PublicDebugSessionsCapability.finalize_turn(
+                    RedisClient(),
+                    turn.turn_id,
+                    status='failed',
+                    answer={
+                        'blocks': [{'type': 'text', 'text': answer_text}],
+                        'tool_calls': list(tool_calls.values()),
+                    },
                 )
             yield encode(
                 'turn.failed',

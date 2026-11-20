@@ -2,7 +2,8 @@ import { createSseParser } from './debug-parser'
 import type { DebugEventEnvelope } from './debug-types'
 
 export interface PublishedTurnRequest {
-  message: string
+  message?: string
+  blocks?: Array<{ type: 'text'; text: string } | { type: 'file' | 'image'; file_id: string }>
   session_id?: string
   turn_id?: string
   version: 'published'

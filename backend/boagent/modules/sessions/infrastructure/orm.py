@@ -65,6 +65,7 @@ class TurnORM(Base):
     turn_index: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     query: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    attachments: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     answer: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     usage: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)

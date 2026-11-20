@@ -2,14 +2,17 @@
 
 from collections.abc import Mapping
 from collections.abc import Sequence
+import json
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from boagent.core.common.clock import now_ms
 from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import ConflictError
 from boagent.core.http.exceptions import NotFoundError
+from boagent.core.infra.cache import RedisClient
 from boagent.modules.sessions.domain.errors import error_message as error_message_for_code
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
@@ -19,6 +22,152 @@ from boagent.modules.sessions.infrastructure.repo import TurnRepository
 
 class PublicSessionsCapability:
     """供 execution 使用的 Session 与 Turn 资产端口。"""
+
+    @classmethod
+    async def stage_turn_message(
+        cls,
+        cache: RedisClient,
+        *,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+        turn_id: str,
+        turn_index: int,
+        query: dict[str, Any],
+        attachments: list[dict[str, Any]],
+    ) -> None:
+        """Stage one published turn using the shared Redis conversation schema."""
+        timestamp = now_ms()
+        key = f'agent:conversation:session:{session_id}'
+        raw = await cache.aget(key)
+        payload = json.loads(raw) if isinstance(raw, str) else {
+            'session_id': session_id,
+            'owner_id': owner_id,
+            'agent_id': agent_id,
+            'conversation_type': 'published',
+            'created_at': timestamp,
+            'updated_at': timestamp,
+            'turns': [],
+        }
+        if payload.get('owner_id') != owner_id or payload.get('agent_id') != agent_id:
+            raise NotFoundError('session not found', code=40420)
+        message = {
+            'message_id': f'{turn_id}:user',
+            'role': 'user',
+            'blocks': query.get('blocks', []),
+            'created_at': timestamp,
+        }
+        turns = [turn for turn in payload['turns'] if turn.get('turn_id') != turn_id]
+        turns.append({
+            'turn_id': turn_id,
+            'session_id': session_id,
+            'turn_index': turn_index,
+            'status': 'running',
+            'query': query,
+            'answer': None,
+            'attachments': attachments,
+            'messages': [message],
+            'persistence_status': 'staged',
+        })
+        payload['turns'] = sorted(turns, key=lambda turn: int(turn['turn_index']))
+        payload['updated_at'] = timestamp
+        await cache.aset(key, json.dumps(payload, ensure_ascii=False), ex=24 * 60 * 60)
+
+    @classmethod
+    async def finalize_staged_turn(
+        cls,
+        cache: RedisClient,
+        *,
+        session_id: str,
+        turn_id: str,
+        status: str,
+        answer: dict[str, Any],
+    ) -> None:
+        """Append the assistant message and update a staged published turn."""
+        key = f'agent:conversation:session:{session_id}'
+        raw = await cache.aget(key)
+        if not isinstance(raw, str):
+            return
+        payload = json.loads(raw)
+        for turn in payload.get('turns', []):
+            if turn.get('turn_id') != turn_id:
+                continue
+            timestamp = now_ms()
+            turn['status'] = status
+            turn['answer'] = answer
+            turn['completed_at'] = timestamp
+            turn['messages'] = [
+                message
+                for message in turn.get('messages', [])
+                if message.get('role') != 'assistant'
+            ]
+            turn['messages'].append({
+                'message_id': f'{turn_id}:assistant',
+                'role': 'assistant',
+                'blocks': answer.get('blocks', []),
+                'created_at': timestamp,
+            })
+            turn['persistence_status'] = 'staged'
+            payload['updated_at'] = timestamp
+            await cache.aset(key, json.dumps(payload, ensure_ascii=False), ex=24 * 60 * 60)
+            return
+
+    @classmethod
+    async def mark_staged_turn_persisted(
+        cls,
+        cache: RedisClient,
+        *,
+        session_id: str,
+        turn_id: str,
+    ) -> None:
+        """Mark a staged turn after the request UoW commits successfully."""
+        key = f'agent:conversation:session:{session_id}'
+        raw = await cache.aget(key)
+        if not isinstance(raw, str):
+            return
+        payload = json.loads(raw)
+        for turn in payload.get('turns', []):
+            if turn.get('turn_id') == turn_id:
+                turn['persistence_status'] = 'persisted'
+                await cache.aset(key, json.dumps(payload, ensure_ascii=False), ex=24 * 60 * 60)
+                return
+
+    @classmethod
+    async def create_session_for_attachments(
+        cls,
+        session: AsyncSession,
+        *,
+        owner_id: str,
+        agent_id: str,
+        session_id: str | None = None,
+    ) -> str:
+        """Create an empty owner-scoped Session before first attachment upload."""
+        timestamp = now_ms()
+        chat_session = SessionORM(
+            session_id=session_id or new_id('session'),
+            owner_id=owner_id,
+            agent_id=agent_id,
+            title=None,
+            created_at=timestamp,
+            updated_at=timestamp,
+        )
+        await SessionRepository(session).asave(chat_session)
+        return chat_session.session_id
+
+    @classmethod
+    async def validate_owned_session(
+        cls,
+        session: AsyncSession,
+        *,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+    ) -> SessionORM:
+        """Validate an active Session belongs to the owner and Agent."""
+        chat_session = await SessionRepository(session).aget_owned(session_id, owner_id)
+        if chat_session is None or chat_session.agent_id != agent_id:
+            raise NotFoundError('session not found', code=40420)
+        return chat_session
 
     @classmethod
     async def prepare_turn(
@@ -31,6 +180,7 @@ class PublicSessionsCapability:
         query: dict[str, Any],
         session_id: str | None,
         turn_id: str | None,
+        attachments: list[dict[str, Any]] | None = None,
     ) -> tuple[SessionORM, TurnORM]:
         """创建或校验一个 published running Turn。"""
         sessions = SessionRepository(session)
@@ -64,6 +214,7 @@ class PublicSessionsCapability:
             turn_index=await turns.aget_max_index(chat_session.session_id) + 1,
             status='running',
             query=query,
+            attachments=attachments,
             started_at=timestamp,
             created_at=timestamp,
         )
@@ -108,6 +259,61 @@ class PublicSessionsCapability:
     ) -> list[TurnORM]:
         """获取用于上下文的已完成 Turn。"""
         return await TurnRepository(session).alist_for_context(session_id, history_turns)
+
+    @classmethod
+    async def find_attachment_object_keys(
+        cls,
+        session: AsyncSession,
+        object_keys: Sequence[str],
+    ) -> set[str]:
+        """Return object keys referenced by any retained formal Turn JSON."""
+        if not object_keys:
+            return set()
+        result = await session.execute(
+            select(TurnORM.attachments)
+            .join(SessionORM, SessionORM.session_id == TurnORM.session_id)
+            .where(
+                TurnORM.attachments.is_not(None),
+                SessionORM.deleted_at.is_(None),
+            ),
+        )
+        candidates = set(object_keys)
+        retained: set[str] = set()
+        for entries in result.scalars().all():
+            for entry in entries or []:
+                object_key = entry.get('object_key') if isinstance(entry, Mapping) else None
+                if object_key in candidates:
+                    retained.add(object_key)
+        return retained
+
+    @classmethod
+    async def get_attachment_snapshots(
+        cls,
+        session: AsyncSession,
+        *,
+        session_id: str,
+        owner_id: str,
+        file_ids: Sequence[str],
+    ) -> dict[str, dict[str, Any]]:
+        """Resolve reusable attachment metadata from owned formal Turns."""
+        chat_session = await SessionRepository(session).aget_owned(session_id, owner_id)
+        if chat_session is None:
+            raise NotFoundError('session not found', code=40420)
+        if not file_ids:
+            return {}
+        result = await session.execute(
+            select(TurnORM).where(TurnORM.session_id == session_id),
+        )
+        turns = result.scalars().all()
+        wanted = set(file_ids)
+        output: dict[str, dict[str, Any]] = {}
+        for turn in turns:
+            for entry in turn.attachments or []:
+                if isinstance(entry, Mapping) and entry.get('file_id') in wanted:
+                    output[str(entry['file_id'])] = dict(entry)
+        if len(output) != len(wanted):
+            raise NotFoundError('attachment not found', code=40460)
+        return output
 
     @classmethod
     async def get_session(

@@ -8,7 +8,7 @@
 |------|------|------|
 | GET | `/api/v1/sessions` | 当前用户的 Session 列表，可按 `agent_id`、创建时间范围筛选并分页 |
 | GET | `/api/v1/sessions/{session_id}` | Session 详情及按 `turn_index` 排序的 Turn 历史 |
-| DELETE | `/api/v1/sessions/{session_id}` | 软删除 owned Session |
+| DELETE | `/api/v1/sessions/{session_id}` | 软删除 owned Session；不删除 S3 附件 |
 | POST | `/api/v1/agents/{agent_id}/turn/stream` | 创建/继续 published Session，并以 SSE 执行一轮 |
 | POST | `/api/v1/agents/{agent_id}/turn/debug` | draft 调试；不创建或更新 Session/Turn |
 
@@ -28,9 +28,23 @@
 
 ## Published turn 请求体
 
+`blocks` 与 legacy `message` 二选一。`blocks` 按输入顺序保存文字和附件引用，最多 5 个 file/image block；附件只提交 `file_id`，文件内容不进入请求体或 Turn query。服务端验证附件属于当前 owner、Agent 和 Session，并从服务端 metadata 取得文件名与 MIME。
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `blocks` | object[] | 与 `message` 二选一 | 有序 text/file/image blocks |
+| `message` | string | 与 `blocks` 二选一 | 兼容旧 text-only 请求 |
+| `session_id` | string | 否 | 正式会话 ID |
+| `turn_id` | string | 否 | 客户端追踪字段；当前不承担幂等或恢复职责 |
+| `version` | `published` | 否 | 只接受 `published` |
+
 ```json
 {
-  "message": "请总结这篇文章",
+  "blocks": [
+    {"type": "text", "text": "请总结这篇文章"},
+    {"type": "file", "file_id": "file_123"},
+    {"type": "image", "file_id": "file_456"}
+  ],
   "session_id": "session_123",
   "turn_id": "turn_456",
   "version": "published"
@@ -42,12 +56,14 @@
 ```json
 {
   "blocks": [
-    {"type": "text", "text": "请总结这篇文章"}
+    {"type": "text", "text": "请总结这篇文章"},
+    {"type": "file", "file_id": "file_123", "name": "report.txt", "mime_type": "text/plain"},
+    {"type": "image", "file_id": "file_456", "name": "chart.png", "mime_type": "image/png"}
   ]
 }
 ```
 
-后续多模态输入使用有序 blocks，例如 `{type: "image", file_id, mime_type}` 或 `{type: "file", file_id, mime_type, name}`。请求方不能覆盖 Agent published snapshot 中的 `agent_config.context.history_turns`。
+请求方不能覆盖 Agent published snapshot 中的 `agent_config.context.history_turns`。
 
 ## SSE 事件
 
@@ -100,4 +116,41 @@
 }
 ```
 
-`answer.tool_calls` 存在时，前端展示工具名称、参数、结果、状态和耗时。`error_code` 是机器可读分类，`error_message` 只返回脱敏用户提示；不包含 `retryable`。debug 事件不会出现在这里。
+`answer.tool_calls` 存在时，前端展示工具名称、参数、结果、状态和耗时。`error_code` 是机器可读分类，`error_message` 只返回脱敏用户提示；不包含 `retryable`。Debug 事件不会出现在这里。
+
+正式与 Debug 使用相同的 Redis conversation session/turn/message JSON 结构。示意：
+
+```json
+{
+  "session_id": "session_123",
+  "conversation_type": "published",
+  "turns": [{
+    "turn_id": "turn_456",
+    "turn_index": 1,
+    "status": "completed",
+    "messages": [{
+      "message_id": "turn_456:user",
+      "role": "user",
+      "blocks": [
+        {"type": "text", "text": "总结文件"},
+        {"type": "file", "file_id": "file_123"}
+      ]
+    }, {
+      "message_id": "turn_456:assistant",
+      "role": "assistant",
+      "blocks": [{"type": "text", "text": "文件摘要……"}]
+    }],
+    "attachments": [{
+      "file_id": "file_123",
+      "filename": "report.txt",
+      "mime_type": "text/plain",
+      "size": 1200,
+      "object_key": "sessions/session_123/attachments/file_123",
+      "block_index": 1
+    }],
+    "persistence_status": "persisted"
+  }]
+}
+```
+
+正式 turn 先写 Redis，再由请求 UoW 提交 SQL；Redis commit callback 在成功后标记 `persisted`。若数据库 commit 失败，仅写 error 日志，Redis 中保留 staged 消息；Session 正式历史接口仍以数据库记录为准。

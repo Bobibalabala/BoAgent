@@ -1,4 +1,4 @@
-"""Turn 请求、事件信封和 SSE 编码。"""
+"""Turn request, event envelope, and SSE encoding schemas."""
 
 import json
 from datetime import datetime
@@ -8,21 +8,99 @@ from typing import Any
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import model_validator
 
 
-class TurnRequest(BaseModel):
-    """单轮 Agent 请求。"""
+class TurnBlock(BaseModel):
+    """Ordered text or uploaded-attachment reference in a turn."""
 
     model_config = ConfigDict(extra='forbid')
 
-    message: str = Field(min_length=1)
+    type: str = Field(pattern='^(text|file|image)$')
+    text: str | None = None
+    file_id: str | None = None
+
+    @model_validator(mode='after')
+    def validate_payload(self) -> 'TurnBlock':
+        if self.type == 'text' and (self.text is None or self.file_id is not None):
+            raise ValueError('text block requires text only')
+        if self.type in {'file', 'image'} and (not self.file_id or self.text is not None):
+            raise ValueError('attachment block requires file_id only')
+        return self
+
+
+class TurnRequest(BaseModel):
+    """Single Agent turn request."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    message: str | None = Field(default=None, min_length=1)
+    blocks: list[TurnBlock] | None = Field(default=None, min_length=1)
+    attachment_ids: list[str] = Field(default_factory=list, max_length=5)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
     version: str | None = Field(default=None, pattern='^published$')
     turn_id: str | None = Field(default=None, min_length=1, max_length=128)
 
+    @model_validator(mode='after')
+    def validate_input(self) -> 'TurnRequest':
+        if self.blocks is None:
+            if self.message is None:
+                raise ValueError('message or blocks is required')
+            if len(set(self.attachment_ids)) != len(self.attachment_ids):
+                raise ValueError('attachment IDs must be unique')
+            return self
+        attachment_ids = [
+            block.file_id
+            for block in self.blocks
+            if block.type in {'file', 'image'}
+        ]
+        if len(set(attachment_ids)) != len(attachment_ids):
+            raise ValueError('attachment IDs must be unique')
+        if self.message is not None or self.attachment_ids:
+            raise ValueError('blocks cannot be combined with message or attachment_ids')
+        if sum(block.type in {'file', 'image'} for block in self.blocks) > 5:
+            raise ValueError('at most five attachment blocks are allowed')
+        return self
+
+    def normalized_blocks(self) -> list[dict[str, str]]:
+        """Return ordered text and server-authoritative file ID blocks."""
+        if self.blocks is not None:
+            return [
+                block.model_dump(exclude_none=True)
+                for block in self.blocks
+            ]
+        return [
+            *([{'type': 'text', 'text': self.message}] if self.message else []),
+            *[{'type': 'file', 'file_id': file_id} for file_id in self.attachment_ids],
+        ]
+
+    def ordered_attachment_ids(self) -> list[str]:
+        """Extract attachment references in request block order."""
+        return [
+            str(block['file_id'])
+            for block in self.normalized_blocks()
+            if block['type'] in {'file', 'image'}
+        ]
+
+    def attachment_positions(self) -> list[tuple[str, int]]:
+        """Return attachment IDs with their original request block indexes."""
+        return [
+            (str(block['file_id']), index)
+            for index, block in enumerate(self.normalized_blocks())
+            if block['type'] in {'file', 'image'}
+        ]
+
+    def text_content(self) -> str:
+        """Join text blocks for titles and legacy logging fields."""
+        return ''.join(
+            block.get('text', '')
+            for block in self.normalized_blocks()
+            if block['type'] == 'text'
+        )
+
 
 class TurnEventEnvelope(BaseModel):
-    """发送给客户端的 SSE 事件信封。"""
+    """SSE event envelope sent to clients."""
 
     event_id: str
     turn_id: str
@@ -37,7 +115,7 @@ def encode_sse(
     *,
     event: TurnEventEnvelope,
 ) -> str:
-    """将事件编码为标准 SSE 文本。"""
+    """Encode a turn event as standard SSE text."""
     payload = json.dumps(
         event.model_dump(),
         ensure_ascii=False,
@@ -48,7 +126,7 @@ def encode_sse(
 
 
 def now_timestamp() -> str:
-    """返回 UTC 毫秒时间戳。"""
+    """Return a UTC millisecond timestamp."""
     return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
 
 

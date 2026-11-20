@@ -1,10 +1,12 @@
-"""Session 查询与筛选路由测试。"""
+"""Session query and filtering route tests."""
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from boagent.core.http.handlers import register_exception_handlers
+from boagent.modules.sessions.infrastructure.orm import TurnORM
 from boagent.modules.sessions.presentation.deps import get_session_service
+from boagent.modules.sessions.presentation.router import _turn_response
 from boagent.modules.sessions.presentation.router import router
 from boagent.modules.users.presentation.deps import get_current_user
 
@@ -25,6 +27,34 @@ def test_reversed_creation_range_returns_stable_client_error() -> None:
 
     assert response.status_code == 400
     assert response.json()['code'] == 40020
+
+
+def test_turn_response_projects_attachment_without_object_key() -> None:
+    turn = TurnORM(
+        turn_id='turn.1',
+        session_id='session.1',
+        agent_id='agent.1',
+        agent_version_id='version.1',
+        turn_index=1,
+        status='completed',
+        query={'blocks': [{'type': 'image', 'file_id': 'file.1'}]},
+        attachments=[{
+            'file_id': 'file.1',
+            'filename': 'photo.png',
+            'mime_type': 'image/png',
+            'size': 4,
+            'object_key': 'sessions/session.1/attachments/file.1',
+            'block_index': 1,
+        }],
+        started_at=1,
+        created_at=1,
+    )
+
+    response = _turn_response(turn)
+
+    assert response['attachments'][0]['filename'] == 'photo.png'
+    assert response['attachments'][0]['block_index'] == 1
+    assert 'object_key' not in response['attachments'][0]
 
 
 def test_session_detail_includes_live_agent_name() -> None:

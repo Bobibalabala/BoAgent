@@ -68,7 +68,8 @@ export interface DebugEventEnvelope {
 }
 
 export interface DebugRequest {
-  message: string
+  message?: string
+  blocks?: Array<{ type: 'text'; text: string } | { type: 'file' | 'image'; file_id: string }>
   session_id?: string
 }
 
@@ -84,6 +85,7 @@ export interface HumanDebugMessage {
   id: string
   kind: 'human'
   content: string
+  attachments?: import('./attachment-service').AttachmentMetadata[]
 }
 
 export interface AssistantDebugMessage {

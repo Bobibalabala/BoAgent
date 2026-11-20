@@ -30,7 +30,8 @@
 | `agent_version_id` | VARCHAR(32) | NOT NULL | 执行时的 published version |
 | `turn_index` | INTEGER | NOT NULL | Session 内从 1 开始的顺序 |
 | `status` | VARCHAR(20) | NOT NULL | `running` / `completed` / `failed` / `cancelled` |
-| `query` | JSON | NOT NULL | `{blocks: [...]}`，不另存 `input_text` |
+| `query` | JSON | NOT NULL | 有序 `{blocks: [...]}`；不存文件内容，不另存 `input_text` |
+| `attachments` | JSON | NULL | 该 turn 附件 metadata snapshots：`file_id`、filename、MIME、size、object_key、block_index |
 | `answer` | JSON | NULL | `{blocks: [...], tool_calls: [...]}` |
 | `usage` | JSON | NULL | 输入/输出/总 token 等使用量 |
 | `error_code` | VARCHAR(64) | NULL | 稳定的 Turn 错误分类 |

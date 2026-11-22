@@ -8,10 +8,30 @@ from boagent.core.http.exceptions import NotFoundError
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.public import PublicAgentsCapability
 from boagent.modules.sessions.application.service import SessionService
+from boagent.modules.sessions.application.service import _query_title
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
 
 
+@pytest.mark.parametrize(
+    ('query', 'expected'),
+    [
+        ({'blocks': [{'type': 'text', 'text': '请分析这个文件'}]}, '请分析这个文件'),
+        ({'blocks': [{'type': 'file', 'name': 'report.pdf'}]}, 'report.pdf'),
+        (
+            {'blocks': [
+                {'type': 'text', 'text': '请分析'},
+                {'type': 'file', 'name': 'report.pdf'},
+            ]},
+            '请分析',
+        ),
+    ],
+)
+def test_query_title_uses_message_text_or_attachment_name(
+    query: dict[str, object],
+    expected: str,
+) -> None:
+    assert _query_title(query) == expected
 @pytest.mark.asyncio
 async def test_soft_delete_session_keeps_attachment_snapshots_unchanged(
     async_session_factory: async_sessionmaker[AsyncSession],

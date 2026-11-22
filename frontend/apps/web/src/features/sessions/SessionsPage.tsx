@@ -201,7 +201,7 @@ export function SessionsPage() {
   }
 
   return (
-    <section className="space-y-5">
+    <section className="h-full min-h-0 overflow-hidden">
       {selected ? (
         <>
           <header className="flex flex-wrap items-center gap-3 border-b border-[var(--glass-border)] pb-4">
@@ -247,7 +247,7 @@ export function SessionsPage() {
           </section>
         </>
       ) : (
-        <>
+        <div className="flex h-full min-h-0 flex-col">
           <header className="page-head">
             <div>
               <div className="page-head__eyebrow">工作台 / 会话</div>
@@ -283,8 +283,8 @@ export function SessionsPage() {
           {filterError && <p role="alert" className="text-sm text-destructive">{filterError}</p>}
           {agentError && <p role="alert" className="text-sm text-destructive">{agentError}</p>}
           {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-          <section aria-label="会话列表" className="min-w-0">
-            <div className="mb-3 flex items-center justify-between">
+          <section aria-label="会话列表" className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="mb-3 flex shrink-0 items-center justify-between">
               <h2 className="text-sm font-semibold">最近会话</h2>
               <span className="text-xs text-muted-foreground">共 {total} 个</span>
             </div>
@@ -296,9 +296,9 @@ export function SessionsPage() {
                 <p className="text-sm font-medium">没有符合条件的会话</p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="min-h-0 flex-1 overflow-y-auto overflow-x-auto rounded-lg border">
                 <table className="w-full min-w-[620px] text-sm">
-                  <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                  <thead className="sticky top-0 z-10 bg-card/75 text-left text-xs text-muted-foreground shadow-sm backdrop-blur-md border-b border-[var(--glass-border-hi)]">
                     <tr>
                       <th scope="col" className="px-4 py-3 font-medium">Title</th>
                       <th scope="col" className="w-24 px-4 py-3 text-right font-medium">轮数</th>
@@ -346,7 +346,7 @@ export function SessionsPage() {
               </div>
             )}
           </section>
-        </>
+        </div>
       )}
     </section>
   )

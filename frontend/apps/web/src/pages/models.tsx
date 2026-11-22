@@ -19,7 +19,7 @@ export function ModelsPage() {
   }, [fetchModels, filters.keyword, token])
 
   return (
-    <section className="models-page max-w-7xl space-y-5">
+    <section className="models-page flex h-full min-h-0 max-w-7xl flex-col space-y-5 overflow-hidden">
       <header className="page-head"><div><div className="page-head__eyebrow">目录 / Models</div><h1 className="page-head__title">模型目录</h1><p className="page-head__desc">浏览管理员已开放的模型。</p></div></header>
       <ModelFilters filters={filters} onChange={setFilters} />
       {error && (
@@ -30,7 +30,7 @@ export function ModelsPage() {
           {error}
         </p>
       )}
-      <ModelCatalog models={models} isLoading={isLoading} />
+      <div className="min-h-0 flex-1 overflow-y-auto"><ModelCatalog models={models} isLoading={isLoading} /></div>
     </section>
   )
 }

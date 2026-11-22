@@ -85,6 +85,10 @@ describe('SessionsPage', () => {
     expect(screen.getByRole('columnheader', { name: 'Agent' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: '时间' })).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: '首轮问题' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '会话管理' }).closest('section')).toHaveClass('h-full', 'overflow-hidden')
+    expect(screen.getByLabelText('会话列表')).toHaveClass('flex-1', 'min-h-0')
+    expect(screen.getByRole('heading', { name: '最近会话' }).parentElement).toHaveClass('shrink-0')
+    expect(screen.getByRole('table').parentElement).toHaveClass('overflow-y-auto')
     await waitFor(() => expect(sessionService.list).toHaveBeenCalledWith({ page: 1, page_size: 20 }, 'token'))
 
     vi.mocked(sessionService.get).mockResolvedValue(detail([turn(1)], 1))

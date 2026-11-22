@@ -107,12 +107,12 @@ export function McpManagementPage() {
   }
 
   return (
-    <section className="mcps-page max-w-7xl space-y-5">
+    <section className="mcps-page flex h-full min-h-0 max-w-7xl flex-col space-y-5 overflow-hidden">
       <header className="page-head"><div><div className="page-head__eyebrow">管理 / MCP</div><h1 className="page-head__title">MCP 管理</h1><p className="page-head__desc">管理外部 MCP 服务，实时发现原始工具名；认证信息仅显示掩码。</p></div><Button onClick={createNew}><Plus />添加 MCP</Button></header>
 
       {loading && <p className="text-sm text-muted-foreground">正在加载…</p>}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" style={{ gridAutoRows: '1fr' }}>
+      <div className="min-h-0 flex-1 overflow-y-auto"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" style={{ gridAutoRows: '1fr' }}>
         {items.map((item) => (
           <article key={item.mcp_id} className="glass-card glass-card--lift flex h-full flex-col p-4">
             <div className="flex items-start justify-between gap-3">
@@ -142,6 +142,7 @@ export function McpManagementPage() {
         {!loading && !items.length && (
           <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground sm:col-span-2 xl:col-span-3">暂无 MCP 配置。</p>
         )}
+      </div>
       </div>
 
       <Dialog open={editing !== undefined} onOpenChange={(open) => { if (!open) setEditing(undefined) }}>

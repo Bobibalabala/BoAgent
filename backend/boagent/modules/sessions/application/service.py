@@ -284,9 +284,17 @@ def _query_title(query: Mapping[str, Any]) -> str | None:
     blocks = query.get('blocks', [])
     if not isinstance(blocks, list):
         return None
-    text = ''.join(
-        str(block.get('text', ''))
-        for block in blocks
-        if isinstance(block, Mapping) and block.get('type') == 'text'
-    ).strip()
-    return text[:200] or None
+    text_parts: list[str] = []
+    file_names: list[str] = []
+    for block in blocks:
+        if not isinstance(block, Mapping):
+            continue
+        if block.get('type') == 'text':
+            text = str(block.get('text', '')).strip()
+            if text:
+                text_parts.append(text)
+        elif block.get('type') in {'file', 'image'}:
+            name = str(block.get('name', '')).strip()
+            if name:
+                file_names.append(name)
+    return ''.join(text_parts)[:200] or '、'.join(file_names)[:200] or None

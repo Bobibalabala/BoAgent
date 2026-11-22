@@ -128,9 +128,9 @@ export function DebugPanel({ agentId, token, disabled = false, isDirty = false }
           <p className="mt-1 text-xs text-muted-foreground">{disabled ? '保存 Agent 后才能开始调试' : isDirty ? '使用最近保存的配置，未保存更改不会参与调试' : '使用当前已保存的 draft 配置'}</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1">
-            <Button type="button" size="sm" variant="ghost" className={activeView === 'conversation' ? 'font-semibold text-[var(--selected-text)]' : 'text-muted-foreground'} aria-pressed={activeView === 'conversation'} onClick={() => setActiveView('conversation')}>对话</Button>
-            <Button type="button" size="sm" variant="ghost" className={activeView === 'workspace' ? 'font-semibold text-[var(--selected-text)]' : 'text-muted-foreground'} aria-pressed={activeView === 'workspace'} onClick={() => setActiveView('workspace')}>工作区</Button>
+          <div className="inline-flex items-center rounded-lg bg-muted/40 p-0.5" role="group" aria-label="切换视图">
+            <Button type="button" size="sm" variant="ghost" className={activeView === 'conversation' ? 'border-transparent bg-background/80 font-semibold text-[var(--selected-text)] shadow-sm hover:border-transparent hover:bg-background/80' : 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-transparent hover:bg-transparent'} aria-pressed={activeView === 'conversation'} onClick={() => setActiveView('conversation')}>对话</Button>
+            <Button type="button" size="sm" variant="ghost" className={activeView === 'workspace' ? 'border-transparent bg-background/80 font-semibold text-[var(--selected-text)] shadow-sm hover:border-transparent hover:bg-background/80' : 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-transparent hover:bg-transparent'} aria-pressed={activeView === 'workspace'} onClick={() => setActiveView('workspace')}>工作区</Button>
           </div>
           {session.sessionId && <><span className="max-w-32 truncate rounded bg-muted px-2 py-1 text-[10px] text-muted-foreground" title={session.sessionId}>会话已建立</span><Button type="button" size="icon" variant="ghost" aria-label="开启新会话" title="开启新会话" disabled={session.isRunning} onClick={session.clear}><RefreshCw className="h-4 w-4" /></Button></>}
         </div>

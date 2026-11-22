@@ -73,6 +73,8 @@ describe('ChatPage', () => {
     expect(conversationTab).toHaveClass('text-[var(--selected-text)]')
     expect(workspaceTab.querySelector('svg')).toBeNull()
     expect(workspaceTab.parentElement).not.toHaveClass('border')
+    expect(workspaceTab.parentElement).toHaveAttribute('role', 'group')
+    expect(workspaceTab).toHaveClass('border-transparent')
     expect(screen.getByRole('textbox', { name: '对话消息' })).toBeInTheDocument()
 
     fireEvent.click(workspaceTab)

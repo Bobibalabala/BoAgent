@@ -59,6 +59,8 @@ describe('DebugPanel', () => {
     const workspaceButton = screen.getByRole('button', { name: '工作区' })
     const selector = workspaceButton.parentElement
     expect(selector).not.toHaveClass('border')
+    expect(selector).toHaveAttribute('role', 'group')
+    expect(workspaceButton).toHaveClass('border-transparent')
     const conversationButton = screen.getByRole('button', { name: '对话' })
     expect(conversationButton).toHaveAttribute('aria-pressed', 'true')
     expect(conversationButton).toHaveClass('text-[var(--selected-text)]')

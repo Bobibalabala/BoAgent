@@ -105,6 +105,10 @@ describe('SessionsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '工作区' }))
 
+    const workspaceButton = screen.getByRole('button', { name: '工作区' })
+    expect(workspaceButton.parentElement).not.toHaveClass('border')
+    expect(workspaceButton.parentElement).toHaveAttribute('role', 'group')
+    expect(workspaceButton).toHaveClass('border-transparent')
     expect(screen.getByLabelText('工作区文件')).toBeInTheDocument()
   })
 

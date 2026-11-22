@@ -23,6 +23,10 @@ vi.mock('@/features/agents/usePublishedSession', () => ({
   usePublishedSession: () => mockPublishedSession,
 }))
 
+vi.mock('@/components/layout/ThemeToggle', () => ({
+  ThemeToggle: () => <button type="button" aria-label="切换到亮色主题" />,
+}))
+
 vi.mock('@/shared/stores/auth', () => ({
   useAuthStore: (selector: (state: { accessToken: string }) => unknown) => selector({ accessToken: 'token' }),
 }))
@@ -59,7 +63,24 @@ describe('ChatPage', () => {
     render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
 
     expect(await screen.findByText('客服助手')).toBeInTheDocument()
-    expect(screen.getAllByText(/已发布版本/).length).toBeGreaterThan(0)
+    const themeButton = screen.getByRole('button', { name: '切换到亮色主题' })
+    const newSessionButton = screen.getByRole('button', { name: '新会话' })
+    expect(themeButton.parentElement).toBe(newSessionButton.parentElement)
+    expect(themeButton.compareDocumentPosition(newSessionButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const conversationTab = screen.getByRole('button', { name: '对话' })
+    const workspaceTab = screen.getByRole('button', { name: '工作区' })
+    expect(conversationTab).toHaveAttribute('aria-pressed', 'true')
+    expect(conversationTab).toHaveClass('text-[var(--selected-text)]')
+    expect(workspaceTab.querySelector('svg')).toBeNull()
+    expect(workspaceTab.parentElement).not.toHaveClass('border')
+    expect(screen.getByRole('textbox', { name: '对话消息' })).toBeInTheDocument()
+
+    fireEvent.click(workspaceTab)
+    expect(screen.queryByRole('textbox', { name: '对话消息' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加附件' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '发送消息' })).not.toBeInTheDocument()
+
+    fireEvent.click(conversationTab)
     expect(screen.getByRole('textbox', { name: '对话消息' })).toBeInTheDocument()
   })
 
@@ -87,6 +108,7 @@ describe('ChatPage', () => {
     expect(viewport).toHaveClass('min-h-0', 'overflow-y-auto', 'sm:w-[80vw]')
     expect(viewport.querySelector('.max-w-\\[80\\%\\]')).toHaveClass('overflow-hidden')
     expect(screen.getByRole('button', { name: '添加附件' })).toHaveClass('h-10', 'w-10')
+    expect(screen.getByRole('button', { name: '添加附件' }).querySelector('svg')).toHaveClass('lucide-file-plus-2')
     expect(screen.getByRole('textbox', { name: '对话消息' })).toHaveClass('h-10', 'min-h-0')
     expect(screen.getByRole('button', { name: '发送消息' })).toHaveClass('h-10', 'w-10')
     expect(viewport.querySelector('pre')).not.toBeNull()

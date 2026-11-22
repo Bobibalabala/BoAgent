@@ -1,12 +1,84 @@
 """Public Redis-backed execution capability for isolated debug sessions."""
 
+from dataclasses import dataclass
 from typing import Any
 
+from boagent.core.config.settings import settings
 from boagent.core.infra.cache import RedisClient
 from boagent.modules.execution.application.debug_session_service import DebugSessionRecord
 from boagent.modules.execution.application.debug_session_service import DebugSessionService
 from boagent.modules.execution.application.debug_session_service import DebugTurnContext
 from boagent.modules.execution.application.debug_session_service import DebugTurnRecord
+from boagent.modules.execution.infrastructure.workspace import WorkspaceFileService
+from boagent.modules.execution.infrastructure.workspace import WorkspacePathResolver
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceFileMetadata:
+    """Safe display metadata for one workspace file."""
+
+    path: str
+    name: str
+    size: int
+    media_type: str
+    modified_at: int
+
+
+class PublicExecutionWorkspaceCapability:
+    """Expose read-only files from an authorized Session workspace."""
+
+    @classmethod
+    def list_files(
+        cls,
+        *,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+        mode: str,
+    ) -> list[WorkspaceFileMetadata]:
+        """List files under an already-authorized Session workspace."""
+        resolver = WorkspacePathResolver(
+            directory_name=(
+                settings.workspace_debug_dir if mode == 'debug' else settings.workspace_dir
+            ),
+        )
+        root = resolver.resolve(owner_id, agent_id, session_id)
+        return [
+            WorkspaceFileMetadata(
+                path=file.path,
+                name=file.name,
+                size=file.size,
+                media_type=file.media_type,
+                modified_at=file.modified_at,
+            )
+            for file in WorkspaceFileService(root).list_files()
+        ]
+
+    @classmethod
+    def read_file(
+        cls,
+        *,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+        relative_path: str,
+        mode: str,
+    ) -> tuple[WorkspaceFileMetadata, bytes]:
+        """Read a file under an already-authorized Session workspace."""
+        resolver = WorkspacePathResolver(
+            directory_name=(
+                settings.workspace_debug_dir if mode == 'debug' else settings.workspace_dir
+            ),
+        )
+        root = resolver.resolve(owner_id, agent_id, session_id)
+        file, content = WorkspaceFileService(root).read_file(relative_path)
+        return WorkspaceFileMetadata(
+            path=file.path,
+            name=file.name,
+            size=file.size,
+            media_type=file.media_type,
+            modified_at=file.modified_at,
+        ), content
 
 
 class PublicDebugSessionsCapability:
@@ -149,4 +221,8 @@ class PublicDebugSessionsCapability:
         )
 
 
-__all__ = ['PublicDebugSessionsCapability']
+__all__ = [
+    'PublicDebugSessionsCapability',
+    'PublicExecutionWorkspaceCapability',
+    'WorkspaceFileMetadata',
+]

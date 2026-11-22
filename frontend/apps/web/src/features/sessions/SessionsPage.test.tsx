@@ -10,6 +10,10 @@ import type { SessionDetail, SessionPage } from './types'
 
 vi.mock('./services', () => ({ sessionService: { list: vi.fn(), get: vi.fn(), listAgentOptions: vi.fn() } }))
 vi.mock('@/features/agents/services', () => ({ agentService: { list: vi.fn() } }))
+vi.mock('@/features/agents/useWorkspaceFiles', () => ({
+  useWorkspaceFiles: () => ({ files: [], isLoading: false, error: null, selectedPath: null, previewUrl: null, previewText: null, refresh: vi.fn(), select: vi.fn(), download: vi.fn(), closePreview: vi.fn() }),
+}))
+vi.mock('@/features/agents/components/WorkspaceBrowser', () => ({ WorkspaceBrowser: () => <div aria-label="工作区文件" /> }))
 
 const session = {
   session_id: 'session.1',
@@ -91,6 +95,17 @@ describe('SessionsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '返回会话列表' }))
     expect(screen.getByLabelText('会话列表')).toBeInTheDocument()
     expect(screen.queryByLabelText('会话详情')).not.toBeInTheDocument()
+  })
+
+  it('shows the published Session workspace from its detail view', async () => {
+    vi.mocked(sessionService.get).mockResolvedValue(detail([turn(1)], 1))
+    renderPage()
+    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 51 助手 A/ }))
+    await screen.findByText('回答 1')
+
+    fireEvent.click(screen.getByRole('button', { name: '工作区' }))
+
+    expect(screen.getByLabelText('工作区文件')).toBeInTheDocument()
   })
 
   it('loads all turn pages for a long session', async () => {

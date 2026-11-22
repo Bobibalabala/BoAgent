@@ -5,7 +5,46 @@ from pathlib import Path
 import pytest
 
 from boagent.core.aicore.workspace import LocalWorkspace
+import boagent.modules.execution.infrastructure.workspace as workspace_module
+from boagent.modules.execution.infrastructure.workspace import WorkspaceFileService
 from boagent.modules.execution.infrastructure.workspace import WorkspacePathResolver
+
+
+def test_workspace_file_service_lists_reads_and_rejects_unsafe_paths(tmp_path: Path) -> None:
+    root = tmp_path / 'session-workspace'
+    root.mkdir()
+    nested = root / 'reports'
+    nested.mkdir()
+    (nested / 'summary.md').write_text('# report', encoding='utf-8')
+    outside = tmp_path / 'secret.txt'
+    outside.write_text('secret', encoding='utf-8')
+    (root / 'escape.txt').symlink_to(outside)
+
+    service = WorkspaceFileService(root)
+
+    files = service.list_files()
+    metadata, content = service.read_file('reports/summary.md')
+
+    assert [file.path for file in files] == ['reports/summary.md']
+    assert metadata.media_type == 'text/markdown'
+    assert content == b'# report'
+    with pytest.raises(FileNotFoundError):
+        service.read_file('../secret.txt')
+    with pytest.raises(FileNotFoundError):
+        service.read_file('escape.txt')
+
+
+def test_workspace_file_service_rejects_files_over_read_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / 'session-workspace'
+    root.mkdir()
+    (root / 'large.txt').write_text('large', encoding='utf-8')
+    monkeypatch.setattr(workspace_module, '_MAX_WORKSPACE_FILE_BYTES', 1)
+
+    with pytest.raises(ValueError, match='size limit'):
+        WorkspaceFileService(root).read_file('large.txt')
 
 
 def test_workspace_resolver_isolates_identity_dimensions(tmp_path: Path) -> None:

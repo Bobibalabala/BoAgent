@@ -1,17 +1,23 @@
 """Session 查询与删除路由。"""
 
+from urllib.parse import quote
+
 from fastapi import APIRouter
 from fastapi import Depends
+from fastapi import Query
 from fastapi import Request
+from fastapi.responses import Response
 
 from boagent.core.http.exceptions import BadRequestError
+from boagent.core.http.exceptions import NotFoundError
 from boagent.core.http.responses import ok
 from boagent.core.http.responses import page as page_response
+from boagent.modules.attachments.application.service import AttachmentMetadata
 from boagent.modules.sessions.application.service import SessionListItem
 from boagent.modules.sessions.application.service import SessionService
+from boagent.modules.sessions.application.service import SessionWorkspaceFile
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
-from boagent.modules.attachments.application.service import AttachmentMetadata
 from boagent.modules.sessions.presentation.deps import get_session_service
 from boagent.modules.sessions.presentation.schemas import SessionDetailResponse
 from boagent.modules.sessions.presentation.schemas import SessionResponse
@@ -102,6 +108,83 @@ async def list_sessions(
         request,
         [_session_list_response(item) for item in sessions],
         total,
+    )
+
+
+@router.get('/{session_id}/workspace/files')
+async def list_session_workspace_files(
+    request: Request,
+    session_id: str,
+    user=Depends(get_current_user),
+    service: SessionService = Depends(get_session_service),
+):
+    """List files in an owned active published Session workspace."""
+    files = await service.alist_workspace_files(session_id, owner_id=user.user_id)
+    return ok(request, {'files': [
+        {
+            'path': file.path,
+            'name': file.name,
+            'size': file.size,
+            'media_type': file.media_type,
+            'modified_at': file.modified_at,
+        }
+        for file in files
+    ]})
+
+
+@router.get('/{session_id}/workspace/files/content')
+async def get_session_workspace_file(
+    session_id: str,
+    request: Request,
+    path: str = Query(min_length=1, max_length=4096),
+    download: bool = False,
+    user=Depends(get_current_user),
+    service: SessionService = Depends(get_session_service),
+) -> Response:
+    """Read one file in an owned active published Session workspace."""
+    try:
+        metadata, content = await service.aread_workspace_file(
+            session_id,
+            owner_id=user.user_id,
+            relative_path=path,
+        )
+    except FileNotFoundError as exc:
+        raise NotFoundError('workspace file not found', code=40470) from exc
+    except ValueError as exc:
+        raise BadRequestError('workspace file exceeds size limit', code=40070) from exc
+    return _workspace_content_response(metadata, content, download=download)
+
+
+def _workspace_content_response(
+    metadata: SessionWorkspaceFile,
+    content: bytes,
+    *,
+    download: bool,
+) -> Response:
+    """Return a bounded workspace file with safe content headers."""
+    inline = metadata.media_type in {
+        'text/plain',
+        'text/markdown',
+        'text/csv',
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+    }
+    filename = metadata.name.replace('\\r', '').replace('\\n', '').replace('"', '') or 'download'
+    fallback_name = ''.join(character if 32 <= ord(character) < 127 else '_' for character in filename)
+    disposition = 'inline' if inline and not download else 'attachment'
+    media_type = metadata.media_type if inline and not download else 'application/octet-stream'
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            'Cache-Control': 'private, no-store',
+            'Content-Disposition': (
+                f'{disposition}; filename="{fallback_name}"; '
+                f"filename*=UTF-8''{quote(filename)}"
+            ),
+            'X-Content-Type-Options': 'nosniff',
+        },
     )
 
 

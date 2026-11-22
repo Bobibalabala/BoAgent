@@ -9,6 +9,8 @@
 | GET | `/api/v1/sessions` | 当前用户的 Session 列表，可按 `agent_id`、创建时间范围筛选并分页 |
 | GET | `/api/v1/sessions/{session_id}` | Session 详情及按 `turn_index` 排序的 Turn 历史 |
 | DELETE | `/api/v1/sessions/{session_id}` | 软删除 owned Session；不删除 S3 附件 |
+| GET | `/api/v1/sessions/{session_id}/workspace/files` | 列出 active owned Session 的 Agent workspace 文件 |
+| GET | `/api/v1/sessions/{session_id}/workspace/files/content?path=<relative_path>` | 读取预览内容或下载 workspace 文件 |
 | POST | `/api/v1/agents/{agent_id}/turn/stream` | 创建/继续 published Session，并以 SSE 执行一轮 |
 | POST | `/api/v1/agents/{agent_id}/turn/debug` | draft 调试；不创建或更新 Session/Turn |
 
@@ -25,6 +27,12 @@
 | `page_size` | `20` | 每页条数，服务端限制为 1–100 |
 
 默认按 `updated_at` 倒序（同一时间按 `session_id` 升序）返回，列表条目包含 `agent_name`、`turn_count`、`title`、`created_at`、`updated_at` 和 `last_turn_at`。只返回关联 Agent 仍存在且未软删除的会话。所有筛选始终叠加当前用户 owner 条件。详情接口遇到 Agent 已删除或不存在的会话时返回 `404 session not found`，不返回历史内容。`created_from > created_to` 返回 HTTP 400、业务码 `40020`。
+
+## Session workspace 文件
+
+以上两个 workspace 路由只允许当前登录用户访问其未软删除的正式 Session。Session owner 和 Agent ID 由数据库 Session 记录确定，客户端只提交 workspace 相对 `path`，不能指定磁盘根目录。文件列表和内容在请求时直接读取 `AI_DIR/{WORKSPACE_DIR}/{owner_id}/{agent_id}/{session_id}/`，不写入 `boagent_turns` 或创建额外数据库表；因此 Session 详情重新加载后仍可从持久卷取回文件。
+
+列表返回 `{files: [{path, name, size, media_type, modified_at}]}`，最多 1000 项；不存在的 workspace 返回空列表，不创建目录。内容读取最多 25 MiB，拒绝绝对路径、`..`、反斜杠、符号链接、目录及根目录外路径。文本 `text/plain`/`text/markdown`/`text/csv`、PNG、JPEG、WebP 可 inline 预览，HTML、SVG 及其他 MIME 强制以 `application/octet-stream` 下载；响应设置 `X-Content-Type-Options: nosniff` 和 `Cache-Control: private, no-store`。用户上传附件仍由附件接口/Turn 快照管理，不进入 workspace 列表。Session 软删除后路由拒绝读取；本变更不清理 workspace 磁盘目录。
 
 ## Published turn 请求体
 

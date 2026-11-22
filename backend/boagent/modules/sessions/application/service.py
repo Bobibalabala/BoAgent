@@ -12,6 +12,7 @@ from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import ConflictError
 from boagent.core.http.exceptions import NotFoundError
 from boagent.modules.shared import PublicAgentsCapability
+from boagent.modules.shared import PublicExecutionWorkspaceCapability
 from boagent.modules.sessions.infrastructure.orm import SessionORM
 from boagent.modules.sessions.infrastructure.orm import TurnORM
 from boagent.modules.sessions.infrastructure.repo import SessionRepository
@@ -20,6 +21,17 @@ from boagent.modules.sessions.infrastructure.repo import TurnRepository
 _SESSION_NOT_FOUND = 40420
 _TURN_CONFLICT = 40920
 _SESSION_BUSY = 40921
+
+
+@dataclass(frozen=True)
+class SessionWorkspaceFile:
+    """Safe workspace file metadata returned to a Session owner."""
+
+    path: str
+    name: str
+    size: int
+    media_type: str
+    modified_at: int
 
 
 @dataclass(frozen=True)
@@ -168,6 +180,67 @@ class SessionService:
             )
             for chat_session in sessions
         ], total
+
+    async def aget_owned_session(
+        self,
+        session_id: str,
+        *,
+        owner_id: str,
+    ) -> SessionORM:
+        """Return an active Session owned by the caller."""
+        chat_session = await self._sessions.aget_owned(session_id, owner_id)
+        if chat_session is None:
+            raise NotFoundError('session not found', code=_SESSION_NOT_FOUND)
+        return chat_session
+
+    async def alist_workspace_files(
+        self,
+        session_id: str,
+        *,
+        owner_id: str,
+    ) -> list[SessionWorkspaceFile]:
+        """List workspace files for an active owned Session."""
+        chat_session = await self.aget_owned_session(session_id, owner_id=owner_id)
+        files = PublicExecutionWorkspaceCapability.list_files(
+            owner_id=owner_id,
+            agent_id=chat_session.agent_id,
+            session_id=session_id,
+            mode='published',
+        )
+        return [
+            SessionWorkspaceFile(
+                path=file.path,
+                name=file.name,
+                size=file.size,
+                media_type=file.media_type,
+                modified_at=file.modified_at,
+            )
+            for file in files
+        ]
+
+    async def aread_workspace_file(
+        self,
+        session_id: str,
+        *,
+        owner_id: str,
+        relative_path: str,
+    ) -> tuple[SessionWorkspaceFile, bytes]:
+        """Read one workspace file for an active owned Session."""
+        chat_session = await self.aget_owned_session(session_id, owner_id=owner_id)
+        file, content = PublicExecutionWorkspaceCapability.read_file(
+            owner_id=owner_id,
+            agent_id=chat_session.agent_id,
+            session_id=session_id,
+            relative_path=relative_path,
+            mode='published',
+        )
+        return SessionWorkspaceFile(
+            path=file.path,
+            name=file.name,
+            size=file.size,
+            media_type=file.media_type,
+            modified_at=file.modified_at,
+        ), content
 
     async def aget_session(
         self,

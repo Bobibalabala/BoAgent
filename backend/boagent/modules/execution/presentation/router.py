@@ -6,31 +6,39 @@ import re
 from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter
 from fastapi import Depends
+from fastapi import Query
 from fastapi import Request
+from fastapi.responses import Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import BadRequestError
 from boagent.core.http.exceptions import ConflictError
+from boagent.core.http.exceptions import NotFoundError
 from boagent.core.http.responses import Envelope
 from boagent.core.http.responses import ok
 from boagent.core.infra.cache import RedisClient
 from boagent.core.infra.database import UnitOfWork
 from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.presentation.deps import get_agent_service
+from boagent.modules.execution.application.debug_session_service import DebugSessionService
 from boagent.modules.execution.application.turn_service import TurnService
 from boagent.modules.execution.infrastructure.spec_paths import AgentSpecPaths
 from boagent.modules.execution.presentation.deps import get_turn_service
 from boagent.modules.execution.presentation.schemas import TurnEventEnvelope
 from boagent.modules.execution.presentation.schemas import TurnRequest
+from boagent.modules.execution.presentation.schemas import WorkspaceFileSchema
+from boagent.modules.execution.presentation.schemas import WorkspaceFilesResponse
 from boagent.modules.execution.presentation.schemas import encode_sse
 from boagent.modules.execution.presentation.schemas import now_timestamp
 from boagent.modules.shared import PublicAttachmentsCapability
 from boagent.modules.shared import PublicDebugSessionsCapability
+from boagent.modules.shared import PublicExecutionWorkspaceCapability
 from boagent.modules.shared import PublicSessionsCapability
 from boagent.modules.sessions.domain.errors import TURN_EXECUTION_FAILED
 from boagent.modules.sessions.domain.errors import error_message
@@ -132,6 +140,113 @@ def _append_assistant_content(
     if normalized.startswith(current):
         return normalized, normalized[len(current):]
     return normalized, normalized
+
+
+@router.get('/{agent_id}/debug-sessions/{session_id}/workspace/files')
+async def list_debug_workspace_files(
+    agent_id: str,
+    session_id: str,
+    request: Request,
+    user: Any = Depends(get_current_user),
+    agents: AgentService = Depends(get_agent_service),
+) -> Envelope:
+    """List files in an existing owned DebugSession workspace."""
+    await agents.aget(agent_id, actor_id=user.user_id, is_admin=user.role == 'admin')
+    debug_session, _ = await DebugSessionService(RedisClient()).aget_history(
+        session_id,
+        owner_id=user.user_id,
+        agent_id=agent_id,
+    )
+    files = PublicExecutionWorkspaceCapability.list_files(
+        owner_id=user.user_id,
+        agent_id=agent_id,
+        session_id=debug_session.session_id,
+        mode='debug',
+    )
+    return ok(request, WorkspaceFilesResponse(files=[
+        WorkspaceFileSchema(
+            path=file.path,
+            name=file.name,
+            size=file.size,
+            media_type=file.media_type,
+            modified_at=file.modified_at,
+        )
+        for file in files
+    ]).model_dump())
+
+
+@router.get('/{agent_id}/debug-sessions/{session_id}/workspace/files/content')
+async def get_debug_workspace_file(
+    agent_id: str,
+    session_id: str,
+    request: Request,
+    path: str = Query(min_length=1, max_length=4096),
+    download: bool = False,
+    user: Any = Depends(get_current_user),
+    agents: AgentService = Depends(get_agent_service),
+) -> Response:
+    """Read one file from an existing owned DebugSession workspace."""
+    await agents.aget(agent_id, actor_id=user.user_id, is_admin=user.role == 'admin')
+    debug_session, _ = await DebugSessionService(RedisClient()).aget_history(
+        session_id,
+        owner_id=user.user_id,
+        agent_id=agent_id,
+    )
+    try:
+        metadata, content = PublicExecutionWorkspaceCapability.read_file(
+            owner_id=user.user_id,
+            agent_id=agent_id,
+            session_id=debug_session.session_id,
+            mode='debug',
+            relative_path=path,
+        )
+    except FileNotFoundError as exc:
+        raise NotFoundError('workspace file not found', code=40470) from exc
+    except ValueError as exc:
+        raise BadRequestError('workspace file exceeds size limit', code=40070) from exc
+    return _workspace_file_response(
+        WorkspaceFileSchema(
+            path=metadata.path,
+            name=metadata.name,
+            size=metadata.size,
+            media_type=metadata.media_type,
+            modified_at=metadata.modified_at,
+        ),
+        content,
+        download=download,
+    )
+
+
+def _workspace_file_response(
+    metadata: WorkspaceFileSchema,
+    content: bytes,
+    *,
+    download: bool,
+) -> Response:
+    """Return a bounded file with safe inline or attachment headers."""
+    allowed_inline = metadata.media_type in {
+        'text/plain',
+        'text/markdown',
+        'text/csv',
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+    }
+    safe_name = metadata.name.replace('\\r', '').replace('\\n', '').replace('"', '') or 'download'
+    fallback_name = ''.join(character if 32 <= ord(character) < 127 else '_' for character in safe_name)
+    disposition = 'inline' if allowed_inline and not download else 'attachment'
+    return Response(
+        content=content,
+        media_type=metadata.media_type if allowed_inline and not download else 'application/octet-stream',
+        headers={
+            'Cache-Control': 'private, no-store',
+            'Content-Disposition': (
+                f'{disposition}; filename="{fallback_name}"; '
+                f"filename*=UTF-8''{quote(safe_name)}"
+            ),
+            'X-Content-Type-Options': 'nosniff',
+        },
+    )
 
 
 @router.get('/{agent_id}/debug-sessions/{session_id}')

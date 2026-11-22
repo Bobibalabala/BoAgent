@@ -1,5 +1,7 @@
 """Session query and filtering route tests."""
 
+from types import SimpleNamespace
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -55,6 +57,77 @@ def test_turn_response_projects_attachment_without_object_key() -> None:
     assert response['attachments'][0]['filename'] == 'photo.png'
     assert response['attachments'][0]['block_index'] == 1
     assert 'object_key' not in response['attachments'][0]
+
+
+def test_session_workspace_routes_require_owned_session_and_return_safe_content() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: _User()
+    calls: list[str] = []
+
+    class _Service:
+        async def alist_workspace_files(self, session_id: str, *, owner_id: str):
+            calls.append(f'list:{session_id}:{owner_id}')
+            return [SimpleNamespace(
+                path='reports/summary.md',
+                name='summary.md',
+                size=8,
+                media_type='text/markdown',
+                modified_at=10,
+            )]
+
+        async def aread_workspace_file(self, session_id: str, *, owner_id: str, relative_path: str):
+            calls.append(f'read:{session_id}:{owner_id}:{relative_path}')
+            file = SimpleNamespace(
+                path=relative_path,
+                name='summary.md',
+                size=8,
+                media_type='text/markdown',
+                modified_at=10,
+            )
+            return file, b'# report'
+
+    app.dependency_overrides[get_session_service] = lambda: _Service()
+
+    with TestClient(app) as client:
+        listing = client.get('/api/v1/sessions/session.owned/workspace/files')
+        content = client.get('/api/v1/sessions/session.owned/workspace/files/content?path=reports/summary.md')
+
+    assert listing.status_code == 200
+    assert listing.json()['data']['files'][0] == {
+        'path': 'reports/summary.md',
+        'name': 'summary.md',
+        'size': 8,
+        'media_type': 'text/markdown',
+        'modified_at': 10,
+    }
+    assert content.content == b'# report'
+    assert content.headers['content-disposition'].startswith('inline; filename="summary.md";')
+    assert content.headers['x-content-type-options'] == 'nosniff'
+    assert calls == [
+        'list:session.owned:user.owner',
+        'read:session.owned:user.owner:reports/summary.md',
+    ]
+
+
+def test_session_workspace_content_hides_missing_files() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: _User()
+
+    class _Service:
+        async def aread_workspace_file(self, session_id: str, *, owner_id: str, relative_path: str):
+            raise FileNotFoundError('outside details must not leak')
+
+    app.dependency_overrides[get_session_service] = lambda: _Service()
+
+    with TestClient(app) as client:
+        response = client.get('/api/v1/sessions/session.owned/workspace/files/content?path=missing.txt')
+
+    assert response.status_code == 404
+    assert response.json()['message'] == 'workspace file not found'
 
 
 def test_session_detail_includes_live_agent_name() -> None:

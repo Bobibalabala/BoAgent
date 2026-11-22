@@ -1,14 +1,16 @@
-import { ArrowDown, Bot, Brain, ChevronDown, ChevronRight, ChevronUp, CircleAlert, FileText, ImagePlus, LoaderCircle, RefreshCw, Send, Square, Wrench, X } from 'lucide-react'
+import { ArrowDown, Bot, Brain, ChevronDown, ChevronRight, ChevronUp, CircleAlert, FilePlus2, FileText, LoaderCircle, RefreshCw, Send, Square, Wrench, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
-import { useDebugSession } from '../useDebugSession'
 import { attachmentService } from '../attachment-service'
 import type { DebugMessage } from '../debug-types'
+import { useDebugSession } from '../useDebugSession'
+import { useWorkspaceFiles } from '../useWorkspaceFiles'
 import { MarkdownContent } from './MarkdownContent'
+import { WorkspaceBrowser } from './WorkspaceBrowser'
 
 interface DebugPanelProps {
   agentId?: string
@@ -75,6 +77,14 @@ export function DebugPanel({ agentId, token, disabled = false, isDirty = false }
   const viewportRef = useRef<HTMLDivElement>(null)
   const [isFollowing, setIsFollowing] = useState(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const workspace = useWorkspaceFiles({ mode: 'debug', agentId, sessionId: session.sessionId, token })
+  const [activeView, setActiveView] = useState<'conversation' | 'workspace'>('conversation')
+  const wasRunning = useRef(false)
+
+  useEffect(() => {
+    if (wasRunning.current && !session.isRunning) void workspace.refresh()
+    wasRunning.current = session.isRunning
+  }, [session.isRunning, workspace.refresh])
 
   function atBottom() {
     const element = viewportRef.current
@@ -116,5 +126,44 @@ export function DebugPanel({ agentId, token, disabled = false, isDirty = false }
     && (Boolean(session.input.trim()) || session.attachments.length > 0)
     && session.attachments.every((item) => item.metadata && !item.error && !item.isUploading)
     && !session.isRunning
-  return <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card" aria-label="Agent 调试"><header className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3"><div><div className="flex items-center gap-2"><Bot className="h-4 w-4 text-primary" /><h2 className="font-semibold">调试</h2></div><p className="mt-1 text-xs text-muted-foreground">{disabled ? '保存 Agent 后才能开始调试' : isDirty ? '使用最近保存的配置，未保存更改不会参与调试' : '使用当前已保存的 draft 配置'}</p></div><div className="flex items-center gap-2">{session.sessionId && <><span className="max-w-32 truncate rounded bg-muted px-2 py-1 text-[10px] text-muted-foreground" title={session.sessionId}>会话已建立</span><Button type="button" size="icon" variant="ghost" aria-label="开启新会话" title="开启新会话" disabled={session.isRunning} onClick={session.clear}><RefreshCw className="h-4 w-4" /></Button></>}</div></header><div ref={viewportRef} onScroll={handleScroll} className="relative min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-4 py-4" role="log" aria-live="polite">{!session.messages.length && !isWaitingForOutput && <div className="flex h-full min-h-72 flex-col items-center justify-center text-center text-sm text-muted-foreground"><Bot className="mb-3 h-8 w-8 opacity-40" /><p>{disabled ? '请先保存 Agent' : '输入一条消息开始调试'}</p></div>}{session.messages.map((message) => <MessageItem key={message.id} message={message} agentId={agentId} token={token} />)}{isWaitingForOutput && <div className="flex items-center gap-2 rounded-md px-2 py-1 text-xs text-muted-foreground" role="status" aria-label="正在等待 Agent 响应"><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />正在等待 Agent 响应…</div>}{!isFollowing && session.messages.length > 0 && <Button type="button" size="icon" variant="secondary" aria-label="跳到最新消息" title="跳到最新消息" className="sticky bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full shadow" onClick={jumpToLatest}><ArrowDown /></Button>}</div>{session.usage && <div className="flex shrink-0 items-center gap-3 border-t px-4 py-2 text-[11px] text-muted-foreground"><span>Token</span><span>输入 {session.usage.input_tokens ?? '-'}</span><span>输出 {session.usage.output_tokens ?? '-'}</span><span>总计 {session.usage.total_tokens ?? '-'}</span></div>}{session.error && <div role="alert" className="flex shrink-0 items-center gap-2 border-t bg-destructive/10 px-4 py-2 text-xs text-destructive"><CircleAlert className="h-4 w-4" />{session.error}</div>}<div className="shrink-0 border-t p-3"><div className="mb-2 flex flex-wrap gap-2">{session.attachments.map((item) => <div key={item.localId} className="flex min-w-0 items-center gap-2 rounded-md border bg-background px-2 py-1 text-xs"><span className="max-w-44 truncate" title={item.file.name}>{item.file.name}</span>{item.isUploading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-label="上传中" /> : item.error ? <span role="alert" className="text-destructive">上传失败</span> : <span className="text-muted-foreground">{Math.ceil(item.file.size / 1024)} KB</span>}<Button type="button" size="icon" variant="ghost" className="h-6 w-6" aria-label={`移除 ${item.file.name}`} disabled={session.isRunning} onClick={() => session.removeAttachment(item.localId)}><X className="h-3.5 w-3.5" /></Button></div>)}</div><form className="flex shrink-0 items-center gap-2" onSubmit={submit}><input ref={fileInputRef} className="sr-only" type="file" multiple accept=".txt,.md,.csv,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,text/csv,image/png,image/jpeg,image/webp" onChange={handleFileSelection} /><Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label="添加调试附件" title={`添加附件（最多 5 个，当前 ${session.attachments.length} 个）`} disabled={disabled || !agentId || !token || session.isRunning || session.attachments.length >= 5} onClick={() => fileInputRef.current?.click()}><ImagePlus /></Button><Textarea aria-label="调试消息" className="min-h-11 resize-none" disabled={disabled || !agentId || !token} placeholder={disabled ? '保存 Agent 后开始调试' : '输入调试消息…'} value={session.input} onChange={(event) => session.setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (canSend) void session.sendMessage() } }} />{session.isRunning ? <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="停止调试" title="停止调试" onClick={session.cancel}><Square /></Button> : <Button type="submit" size="icon" className="h-11 w-11 shrink-0" aria-label="发送调试消息" title="发送调试消息" disabled={!canSend}><Send /></Button>}</form></div></section>
+  return (
+    <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card" aria-label="Agent 调试">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3">
+        <div>
+          <div className="flex items-center gap-2"><Bot className="h-4 w-4 text-primary" /><h2 className="font-semibold">调试</h2></div>
+          <p className="mt-1 text-xs text-muted-foreground">{disabled ? '保存 Agent 后才能开始调试' : isDirty ? '使用最近保存的配置，未保存更改不会参与调试' : '使用当前已保存的 draft 配置'}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-1">
+            <Button type="button" size="sm" variant="ghost" className={activeView === 'conversation' ? 'font-semibold text-[var(--selected-text)]' : 'text-muted-foreground'} aria-pressed={activeView === 'conversation'} onClick={() => setActiveView('conversation')}>对话</Button>
+            <Button type="button" size="sm" variant="ghost" className={activeView === 'workspace' ? 'font-semibold text-[var(--selected-text)]' : 'text-muted-foreground'} aria-pressed={activeView === 'workspace'} onClick={() => setActiveView('workspace')}>工作区</Button>
+          </div>
+          {session.sessionId && <><span className="max-w-32 truncate rounded bg-muted px-2 py-1 text-[10px] text-muted-foreground" title={session.sessionId}>会话已建立</span><Button type="button" size="icon" variant="ghost" aria-label="开启新会话" title="开启新会话" disabled={session.isRunning} onClick={session.clear}><RefreshCw className="h-4 w-4" /></Button></>}
+        </div>
+      </header>
+      {activeView === 'workspace' ? (
+        session.sessionId ? (
+          <WorkspaceBrowser files={workspace.files} isLoading={workspace.isLoading} error={workspace.error} selectedPath={workspace.selectedPath} previewUrl={workspace.previewUrl} previewText={workspace.previewText} onRefresh={() => void workspace.refresh()} onSelect={(file) => void workspace.select(file)} onDownload={(file) => void workspace.download(file)} onClosePreview={workspace.closePreview} />
+        ) : <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">建立调试会话后可查看工作区文件</div>
+      ) : (
+        <div ref={viewportRef} onScroll={handleScroll} className="relative min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-4 py-4" role="log" aria-live="polite">
+          {!session.messages.length && !isWaitingForOutput && <div className="flex h-full min-h-72 flex-col items-center justify-center text-center text-sm text-muted-foreground"><Bot className="mb-3 h-8 w-8 opacity-40" /><p>{disabled ? '请先保存 Agent' : '输入一条消息开始调试'}</p></div>}
+          {session.messages.map((message) => <MessageItem key={message.id} message={message} agentId={agentId} token={token} />)}
+          {isWaitingForOutput && <div className="flex items-center gap-2 rounded-md px-2 py-1 text-xs text-muted-foreground" role="status" aria-label="正在等待 Agent 响应"><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />正在等待 Agent 响应…</div>}
+          {!isFollowing && session.messages.length > 0 && <Button type="button" size="icon" variant="secondary" aria-label="跳到最新消息" title="跳到最新消息" className="sticky bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full shadow" onClick={jumpToLatest}><ArrowDown /></Button>}
+        </div>
+      )}
+      {activeView === 'conversation' && session.usage && <div className="flex shrink-0 items-center gap-3 border-t px-4 py-2 text-[11px] text-muted-foreground"><span>Token</span><span>输入 {session.usage.input_tokens ?? '-'}</span><span>输出 {session.usage.output_tokens ?? '-'}</span><span>总计 {session.usage.total_tokens ?? '-'}</span></div>}
+      {activeView === 'conversation' && session.error && <div role="alert" className="flex shrink-0 items-center gap-2 border-t bg-destructive/10 px-4 py-2 text-xs text-destructive"><CircleAlert className="h-4 w-4" />{session.error}</div>}
+      {activeView === 'conversation' && <div className="shrink-0 border-t p-3">
+        <div className="mb-2 flex flex-wrap gap-2">{session.attachments.map((item) => <div key={item.localId} className="flex min-w-0 items-center gap-2 rounded-md border bg-background px-2 py-1 text-xs"><span className="max-w-44 truncate" title={item.file.name}>{item.file.name}</span>{item.isUploading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-label="上传中" /> : item.error ? <span role="alert" className="text-destructive">上传失败</span> : <span className="text-muted-foreground">{Math.ceil(item.file.size / 1024)} KB</span>}<Button type="button" size="icon" variant="ghost" className="h-6 w-6" aria-label={`移除 ${item.file.name}`} disabled={session.isRunning} onClick={() => session.removeAttachment(item.localId)}><X className="h-3.5 w-3.5" /></Button></div>)}</div>
+        <form className="flex shrink-0 items-center gap-2" onSubmit={submit}>
+          <input ref={fileInputRef} className="sr-only" type="file" multiple accept=".txt,.md,.csv,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,text/csv,image/png,image/jpeg,image/webp" onChange={handleFileSelection} />
+          <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label="添加调试附件" title={`添加附件（最多 5 个，当前 ${session.attachments.length} 个）`} disabled={disabled || !agentId || !token || session.isRunning || session.attachments.length >= 5} onClick={() => fileInputRef.current?.click()}><FilePlus2 /></Button>
+          <Textarea aria-label="调试消息" className="min-h-11 resize-none" disabled={disabled || !agentId || !token} placeholder={disabled ? '保存 Agent 后开始调试' : '输入调试消息…'} value={session.input} onChange={(event) => session.setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (canSend) void session.sendMessage() } }} />
+          {session.isRunning ? <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="停止调试" title="停止调试" onClick={session.cancel}><Square /></Button> : <Button type="submit" size="icon" className="h-11 w-11 shrink-0" aria-label="发送调试消息" title="发送调试消息" disabled={!canSend}><Send /></Button>}
+        </form>
+      </div>}
+    </section>
+  )
 }

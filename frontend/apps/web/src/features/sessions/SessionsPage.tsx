@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Bot, CalendarDays, ChevronLeft, ChevronRight, FileText, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MarkdownContent } from '@/features/agents/components/MarkdownContent'
 import { attachmentService } from '@/features/agents/attachment-service'
+import { useWorkspaceFiles } from '@/features/agents/useWorkspaceFiles'
+import { WorkspaceBrowser } from '@/features/agents/components/WorkspaceBrowser'
 import { useAuthStore } from '@/shared/stores/auth'
 
 import { sessionService } from './services'
@@ -79,6 +81,8 @@ export function SessionsPage() {
   const [total, setTotal] = useState(0)
   const [agents, setAgents] = useState<AgentFilterOption[]>([])
   const [selected, setSelected] = useState<SessionDetail | null>(null)
+  const workspace = useWorkspaceFiles({ mode: 'published', sessionId: selected?.session_id ?? null, token })
+  const [detailView, setDetailView] = useState<'conversation' | 'workspace'>('conversation')
   const [agentId, setAgentId] = useState('')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
@@ -210,6 +214,7 @@ export function SessionsPage() {
               <p className="truncate text-sm text-muted-foreground">{selected.title || '新会话'}</p>
             </div>
           </header>
+          <div className="flex justify-end border-b pb-2"><div className="inline-flex rounded-md border p-0.5"><Button type="button" size="sm" variant={detailView === 'conversation' ? 'secondary' : 'ghost'} aria-pressed={detailView === 'conversation'} onClick={() => setDetailView('conversation')}>对话</Button><Button type="button" size="sm" variant={detailView === 'workspace' ? 'secondary' : 'ghost'} aria-pressed={detailView === 'workspace'} onClick={() => setDetailView('workspace')}>工作区</Button></div></div>
           <section aria-label="会话详情" className="mx-auto w-full max-w-4xl px-2 sm:px-5">
             {isLoadingDetail ? (
               <p role="status" className="py-12 text-center text-sm text-muted-foreground">正在加载完整对话记录…</p>
@@ -228,8 +233,10 @@ export function SessionsPage() {
                   重试
                 </Button>
               </div>
+            ) : detailView === 'workspace' ? (
+              <div className="min-h-[24rem] overflow-hidden border"><WorkspaceBrowser files={workspace.files} isLoading={workspace.isLoading} error={workspace.error} selectedPath={workspace.selectedPath} previewUrl={workspace.previewUrl} previewText={workspace.previewText} onRefresh={() => void workspace.refresh()} onSelect={(file) => void workspace.select(file)} onDownload={(file) => void workspace.download(file)} onClosePreview={workspace.closePreview} /></div>
             ) : (
-              <div className="max-h-[calc(100vh-14rem)] overflow-y-auto">
+              <div className="max-h-[calc(100vh-17rem)] overflow-y-auto">
                 {selected.turns.length ? (
                   selected.turns.map((turn) => <TurnItem key={turn.turn_id} turn={turn} agentId={selected.agent_id} sessionId={selected.session_id} token={token ?? ''} />)
                 ) : (

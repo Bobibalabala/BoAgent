@@ -4,6 +4,7 @@ from boagent.modules.agents.public import PublicAgentsCapability
 from boagent.modules.attachments.public import PublicAttachmentsCapability
 from boagent.modules.mcp.public import PublicMCPCapability
 from boagent.modules.execution.public import PublicDebugSessionsCapability
+from boagent.modules.execution.public import PublicExecutionWorkspaceCapability
 from boagent.modules.models.public import PublicModelsCapability
 from boagent.modules.sessions.public import PublicSessionsCapability
 from boagent.modules.skills.public import PublicSkillsCapability
@@ -14,6 +15,7 @@ __all__ = [
     'PublicAttachmentsCapability',
     'PublicMCPCapability',
     'PublicDebugSessionsCapability',
+    'PublicExecutionWorkspaceCapability',
     'PublicModelsCapability',
     'PublicSessionsCapability',
     'PublicSkillsCapability',

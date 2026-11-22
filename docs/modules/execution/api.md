@@ -14,6 +14,17 @@
 
 两个接口共用同一套 Agent 装配、上下文构建和运行事件转换流程。Agent 装配从 spec 创建 AICore 模型和 AgentRuntime；`prompt` 在每轮请求前由上下文管理器组织，不参与 Agent 实例构建。
 
+## Workspace 文件接口
+
+Debug Session 的 workspace 文件由 execution 路由提供，需登录并验证 Agent 所有权及 Redis DebugSession 的 owner/Agent 归属。仅允许访问仍有效的 server-issued debug session；reset/TTL 后即使本地目录尚存也不能经 API 访问。列表与内容直接从对应 `workspaces_debug/{owner_id}/{agent_id}/{session_id}` 目录读取，不写入 SQL。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/agents/{agent_id}/debug-sessions/{session_id}/workspace/files` | 列出当前 debug workspace 的普通文件 |
+| GET | `/api/v1/agents/{agent_id}/debug-sessions/{session_id}/workspace/files/content?path=<relative_path>` | 读取支持预览的文本/图片，其他类型以附件下载 |
+
+列表 metadata 仅包含相对 `path`、`name`、`size`、`media_type`、`modified_at`，最多列出 1000 个文件。内容读取限 25 MiB；拒绝绝对路径、`..`、反斜杠、符号链接、目录和 workspace 外路径。inline 仅允许 `text/plain`、`text/markdown`、`text/csv`、PNG、JPEG、WebP，HTML/SVG 及其他 MIME 强制下载，响应带 `nosniff` 与 `private, no-store`；请求可传 `download=true` 强制下载。用户上传附件对象与 `/skills/` 不在此列表中。Debug workspace 目录不因本接口或会话过期自动清理。
+
 当前支持模型和 Agent 装配；绑定 Skill 会通过 Agent workspace 的 `/skills/` 只读命名空间，以已物化的本地真实文件提供浏览、搜索和读取。写入/编辑 Skill 路径会被拒绝。`tools`、`mcps` 是否可用由对应装配能力决定；尚不支持的非空资源配置会明确拒绝。Agent prompt 会提示其在相关任务中先浏览 `/skills/` 并阅读对应 `SKILL.md`。服务启动时需要成功完成 Skill 全量同步后才进入服务状态。
 
 ## 请求体

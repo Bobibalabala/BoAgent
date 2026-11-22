@@ -20,12 +20,17 @@ const { session } = vi.hoisted(() => ({
     addAttachments: vi.fn(),
     removeAttachment: vi.fn(),
     clear: vi.fn(),
+    refresh: vi.fn(),
   },
 }))
 
 vi.mock('../useDebugSession', () => ({
   useDebugSession: () => session,
 }))
+vi.mock('../useWorkspaceFiles', () => ({
+  useWorkspaceFiles: () => ({ files: [], isLoading: false, error: null, selectedPath: null, previewUrl: null, previewText: null, refresh: vi.fn(), select: vi.fn(), download: vi.fn(), closePreview: vi.fn() }),
+}))
+vi.mock('./WorkspaceBrowser', () => ({ WorkspaceBrowser: () => <div aria-label="工作区文件" /> }))
 
 function resetSession() {
   Object.assign(session, {
@@ -47,6 +52,50 @@ function resetSession() {
 
 describe('DebugPanel', () => {
   beforeEach(resetSession)
+
+  it('uses a text-only conversation/workspace selector and highlights the selected view', async () => {
+    const user = userEvent.setup()
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    const workspaceButton = screen.getByRole('button', { name: '工作区' })
+    const selector = workspaceButton.parentElement
+    expect(selector).not.toHaveClass('border')
+    const conversationButton = screen.getByRole('button', { name: '对话' })
+    expect(conversationButton).toHaveAttribute('aria-pressed', 'true')
+    expect(conversationButton).toHaveClass('text-[var(--selected-text)]')
+    expect(workspaceButton).toHaveAttribute('aria-pressed', 'false')
+    expect(workspaceButton.querySelector('svg')).toBeNull()
+
+    await user.click(workspaceButton)
+
+    expect(workspaceButton).toHaveAttribute('aria-pressed', 'true')
+    expect(workspaceButton).toHaveClass('text-[var(--selected-text)]')
+  })
+
+  it('hides the debug composer while the workspace view is active', async () => {
+    const user = userEvent.setup()
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    await user.click(screen.getByRole('button', { name: '工作区' }))
+
+    expect(screen.queryByRole('textbox', { name: '调试消息' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '对话' }))
+    expect(screen.getByRole('textbox', { name: '调试消息' })).toBeInTheDocument()
+  })
+
+  it('opens the workspace view and explains when the debug session is not established', async () => {
+    const user = userEvent.setup()
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    await user.click(screen.getByRole('button', { name: /工作区/ }))
+    expect(screen.getByText('建立调试会话后可查看工作区文件')).toBeInTheDocument()
+  })
+
+  it('shows the workspace browser for an established debug session', async () => {
+    const user = userEvent.setup()
+    session.sessionId = 'debug-session-1'
+    render(<DebugPanel agentId="agent-1" token="token" />)
+    await user.click(screen.getByRole('button', { name: /工作区/ }))
+    expect(screen.getByLabelText('工作区文件')).toBeInTheDocument()
+  })
 
   it('disables adding a sixth attachment and allows removing pending attachments', async () => {
     const user = userEvent.setup()
@@ -108,6 +157,7 @@ describe('DebugPanel', () => {
     expect(upload.className).toContain('h-11')
     expect(upload.className).toContain('w-11')
     expect(upload.className).toContain('shrink-0')
+    expect(upload.querySelector('svg')).toHaveClass('lucide-file-plus-2')
     expect(send.className).toContain('h-11')
     expect(send.className).toContain('w-11')
     expect(send.className).toContain('shrink-0')

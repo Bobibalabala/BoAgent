@@ -11,6 +11,22 @@ from pydantic import Field
 from pydantic import model_validator
 
 
+class WorkspaceFileSchema(BaseModel):
+    """Safe workspace file metadata returned to the frontend."""
+
+    path: str
+    name: str
+    size: int
+    media_type: str
+    modified_at: int
+
+
+class WorkspaceFilesResponse(BaseModel):
+    """Safe workspace file listing response."""
+
+    files: list[WorkspaceFileSchema]
+
+
 class TurnBlock(BaseModel):
     """Ordered text or uploaded-attachment reference in a turn."""
 

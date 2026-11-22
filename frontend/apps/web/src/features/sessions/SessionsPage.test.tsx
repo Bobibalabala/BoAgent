@@ -66,9 +66,10 @@ describe('SessionsPage', () => {
     expect(screen.queryByRole('button', { name: /删除|发送|继续/ })).not.toBeInTheDocument()
 
     vi.mocked(sessionService.get).mockResolvedValue(detail([turn(1)], 1))
-    fireEvent.click(screen.getByRole('row', { name: /首轮问题 51 助手 A/ }))
+    fireEvent.click(screen.getByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
 
     expect(await screen.findByText('回答 1')).toBeInTheDocument()
+    expect(screen.getByText('Turn ID: turn.1')).toBeInTheDocument()
     const detailPanel = screen.getByLabelText('会话详情')
     expect(within(detailPanel).getByText('问题 1').closest('.justify-end')).toBeInTheDocument()
     expect(within(detailPanel).getByText('回答 1').closest('.flex.items-start')).toBeInTheDocument()
@@ -81,10 +82,12 @@ describe('SessionsPage', () => {
     expect(screen.queryByLabelText('会话详情')).not.toBeInTheDocument()
     expect(screen.getByLabelText('会话列表')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Title' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Session ID' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: '轮数' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Agent' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: '时间' })).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: '首轮问题' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'session.1' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '会话管理' }).closest('section')).toHaveClass('h-full', 'overflow-hidden')
     expect(screen.getByLabelText('会话列表')).toHaveClass('flex-1', 'min-h-0')
     expect(screen.getByRole('heading', { name: '最近会话' }).parentElement).toHaveClass('shrink-0')
@@ -92,7 +95,7 @@ describe('SessionsPage', () => {
     await waitFor(() => expect(sessionService.list).toHaveBeenCalledWith({ page: 1, page_size: 20 }, 'token'))
 
     vi.mocked(sessionService.get).mockResolvedValue(detail([turn(1)], 1))
-    fireEvent.click(screen.getByRole('row', { name: /首轮问题 51 助手 A/ }))
+    fireEvent.click(screen.getByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
     expect(await screen.findByLabelText('会话详情')).toBeInTheDocument()
     expect(screen.queryByLabelText('会话列表')).not.toBeInTheDocument()
 
@@ -104,7 +107,7 @@ describe('SessionsPage', () => {
   it('shows the published Session workspace from its detail view', async () => {
     vi.mocked(sessionService.get).mockResolvedValue(detail([turn(1)], 1))
     renderPage()
-    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 51 助手 A/ }))
+    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
     await screen.findByText('回答 1')
 
     fireEvent.click(screen.getByRole('button', { name: '工作区' }))
@@ -121,7 +124,7 @@ describe('SessionsPage', () => {
       .mockResolvedValueOnce(detail(Array.from({ length: 50 }, (_, index) => turn(index + 1)), 51))
       .mockResolvedValueOnce(detail([turn(51)], 51))
     renderPage()
-    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 51 助手 A/ }))
+    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
 
     expect(await screen.findByText('回答 51')).toBeInTheDocument()
     expect(sessionService.get).toHaveBeenNthCalledWith(1, 'session.1', { page: 1, page_size: 50 }, 'token')

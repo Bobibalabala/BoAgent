@@ -1,8 +1,27 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { DebugMessage } from '@/features/agents/debug-types'
 import { ChatPage } from './chat'
+
+const mockPublishedSession = vi.hoisted(() => ({
+  messages: [] as DebugMessage[],
+  attachments: [] as Array<{ localId: string; file: File; isUploading: boolean; error?: string; metadata?: { file_id: string; session_id: string; filename: string; mime_type: string; size: number } }>,
+  input: '',
+  isRunning: false,
+  error: null,
+  clear: vi.fn(),
+  addAttachments: vi.fn(),
+  sendMessage: vi.fn(),
+  setInput: vi.fn(),
+  removeAttachment: vi.fn(),
+  cancel: vi.fn(),
+}))
+
+vi.mock('@/features/agents/usePublishedSession', () => ({
+  usePublishedSession: () => mockPublishedSession,
+}))
 
 vi.mock('@/shared/stores/auth', () => ({
   useAuthStore: (selector: (state: { accessToken: string }) => unknown) => selector({ accessToken: 'token' }),
@@ -34,6 +53,9 @@ vi.mock('@/features/agents/services', () => ({
 
 describe('ChatPage', () => {
   it('renders the published Agent conversation shell', async () => {
+    mockPublishedSession.messages = []
+    URL.revokeObjectURL ??= vi.fn()
+
     render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
 
     expect(await screen.findByText('客服助手')).toBeInTheDocument()
@@ -41,7 +63,66 @@ describe('ChatPage', () => {
     expect(screen.getByRole('textbox', { name: '对话消息' })).toBeInTheDocument()
   })
 
+  it('keeps long assistant output inside a scrollable conversation viewport', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
+      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    URL.revokeObjectURL ??= vi.fn()
+    const longOutput = `${'longword'.repeat(100)}\n\n\`\`\`txt\n${'code-line\n'.repeat(100)}\n\`\`\``
+    mockPublishedSession.messages = [{
+      id: 'assistant.1',
+      kind: 'assistant',
+      content: longOutput,
+      status: 'completed',
+    }]
+    const { container } = render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByText('客服助手')).toBeInTheDocument()
+    const viewport = screen.getByRole('log')
+    const main = container.querySelector('main')
+    expect(main).toHaveClass('h-screen', 'overflow-hidden')
+    expect(viewport).toHaveClass('min-h-0', 'overflow-y-auto', 'sm:w-[80vw]')
+    expect(viewport.querySelector('.max-w-\\[80\\%\\]')).toHaveClass('overflow-hidden')
+    expect(screen.getByRole('button', { name: '添加附件' })).toHaveClass('h-10', 'w-10')
+    expect(screen.getByRole('textbox', { name: '对话消息' })).toHaveClass('h-10', 'min-h-0')
+    expect(screen.getByRole('button', { name: '发送消息' })).toHaveClass('h-10', 'w-10')
+    expect(viewport.querySelector('pre')).not.toBeNull()
+    mockPublishedSession.messages = []
+  })
+
+  it('shows image previews and removable filenames for pending attachments', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
+      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    const createObjectURL = vi.fn(() => 'blob:attachment-preview')
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL ??= vi.fn()
+    mockPublishedSession.attachments = [
+      { localId: 'image.1', file: new File(['image'], 'diagram.png', { type: 'image/png' }), isUploading: true },
+      { localId: 'file.1', file: new File(['text'], 'notes.txt', { type: 'text/plain' }), isUploading: false, metadata: { file_id: 'file.1', session_id: 'session.1', filename: 'notes.txt', mime_type: 'text/plain', size: 4 } },
+    ]
+    render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    const imagePreview = screen.getByAltText('待发送图片：diagram.png')
+    expect(imagePreview).toHaveAttribute('src', 'blob:attachment-preview')
+    expect(imagePreview.compareDocumentPosition(screen.getByText('diagram.png')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('notes.txt')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '移除 diagram.png' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '移除 notes.txt' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '移除 notes.txt' }))
+    expect(mockPublishedSession.removeAttachment).toHaveBeenCalledWith('file.1')
+    mockPublishedSession.attachments = []
+  })
+
   it('loads an unavailable Agent error without exposing private configuration', async () => {
+    mockPublishedSession.messages = []
+    URL.revokeObjectURL ??= vi.fn()
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockRejectedValueOnce(new Error('Agent 不存在'))
     render(<MemoryRouter initialEntries={['/chat/agent.2']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)

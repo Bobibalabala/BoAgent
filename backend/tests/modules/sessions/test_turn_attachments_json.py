@@ -116,6 +116,9 @@ async def test_prepare_turn_persists_attachment_metadata_on_turn_json(
         assert turn.attachments == metadata
         assert turn.query['blocks'][1]['file_id'] == 'file_1'
         assert 'content' not in turn.attachments[0]
+        session_record = await session.get(SessionORM, 'session_1')
+        assert session_record is not None
+        assert session_record.title == 'question'
         snapshots = await PublicSessionsCapability.get_attachment_snapshots(
             session,
             session_id='session_1',

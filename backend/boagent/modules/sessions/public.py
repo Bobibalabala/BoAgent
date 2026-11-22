@@ -192,12 +192,14 @@ class PublicSessionsCapability:
                 raise NotFoundError('session not found', code=40420)
             if chat_session.agent_id != agent_id:
                 raise ConflictError('session belongs to another agent', code=40920)
+            if chat_session.title is None:
+                chat_session.title = cls.query_title(query)
         else:
             chat_session = SessionORM(
                 session_id=new_id('session'),
                 owner_id=owner_id,
                 agent_id=agent_id,
-                title=cls.query_text(query)[:200] or None,
+                title=cls.query_title(query),
                 created_at=timestamp,
                 updated_at=timestamp,
             )
@@ -353,6 +355,27 @@ class PublicSessionsCapability:
         if not agent_ids:
             return {}
         return await TurnRepository(session).acount_by_agent(agent_ids)
+
+    @staticmethod
+    def query_title(query: dict[str, Any]) -> str | None:
+        """提取首条消息文本或附件文件名，用于 Session 标题。"""
+        blocks = query.get('blocks', [])
+        if not isinstance(blocks, list):
+            return None
+        text_parts: list[str] = []
+        file_names: list[str] = []
+        for block in blocks:
+            if not isinstance(block, Mapping):
+                continue
+            if block.get('type') == 'text':
+                text = str(block.get('text', '')).strip()
+                if text:
+                    text_parts.append(text)
+            elif block.get('type') in {'file', 'image'}:
+                name = str(block.get('name', '')).strip()
+                if name:
+                    file_names.append(name)
+        return (''.join(text_parts)[:200] or '、'.join(file_names)[:200] or None)
 
     @staticmethod
     def query_text(query: dict[str, Any]) -> str:

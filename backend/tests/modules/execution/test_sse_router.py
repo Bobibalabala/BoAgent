@@ -113,6 +113,44 @@ class FakeTurnService:
         return self.assemble(spec)
 
 
+class ThinkingRuntime:
+    def astream(self, messages: Any) -> AsyncIterator[RuntimeEvent]:
+        async def events() -> AsyncIterator[RuntimeEvent]:
+            yield RuntimeEvent(
+                kind='message.started',
+                data={'message_id': 'thinking-run'},
+            )
+            yield RuntimeEvent(
+                kind='message.delta',
+                data={
+                    'message_id': 'thinking-run',
+                    'content_delta': '',
+                    'reasoning_delta': '先分析问题。',
+                },
+            )
+            yield RuntimeEvent(
+                kind='message.delta',
+                data={
+                    'message_id': 'thinking-run',
+                    'content_delta': '答案是 42。',
+                    'reasoning_delta': '再核对一次。',
+                },
+            )
+
+        return events()
+
+
+class ThinkingTurnService(FakeTurnService):
+    async def aassemble(self, spec: dict[str, Any]) -> AgentAssembly:
+        return AgentAssembly(
+            agent_id='agent.one',
+            agent_type='react',
+            version='draft',
+            model=object(),
+            runtime=ThinkingRuntime(),
+        )
+
+
 class SkillErrorRuntime:
     def __init__(self, content: str | tuple[str, ...]) -> None:
         self._chunks = (content,) if isinstance(content, str) else content
@@ -147,6 +185,30 @@ class SkillErrorTurnService(FakeTurnService):
             model=object(),
             runtime=SkillErrorRuntime(self._content),
         )
+
+
+@pytest.mark.asyncio
+async def test_sse_forwards_reasoning_only_delta_without_persisting_it() -> None:
+    response = _stream_response(
+        request=object(),
+        turn_service=ThinkingTurnService(),
+        agent_id='agent.one',
+        spec_path='ignored',
+        data=TurnRequest(message='hello'),
+        mode='debug',
+        default_version='draft',
+    )
+    raw = b''.join([
+        chunk if isinstance(chunk, bytes) else chunk.encode()
+        async for chunk in response.body_iterator
+    ]).decode()
+
+    assert '先分析问题。' in raw
+    assert '再核对一次。' in raw
+    assert '答案是 42。' in raw
+    assert '"content_delta":""' in raw
+    assert '"blocks":[{"type":"text","text":"答案是 42。"}]' in raw
+    assert 'reasoning_delta' not in raw.split('"kind":"message.completed"', 1)[-1]
 
 
 @pytest.mark.asyncio

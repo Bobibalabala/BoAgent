@@ -181,20 +181,18 @@ describe('DebugPanel', () => {
     expect(screen.queryByRole('status', { name: '正在等待 Agent 响应' })).not.toBeInTheDocument()
   })
 
-  it('shows reasoning collapsed and toggles its accessible disclosure', async () => {
+  it('shows reasoning expanded by default and allows collapsing during streaming', async () => {
     const user = userEvent.setup()
     session.messages = [{ id: 'message-1:reasoning', kind: 'reasoning', content: '思考内容', collapsed: true }]
     render(<DebugPanel agentId="agent-1" token="token" />)
-    const toggle = screen.getByRole('button', { name: /思考过程/ })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle).toHaveAttribute('aria-controls', 'reasoning-content-message-1-reasoning')
-    expect(toggle.querySelector('svg')).toHaveClass('lucide-chevron-right')
-    await user.click(toggle)
+    const toggle = screen.getByRole('button', { name: /收起思考过程/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveAttribute('aria-controls', 'reasoning-content-message-1-reasoning')
     expect(toggle.querySelector('svg')).toHaveClass('lucide-chevron-down')
     expect(screen.getByText('思考内容')).toBeInTheDocument()
     await user.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: /展开思考过程/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('思考内容')).not.toBeInTheDocument()
   })
 
   it('does not render empty assistant completion rows', () => {

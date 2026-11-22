@@ -538,6 +538,7 @@ def _stream_response(
                             message_texts.pop(message_id, None)
                     else:
                         incoming_text = str(payload.get('content_delta', ''))
+                        reasoning_delta = str(payload.get('reasoning_delta', ''))
                         raw_message_text += incoming_text
                         raw_message_texts[message_id] = raw_message_text
                         normalized_message_text, suppressed = _normalize_skill_error(
@@ -559,8 +560,9 @@ def _stream_response(
                             for content in message_texts.values()
                         )
                         visible_delta = normalized_message_text[len(message_text):] if normalized_message_text.startswith(message_text) else normalized_message_text
-                        if visible_delta and message_id not in buffered_protocol_messages:
+                        if (visible_delta or reasoning_delta) and message_id not in buffered_protocol_messages:
                             payload['content_delta'] = visible_delta
+                            payload['reasoning_delta'] = reasoning_delta
                             yield encode(
                                 'message.delta',
                                 {'message_id': message_id, 'role': 'assistant', **payload},

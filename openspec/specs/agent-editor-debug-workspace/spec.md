@@ -139,7 +139,7 @@ The workspace SHALL present tool-call records as the UI for tool invocations. As
 
 #### Scenario: Display reasoning before answer
 - **WHEN** a message delta contains an allowed `reasoning_delta`
-- **THEN** the workspace displays the reasoning content separately before the final AI answer, keeps it collapsed by default, and provides an accessible directional disclosure control
+- **THEN** the workspace displays reasoning separately before the final AI answer, expanded by default, and provides an accessible collapse/expand control; after the user collapses it, later stream increments do not automatically expand it
 
 #### Scenario: Aggregate tool calls and results
 - **WHEN** tool call delta, completion, or result events are received
@@ -184,7 +184,7 @@ Assistant and reasoning presentation SHALL render Markdown/GFM content for commo
 - **THEN** the markup is not executed as DOM content and the workspace remains safe and usable
 
 ### Requirement: Debug viewport SHALL pause and resume automatic scrolling
-The debug message viewport SHALL automatically follow new output while the user is near its bottom. When the user scrolls upward beyond a defined threshold, it SHALL continue collecting output without moving the viewport and SHALL show a control to jump to the latest output.
+The debug message viewport SHALL automatically follow new assistant text, reasoning, and tool message content while the user is at or within its bottom threshold. When the user scrolls upward beyond that threshold, it SHALL continue collecting output without moving the viewport and SHALL show a control to jump to the latest output.
 
 #### Scenario: Follow output at bottom
 - **WHEN** new output arrives while the viewport is within the bottom threshold

@@ -1,4 +1,4 @@
-import { ArrowDown, Bot, Brain, ChevronDown, ChevronRight, ChevronUp, CircleAlert, FilePlus2, FileText, LoaderCircle, RefreshCw, Send, Square, Wrench, X } from 'lucide-react'
+import { ArrowDown, Bot, CircleAlert, ChevronDown, ChevronUp, FilePlus2, FileText, LoaderCircle, RefreshCw, Send, Square, Wrench, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 
@@ -10,6 +10,7 @@ import type { DebugMessage } from '../debug-types'
 import { useDebugSession } from '../useDebugSession'
 import { useWorkspaceFiles } from '../useWorkspaceFiles'
 import { MarkdownContent } from './MarkdownContent'
+import { ReasoningMessage } from './ReasoningMessage'
 import { WorkspaceBrowser } from './WorkspaceBrowser'
 
 interface DebugPanelProps {
@@ -28,12 +29,8 @@ function messageLabel(message: DebugMessage) {
   return '运行状态'
 }
 
-function reasoningContentId(messageId: string) {
-  return `reasoning-content-${messageId.replace(/[^a-zA-Z0-9_-]/g, '-')}`
-}
-
 function MessageItem({ message, agentId, token }: { message: DebugMessage; agentId?: string; token: string | null }) {
-  const [expanded, setExpanded] = useState(message.kind === 'reasoning' && !message.collapsed)
+  const [expanded, setExpanded] = useState(false)
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
   const attachments = message.kind === 'human' ? message.attachments ?? [] : []
   useEffect(() => {
@@ -59,10 +56,7 @@ function MessageItem({ message, agentId, token }: { message: DebugMessage; agent
     if (!message.content) return null
     return <div className="flex min-w-0 items-start gap-2"><div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted"><Bot className="h-4 w-4" /></div><div className="min-w-0 flex-1 rounded-lg border bg-card px-3 py-2 text-sm"><div className="mb-1 text-[11px] font-medium text-muted-foreground">{messageLabel(message)}</div><MarkdownContent content={message.content} />{message.finishReason && message.finishReason !== 'stop' && <p className="mt-2 text-[11px] text-muted-foreground">结束原因：{message.finishReason}</p>}</div></div>
   }
-  if (message.kind === 'reasoning') {
-    const contentId = reasoningContentId(message.id)
-    return <div className="ml-6 rounded-lg border border-dashed bg-muted/40 px-3 py-2 text-sm"><button type="button" className="flex min-h-8 w-full items-center gap-2 text-left text-xs font-medium text-muted-foreground" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded((value) => !value)}>{expanded ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}<Brain className="h-4 w-4" aria-hidden="true" />{messageLabel(message)}<span className="ml-auto">{expanded ? '收起' : '展开'}</span></button>{expanded && <div id={contentId} className="mt-2 text-xs text-muted-foreground"><MarkdownContent content={message.content} /></div>}</div>
-  }
+  if (message.kind === 'reasoning') return <ReasoningMessage id={message.id} content={message.content} className="ml-6" />
   if (message.kind === 'tool-call') {
     const contentId = `tool-details-${message.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
     const isRunning = message.status === 'streaming' || message.status === 'running'

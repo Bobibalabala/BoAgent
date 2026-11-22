@@ -96,7 +96,7 @@ Every emitted turn event SHALL be encoded as SSE with event type `turn.chunk`. I
 - **THEN** their `event_seq` values are strictly increasing in delivery order
 
 ### Requirement: Turn streams SHALL represent AI messages and usage
-The public event protocol SHALL support `message.started`, `message.delta`, `message.completed`, and `usage`. AI text and permitted reasoning increments SHALL use delta fields; complete message events SHALL carry the assembled message and finish reason; token usage SHALL be a separate event with input, output, total, optional reasoning token counts, and a final indicator.
+The public event protocol SHALL support `message.started`, `message.delta`, `message.completed`, and `usage`. AI text and permitted reasoning increments SHALL use delta fields; complete message events SHALL carry the assembled message and finish reason; token usage SHALL be a separate event with input, output, total, optional reasoning token counts, and a final indicator. For both published stream mode and debug mode, the SSE router SHALL emit a `message.delta` whenever a message contains a non-empty permitted `reasoning_delta`, even when `content_delta` is empty. The router SHALL continue excluding reasoning that is not permitted by the configured public diagnostic policy.
 
 #### Scenario: Stream AI text increments
 - **WHEN** AgentRuntime produces AI text chunks

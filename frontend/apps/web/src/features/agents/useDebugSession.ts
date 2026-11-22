@@ -123,17 +123,30 @@ export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): D
             })
           }
         }
+        if (reasoning) {
+          const reasoningId = `${assistantId}:reasoning`
+          if (messages.some((message) => message.id === reasoningId)) messages = replaceMessage(messages, reasoningId, (message) => message.kind === 'reasoning' ? { ...message, content: message.content + reasoning } : message)
+          else {
+            const assistantIndex = messages.findIndex((message) => message.id === assistantId)
+            const insertIndex = assistantIndex >= 0 ? assistantIndex : messages.length
+            messages = [...messages.slice(0, insertIndex), { id: reasoningId, kind: 'reasoning', turnId, content: reasoning, collapsed: true }, ...messages.slice(insertIndex)]
+          }
+        }
         break
       }
       const normalizedDelta = !messages.some((message) => message.id === assistantId)
         ? normalizeFirstAssistantDelta(messages, turnId, String(delta))
         : String(delta)
-      if (!messages.some((message) => message.id === assistantId)) messages = [...messages, { id: assistantId, kind: 'assistant', messageId, turnId, content: '', status: 'streaming' }]
+      if (normalizedDelta && !messages.some((message) => message.id === assistantId)) messages = [...messages, { id: assistantId, kind: 'assistant', messageId, turnId, content: '', status: 'streaming' }]
       if (normalizedDelta) messages = replaceMessage(messages, assistantId, (message) => message.kind === 'assistant' ? { ...message, content: message.content + normalizedDelta, status: 'streaming' } : message)
       if (reasoning) {
         const reasoningId = `${assistantId}:reasoning`
         if (messages.some((message) => message.id === reasoningId)) messages = replaceMessage(messages, reasoningId, (message) => message.kind === 'reasoning' ? { ...message, content: message.content + reasoning } : message)
-        else { const index = messages.findIndex((message) => message.id === assistantId); messages = [...messages.slice(0, index), { id: reasoningId, kind: 'reasoning', turnId, content: reasoning, collapsed: true }, ...messages.slice(index)] }
+        else {
+          const assistantIndex = messages.findIndex((message) => message.id === assistantId)
+          const insertIndex = assistantIndex >= 0 ? assistantIndex : messages.length
+          messages = [...messages.slice(0, insertIndex), { id: reasoningId, kind: 'reasoning', turnId, content: reasoning, collapsed: true }, ...messages.slice(insertIndex)]
+        }
       }
       break
     }

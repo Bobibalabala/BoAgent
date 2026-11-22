@@ -115,6 +115,70 @@ describe('ChatPage', () => {
     mockPublishedSession.messages = []
   })
 
+  it('renders published reasoning expanded before the assistant answer', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
+      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    mockPublishedSession.messages = [
+      { id: 'assistant.1:reasoning', kind: 'reasoning', content: '先分析问题。', collapsed: true },
+      { id: 'assistant.1', kind: 'assistant', content: '答案是 42。', status: 'completed' },
+    ]
+
+    render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByText('客服助手')).toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: '收起思考过程' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle.compareDocumentPosition(screen.getByText('答案是 42。')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('先分析问题。')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.getByRole('button', { name: '展开思考过程' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('先分析问题。')).not.toBeInTheDocument()
+    mockPublishedSession.messages = []
+  })
+
+  it('keeps the latest thinking visible while the conversation is near the bottom', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
+      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    mockPublishedSession.messages = [{ id: 'assistant.1:reasoning', kind: 'reasoning', content: '第一段', collapsed: true }]
+    const { rerender } = render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+    const viewport = screen.getByRole('log')
+    Object.defineProperties(viewport, {
+      scrollHeight: { configurable: true, value: 500 },
+      scrollTop: { configurable: true, writable: true, value: 440 },
+      clientHeight: { configurable: true, value: 100 },
+    })
+    const scrollTo = vi.spyOn(viewport, 'scrollTo').mockImplementation(() => undefined)
+    fireEvent.scroll(viewport)
+    mockPublishedSession.messages = [{ id: 'assistant.1:reasoning', kind: 'reasoning', content: '第一段第二段', collapsed: true }]
+    rerender(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 500, behavior: 'auto' }))
+    mockPublishedSession.messages = []
+  })
+
+  it('does not render an empty published reasoning message', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
+      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    mockPublishedSession.messages = [{ id: 'assistant.1:reasoning', kind: 'reasoning', content: '', collapsed: true }]
+
+    render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByText('客服助手')).toBeInTheDocument()
+    expect(screen.queryByText('思考过程')).not.toBeInTheDocument()
+    mockPublishedSession.messages = []
+  })
+
   it('shows image previews and removable filenames for pending attachments', async () => {
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockResolvedValue({

@@ -22,11 +22,19 @@ describe('debug event aggregation', () => {
     expect(state.messages[1]).toMatchObject({ kind: 'assistant', content: 'answer-1 answer-2' })
   })
 
+  it('does not create an empty assistant placeholder for reasoning-only deltas', () => {
+    const state = applyDebugEvent(initialDebugState, { ...base, kind: 'message.delta', data: { message_id: 'message-1', reasoning_delta: 'think' } })
+    expect(state.messages).toEqual([
+      expect.objectContaining({ kind: 'reasoning', content: 'think' }),
+    ])
+  })
+
   it('inserts reasoning before an already-started assistant message', () => {
     let state = applyDebugEvent(initialDebugState, { ...base, kind: 'message.started', data: { message_id: 'message-1' } })
     state = applyDebugEvent(state, { ...base, event_id: 'turn-1:2', event_seq: 2, kind: 'message.delta', data: { message_id: 'message-1', reasoning_delta: 'think' } })
-    expect(state.messages.map((message) => message.kind)).toEqual(['reasoning', 'assistant'])
+    expect(state.messages.map((message) => message.kind)).toEqual(['reasoning'])
   })
+
 
   it('merges a tool result into the existing tool message by exact id', () => {
     let state = applyDebugEvent(initialDebugState, { ...base, kind: 'message.started', data: { message_id: 'message-1' } })

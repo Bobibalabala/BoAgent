@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DebugMessage, DebugUsage } from '../debug-types'
+import { attachmentService } from '../attachment-service'
 import { DebugPanel } from './DebugPanel'
 
 const { session } = vi.hoisted(() => ({
@@ -21,6 +22,14 @@ const { session } = vi.hoisted(() => ({
     removeAttachment: vi.fn(),
     clear: vi.fn(),
     refresh: vi.fn(),
+  },
+}))
+
+vi.mock('../attachment-service', () => ({
+  attachmentService: {
+    loadGeneratedImage: vi.fn().mockResolvedValue('blob:debug-image'),
+    downloadGeneratedImage: vi.fn().mockResolvedValue(new Blob(['image'], { type: 'image/png' })),
+    loadImage: vi.fn(),
   },
 }))
 
@@ -51,7 +60,20 @@ function resetSession() {
 }
 
 describe('DebugPanel', () => {
-  beforeEach(resetSession)
+  beforeEach(() => {
+    resetSession()
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+  })
+
+  it('renders a download action for generated debug images', async () => {
+    session.sessionId = 'debug-session-1'
+    session.messages = [{ id: 'image:1', kind: 'image', turnId: 'turn-1', sessionId: 'debug-session-1', assetId: 'asset.1', filename: 'generated.png', mimeType: 'image/png' }]
+    render(<DebugPanel agentId="agent-1" token="token" />)
+
+    expect(await screen.findByRole('img', { name: 'generated.png' })).toHaveAttribute('src', 'blob:debug-image')
+    expect(screen.getByRole('button', { name: '下载图片 generated.png' })).toBeInTheDocument()
+    expect(vi.mocked(attachmentService.loadGeneratedImage)).toHaveBeenCalledWith('agent-1', 'debug-session-1', 'asset.1', 'token', 'debug')
+  })
 
   it('uses a text-only conversation/workspace selector and highlights the selected view', async () => {
     const user = userEvent.setup()

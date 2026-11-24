@@ -10,6 +10,7 @@ import type { DebugMessage } from '../debug-types'
 import { useDebugSession } from '../useDebugSession'
 import { useWorkspaceFiles } from '../useWorkspaceFiles'
 import { MarkdownContent } from './MarkdownContent'
+import { GeneratedImage } from './GeneratedImage'
 import { ReasoningMessage } from './ReasoningMessage'
 import { WorkspaceBrowser } from './WorkspaceBrowser'
 
@@ -42,7 +43,7 @@ function GeneratedImageMessage({ message, agentId, token }: { message: Extract<D
     return () => { active = false }
   }, [agentId, message.assetId, message.sessionId, token])
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-  return <div className="ml-6 min-w-0"><div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" />生成图片</div>{url ? <img src={url} alt={message.filename} className="max-h-80 max-w-full rounded-lg border object-contain" /> : <p className="text-xs text-muted-foreground">{failed ? '图片加载失败' : '图片加载中…'}</p>}</div>
+  return <div className="ml-6 min-w-0"><div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" />生成图片</div>{url ? <GeneratedImage src={url} filename={message.filename} onDownload={() => attachmentService.downloadGeneratedImage(agentId!, message.sessionId!, message.assetId, token!, 'debug')} /> : <p className="text-xs text-muted-foreground">{failed ? '图片加载失败' : '图片加载中…'}</p>}</div>
 }
 
 function MessageItem({ message, agentId, token }: { message: DebugMessage; agentId?: string; token: string | null }) {

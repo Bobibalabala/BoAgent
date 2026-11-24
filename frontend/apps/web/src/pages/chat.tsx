@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { attachmentService } from '@/features/agents/attachment-service'
 import { MarkdownContent } from '@/features/agents/components/MarkdownContent'
+import { GeneratedImage } from '@/features/agents/components/GeneratedImage'
 import { WorkspaceBrowser } from '@/features/agents/components/WorkspaceBrowser'
 import { ReasoningMessage } from '@/features/agents/components/ReasoningMessage'
 import type { DebugMessage } from '@/features/agents/debug-types'
@@ -71,7 +72,7 @@ function GeneratedImageBubble({ message, agentId, token }: { message: Extract<De
     return () => { active = false }
   }, [agentId, message.assetId, message.sessionId, token])
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-  return <div className="ml-11 flex min-w-0 max-w-[80%] flex-col gap-1"><div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" />生成图片</div>{url ? <img src={url} alt={message.filename} className="max-h-80 max-w-full rounded-lg border object-contain" /> : <p className="text-xs text-muted-foreground">{failed ? '图片加载失败' : '图片加载中…'}</p>}</div>
+  return <div className="ml-11 flex min-w-0 max-w-[80%] flex-col gap-1"><div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" />生成图片</div>{url ? <GeneratedImage src={url} filename={message.filename} onDownload={() => attachmentService.downloadGeneratedImage(agentId!, message.sessionId!, message.assetId, token!)} /> : <p className="text-xs text-muted-foreground">{failed ? '图片加载失败' : '图片加载中…'}</p>}</div>
 }
 
 function MessageBubble({ message, agentId, token }: { message: DebugMessage; agentId?: string; token: string | null }) {

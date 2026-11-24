@@ -268,6 +268,7 @@ describe('ChatPage', () => {
     expect(await screen.findByText('客服助手')).toBeInTheDocument()
     expect(await screen.findByAltText('generated.png')).toHaveAttribute('src', 'blob:generated-image')
     expect(screen.getByText('生成图片')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '下载图片 generated.png' })).toBeInTheDocument()
     mockPublishedSession.messages = []
     mockPublishedSession.sessionId = null
   })

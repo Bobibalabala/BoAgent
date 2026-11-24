@@ -48,6 +48,14 @@ export const attachmentService = {
     throw new Error(`图片加载失败（${lastStatus}）`)
   },
 
+  async downloadGeneratedImage(agentId: string, sessionId: string, assetId: string, token: string, mode: 'published' | 'debug' = 'published') {
+    const response = await fetch(this.imageAssetContentUrl(agentId, sessionId, assetId, mode), {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!response.ok) throw new Error(`图片下载失败（${response.status}）`)
+    return response.blob()
+  },
+
   async loadImage(agentId: string, sessionId: string, fileId: string, token: string, mode: 'published' | 'debug' = 'published') {
     const response = await fetch(this.imageContentUrl(agentId, sessionId, fileId, mode), {
       headers: { Authorization: `Bearer ${token}` },

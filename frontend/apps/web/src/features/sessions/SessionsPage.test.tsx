@@ -132,6 +132,7 @@ describe('SessionsPage', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
     expect(await screen.findByRole('img', { name: 'generated.png' })).toHaveAttribute('src', 'blob:generated')
+    expect(screen.getByRole('button', { name: '下载图片 generated.png' })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/assets/asset.1/content'), expect.any(Object))
   })
 

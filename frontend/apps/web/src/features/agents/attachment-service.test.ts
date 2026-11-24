@@ -57,6 +57,24 @@ describe('attachmentService', () => {
   })
 
 
+  it('downloads generated asset content with authentication and preserves the Blob', async () => {
+    const blob = new Blob(['image'], { type: 'image/png' })
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(blob, { status: 200 }))
+
+    await expect(attachmentService.downloadGeneratedImage('agent.1', 'session.1', 'asset.1', 'token', 'debug')).resolves.toEqual(blob)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${(await import('@/shared/utils/api')).api.baseURL}/agents/agent.1/sessions/session.1/assets/asset.1/content?mode=debug`,
+      { headers: { Authorization: 'Bearer token' } },
+    )
+  })
+
+  it('rejects failed generated asset downloads', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 403 }))
+
+    await expect(attachmentService.downloadGeneratedImage('agent.1', 'session.1', 'asset.1', 'token')).rejects.toThrow('图片下载失败（403）')
+  })
+
   it('uses an authenticated fetch for private image content', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['image']), { status: 200 }))
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:image') })

@@ -11,7 +11,7 @@
 |------|------|------|------|
 | GET | `/` | 登录用户 | 查询已启用且未软删除模型 |
 | GET | `/admin` | admin | 查询全部未软删除模型及探测摘要 |
-| POST | `/admin` | admin | 创建模型并同步执行文本、视觉探测 |
+| POST | `/admin` | admin | 创建模型并同步执行适用的文本、视觉或生图探测 |
 | POST | `/admin/{model_id}/duplicate` | admin | 复制模型配置，服务端复用加密凭据并重置验证状态 |
 | PATCH | `/admin/{model_id}` | admin | 更新模型；提交新连接配置时重新探测 |
 | POST | `/admin/{model_id}/probe` | admin | 手动同步重新探测 |
@@ -25,12 +25,13 @@
 ```json
 {
   "provider": "openai_compatible",
+  "model_kind": "image_generation",
   "base_url": "https://api.example.com/v1",
-  "model_name": "vision-model-v2",
-  "model_alias": "Vision Model V2",
-  "description": "企业视觉模型",
+  "model_name": "image-model-v1",
+  "model_alias": "Image Model V1",
+  "description": "企业生图模型",
   "api_key": "sk-secret",
-  "tags": ["视觉", "中文"]
+  "tags": ["生图"]
 }
 ```
 
@@ -46,15 +47,16 @@
 
 ## 探测和确认
 
-探测结果中 `supported=true` 表示明确支持，`false` 表示明确不支持，`null` 表示探测异常无法判断。管理员确认只能选择探测明确支持的能力；视觉探测异常不能直接确认。
+探测结果中 `supported=true` 表示明确支持，`false` 表示明确不支持，`null` 表示探测异常无法判断。聊天模型执行文本和视觉探测，`image_generation` 模型执行 OpenAI-compatible `/images/generations` 探测。管理员确认只能选择探测明确支持的能力；视觉或生图探测异常不能直接确认。
 
 ```json
 {
   "operations": [
-    {"name": "chat", "input_modalities": ["text", "image"], "output_modalities": ["text"]}
+    {"name": "image_generation", "input_modalities": ["text"], "output_modalities": ["image"]}
   ],
-  "confirmation_note": "文本和视觉探测通过"
+  "confirmation_note": "生图探测通过"
 }
+```
 ```
 
 普通用户响应只包含 `model_id`、provider、model_name、model_alias、description、tags、confirmed_capabilities 和 enabled，不包含 `base_url`、API Key、探测错误或管理员信息。

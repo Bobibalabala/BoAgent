@@ -39,6 +39,16 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
             'base_url': 'https://example.com/v1',
             'api_key': 'ciphertext',
             'config': {},
+            'roles': {
+                'chat': {
+                    'provider': 'openai_compatible',
+                    'model_name': 'model-a',
+                    'model_kind': 'chat',
+                    'base_url': 'https://example.com/v1',
+                    'api_key': 'ciphertext',
+                    'config': {},
+                },
+            },
         },
         'prompt': {'system': None, 'developer': None},
         'agent_config': {'context': {'history_turns': 10}},
@@ -52,7 +62,51 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
     assert path.parent.is_dir()
 
 
-def test_save_replaces_existing_spec_atomically(tmp_path: Path) -> None:
+def test_published_spec_projects_chat_role_to_primary_model(tmp_path: Path) -> None:
+    snapshot = {
+        'name': 'Assistant',
+        'agent_type': 'react',
+        'model_config': {
+            'models': {
+                'chat': {'model_id': 'model.chat', 'config': {'temperature': 0.5}},
+                'image_generation': {'model_id': 'model.image', 'config': {'size': '1024x1024'}},
+            }
+        },
+        'agent_config': {},
+        'prompt': {},
+    }
+    chat = _model()
+    chat.model_id = 'model.chat'
+    image = ModelORM(
+        model_id='model.image',
+        provider='openai_compatible',
+        model_kind='image_generation',
+        base_url='https://images.example/v1',
+        model_name='image-model',
+        model_alias='Image Model',
+        api_key_ciphertext='image-ciphertext',
+        enabled=1,
+        tags=[],
+        probe_status='succeeded',
+        confirmed_capabilities={'operations': [{'name': 'image_generation'}]},
+        created_at=1,
+        updated_at=1,
+    )
+
+    AgentSpecStorage(tmp_path).save_published(
+        'agent.saved',
+        snapshot,
+        model_roles={'chat': chat, 'image_generation': image},
+    )
+    payload = json.loads(
+        AgentSpecStorage(tmp_path).path_for('agent.saved', 'published').read_text(),
+    )
+
+    assert payload['model']['model_kind'] == 'chat'
+    assert payload['model']['primary_model'] == 'model-a'
+    assert payload['model']['roles']['image_generation']['model_kind'] == 'image_generation'
+
+
     agent = _agent()
     storage = AgentSpecStorage(tmp_path)
     storage.save(agent)
@@ -141,8 +195,7 @@ def test_save_all_rebuilds_published_when_draft_edited(tmp_path: Path) -> None:
     snapshot = {
         'name': 'Assistant',
         'agent_type': 'planning',
-        'model_id': None,
-        'model_config': {},
+        'model_config': {'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
         'prompt': {'system': None, 'developer': None},
         'agent_config': {},
         'tools': [],
@@ -178,7 +231,6 @@ def test_save_all_skips_published_when_pointer_missing(tmp_path: Path) -> None:
 
 def _model() -> ModelORM:
     return ModelORM(
-        model_id='model.saved',
         provider='openai_compatible',
         model_kind='chat',
         base_url='https://example.com/v1',
@@ -203,8 +255,7 @@ def _agent() -> AgentORM:
         status='draft',
         enabled=1,
         agent_type='planning',
-        model_id=None,
-        model_config={},
+        model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
         agent_config={},
         prompt={'system': None, 'developer': None},
         tool_ids=None,

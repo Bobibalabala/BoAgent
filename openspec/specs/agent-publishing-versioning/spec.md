@@ -97,19 +97,23 @@ The system SHALL expose authenticated version-list and version-detail operations
 - **THEN** the system creates a new version greater than all prior versions, preserves all prior release notes, and does not overwrite the historical records
 
 ### Requirement: Agent publishing APIs must enforce authorization and validation
-The system SHALL enforce existing Agent ownership/admin visibility for publish, version list/detail, and rollback. Publishing SHALL validate required Route A configuration and the referenced model's existence, enabled state, chat capability, `agent_config.context.history_turns` range, and `release_note` length before creating a usable published version. API responses and errors SHALL not expose credentials or raw secret-bearing model configuration.
+The system SHALL enforce existing Agent ownership/admin visibility for publication and SHALL validate the required chat model, Agent configuration, and release note before creating a usable published version. When an Agent contains an `image_generation` model role, publication SHALL additionally validate that the referenced model exists, is enabled, is not deleted, has a successful confirmed `image_generation` capability, and has a compatible provider configuration. Publication SHALL not expose credentials or raw secret-bearing configuration.
 
-#### Scenario: Non-owner cannot publish or inspect versions
-- **WHEN** a non-admin user requests publication or version data for an Agent they do not own
-- **THEN** the operation follows existing not-found/authorization behavior and returns no Agent configuration
+#### Scenario: Publish without image generation
+- **WHEN** an authorized owner publishes an Agent with a valid chat model and no image-generation role
+- **THEN** publication succeeds with the legacy chat behavior
 
-#### Scenario: Reject invalid publication configuration
-- **WHEN** an Agent lacks a supported chat model, has invalid Agent configuration, or has an overlong release note
-- **THEN** publication returns structured validation errors and does not change `published_version` or the effective published spec
+#### Scenario: Publish with verified image generation
+- **WHEN** an authorized owner publishes an Agent whose image-generation model is enabled and confirmed
+- **THEN** publication succeeds and freezes the role reference and safe options in the immutable snapshot
 
-#### Scenario: Administrator manages another user's versions
-- **WHEN** an administrator publishes, lists, reads, or rolls back a non-deleted Agent owned by another user
-- **THEN** the operation is allowed subject to the same publication validation, draft-state, release-note, and version ownership checks
+#### Scenario: Reject unavailable image-generation model
+- **WHEN** the image-generation model is missing, disabled, deleted, or lacks confirmed capability
+- **THEN** publication fails before switching the current version
+
+#### Scenario: Keep credentials out of snapshot
+- **WHEN** publication materializes a role-based model snapshot
+- **THEN** the snapshot contains references and safe configuration only, never plaintext API keys
 
 ### Requirement: Agent API documentation must describe publishing and versions
 The system SHALL document the `boagent_agent_published` schema, `published_version` reference, publish/version/rollback request and response bodies, validation errors, and the distinct meanings of Agent status and enable state in `docs/modules/agents/tables.md` and `docs/modules/agents/api.md`.

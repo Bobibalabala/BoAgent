@@ -37,7 +37,7 @@ def _agent(
         status=status,
         enabled=enabled,
         agent_type='react',
-        model_config={},
+        model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
         agent_config={},
         prompt={'system': None, 'developer': None},
         published_version=published_version,

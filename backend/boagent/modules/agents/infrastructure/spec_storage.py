@@ -8,7 +8,11 @@ from typing import Any
 
 from boagent.core.config.settings import settings
 from boagent.modules.agents.domain.config import normalize_agent_config
+from boagent.modules.agents.domain.model_roles import normalize_model_roles
 from boagent.modules.agents.domain.mcp import agent_mcp_bindings
+from boagent.modules.agents.infrastructure.model_spec import build_role_payloads
+from boagent.modules.agents.infrastructure.model_spec import primary_model_payload
+from boagent.modules.agents.infrastructure.model_spec import snapshot_role_payloads
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.models.infrastructure.orm import ModelORM
 
@@ -36,11 +40,19 @@ class AgentSpecStorage:
         tools: list[dict[str, Any]] | None = None,
         mcps: list[dict[str, Any]] | None = None,
         skills: list[dict[str, Any]] | None = None,
+        model_roles: dict[str, ModelORM] | None = None,
     ) -> None:
         """以原子方式保存 Agent 当前草稿运行时配置。"""
         self.save_payload(
             agent.agent_id,
-            self._payload(agent, model, tools=tools, mcps=mcps, skills=skills),
+            self._payload(
+                agent,
+                model,
+                tools=tools,
+                mcps=mcps,
+                skills=skills,
+                model_roles=model_roles,
+            ),
             version='draft',
         )
 
@@ -49,11 +61,12 @@ class AgentSpecStorage:
         agent_id: str,
         snapshot: dict[str, Any],
         model: ModelORM | None = None,
+        model_roles: dict[str, ModelORM] | None = None,
     ) -> None:
         """根据发布快照保存 Agent 发布运行时配置。"""
         self.save_payload(
             agent_id,
-            self._payload_from_snapshot(agent_id, snapshot, model),
+            self._payload_from_snapshot(agent_id, snapshot, model, model_roles),
             version='published',
         )
 
@@ -121,19 +134,32 @@ class AgentSpecStorage:
         mcp_snapshots = mcp_snapshots_by_agent or {}
         skill_snapshots = skills_by_agent or {}
         for agent in agents:
+            role_models = {
+                role: model_by_id[role_config['model_id']]
+                for role, role_config in normalize_model_roles(agent.model_config).items()
+                if role_config['model_id'] in model_by_id
+            }
             self.save(
                 agent,
-                model_by_id.get(agent.model_id),
+                None,
                 tools=tool_snapshots.get(agent.agent_id, []),
                 mcps=mcp_snapshots.get(agent.agent_id, []),
                 skills=skill_snapshots.get(agent.agent_id, []),
+                model_roles=role_models,
             )
             version_snapshot = versions.get(agent.published_version or '')
             if version_snapshot is not None:
                 self.save_published(
                     agent.agent_id,
                     version_snapshot,
-                    model_by_id.get(version_snapshot.get('model_id')),
+                    None,
+                    {
+                        role: model_by_id[role_config['model_id']]
+                        for role, role_config in normalize_model_roles(
+                            version_snapshot.get('model_config') or {},
+                        ).items()
+                        if role_config['model_id'] in model_by_id
+                    },
                 )
 
     def delete_all(self) -> None:
@@ -150,11 +176,19 @@ class AgentSpecStorage:
         agent_id: str,
         snapshot: dict[str, Any],
         model: ModelORM | None = None,
+        model_roles: dict[str, ModelORM] | None = None,
     ) -> dict[str, Any]:
         agent_type = str(snapshot.get('agent_type') or '').strip()
         if not agent_type:
             raise ValueError('agent_type is required')
         prompt = snapshot.get('prompt') or {'system': None, 'developer': None}
+        role_payloads = snapshot_role_payloads(
+            snapshot,
+            model_roles or ({'chat': model} if model else {}),
+        )
+        model_payload = primary_model_payload(role_payloads)
+        if role_payloads:
+            model_payload['roles'] = role_payloads
         return {
             'agent_info': {
                 'agent_id': agent_id,
@@ -162,14 +196,7 @@ class AgentSpecStorage:
                 'version': 'published',
                 'agent_type': agent_type,
             },
-            'model': {
-                'primary_model': model.model_name if model else None,
-                'provider': model.provider if model else None,
-                'model_kind': model.model_kind if model else None,
-                'base_url': model.base_url if model else None,
-                'api_key': model.api_key_ciphertext if model else None,
-                'config': snapshot.get('model_config') or {},
-            },
+            'model': model_payload,
             'prompt': {
                 'system': prompt.get('system'),
                 'developer': prompt.get('developer'),
@@ -193,7 +220,6 @@ class AgentSpecStorage:
             'name': agent.name,
             'description': agent.description,
             'agent_type': agent.agent_type,
-            'model_id': agent.model_id,
             'model_config': dict(agent.model_config or {}),
             'agent_config': normalize_agent_config(agent.agent_config),
             'prompt': dict(agent.prompt or {'system': None, 'developer': None}),
@@ -221,18 +247,18 @@ class AgentSpecStorage:
         tools: list[dict[str, Any]] | None = None,
         mcps: list[dict[str, Any]] | None = None,
         skills: list[dict[str, Any]] | None = None,
+        model_roles: dict[str, ModelORM] | None = None,
     ) -> dict[str, Any]:
         agent_type = (agent.agent_type or '').strip()
         if not agent_type:
             raise ValueError('agent_type is required')
-        model_payload = {
-            'primary_model': model.model_name if model else None,
-            'provider': model.provider if model else None,
-            'model_kind': model.model_kind if model else None,
-            'base_url': model.base_url if model else None,
-            'api_key': model.api_key_ciphertext if model else None,
-            'config': agent.model_config or {},
-        }
+        role_payloads = build_role_payloads(
+            agent,
+            model_roles or ({'chat': model} if model else {}),
+        )
+        model_payload = primary_model_payload(role_payloads)
+        if role_payloads:
+            model_payload['roles'] = role_payloads
         prompt = agent.prompt or {'system': None, 'developer': None}
         return {
             'agent_info': {

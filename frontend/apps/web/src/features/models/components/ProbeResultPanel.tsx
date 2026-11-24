@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, Eye, MessageSquareText } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Eye, Image, MessageSquareText } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 
@@ -9,8 +9,8 @@ interface ProbeResultPanelProps {
 }
 
 function ProbeRow({ icon, label, item }: { icon: React.ReactNode; label: string; item: ProbeItem }) {
-  const tone = item.status === 'supported' ? 'success' : item.status === 'unsupported' ? 'warning' : 'danger'
-  const labelText = item.status === 'supported' ? '支持' : item.status === 'unsupported' ? '不支持' : '探测异常'
+  const tone = item.status === 'supported' ? 'success' : item.status === 'unsupported' ? 'warning' : item.status === 'skipped' ? 'neutral' : 'danger'
+  const labelText = item.status === 'supported' ? '支持' : item.status === 'unsupported' ? '不支持' : item.status === 'skipped' ? '未探测' : '探测异常'
 
   return (
     <div className="flex items-start justify-between gap-4 rounded-md border p-3">
@@ -40,6 +40,7 @@ export function ProbeResultPanel({ result }: ProbeResultPanelProps) {
     <div className="space-y-2">
       <ProbeRow icon={<MessageSquareText className="h-4 w-4" />} label="文本响应" item={result.text} />
       <ProbeRow icon={<Eye className="h-4 w-4" />} label="图片理解" item={result.vision} />
+      {result.image_generation && <ProbeRow icon={<Image className="h-4 w-4" />} label="图片生成" item={result.image_generation} />}
       {result.text.supported && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />

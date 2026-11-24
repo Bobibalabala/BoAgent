@@ -56,7 +56,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function restoreDebugMessages(turns: unknown): DebugMessage[] {
+function imageBlocks(value: unknown): Array<Record<string, unknown>> {
+  let parsed = value
+  if (typeof parsed === 'string') {
+    try { parsed = JSON.parse(parsed) } catch { return [] }
+  }
+  const values = Array.isArray(parsed) ? parsed : [parsed]
+  return values.filter((item): item is Record<string, unknown> => isRecord(item) && item.type === 'image' && typeof item.asset_id === 'string')
+}
+
+function restoreDebugMessages(turns: unknown, sessionId: string): DebugMessage[] {
   if (!Array.isArray(turns)) return []
   const messages: DebugMessage[] = []
   for (const value of turns) {
@@ -73,6 +82,18 @@ function restoreDebugMessages(turns: unknown): DebugMessage[] {
     const answer = isRecord(value.answer) && Array.isArray(value.answer.blocks) ? value.answer.blocks : []
     const answerText = answer.flatMap((block: unknown) => isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? [block.text] : []).join('')
     if (answerText) messages.push({ id: `assistant:${turnId}`, kind: 'assistant', turnId, content: answerText, status: 'completed' })
+    answer.forEach((block: unknown, blockIndex: number) => {
+      if (!isRecord(block) || block.type !== 'image' || typeof block.asset_id !== 'string') return
+      messages.push({
+        id: `image:${turnId}:${block.asset_id}:${blockIndex}`,
+        kind: 'image',
+        turnId,
+        sessionId,
+        assetId: block.asset_id,
+        filename: typeof block.filename === 'string' ? block.filename : 'generated.png',
+        mimeType: typeof block.mime_type === 'string' ? block.mime_type : 'image/png',
+      })
+    })
   }
   return messages
 }
@@ -151,6 +172,20 @@ export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): D
       break
     }
     case 'message.completed': {
+      const blocks = Array.isArray(data.blocks) ? data.blocks : []
+      blocks.forEach((block: unknown, blockIndex: number) => {
+        if (!isRecord(block) || block.type !== 'image' || typeof block.asset_id !== 'string') return
+        if (messages.some((message) => message.kind === 'image' && message.assetId === block.asset_id && message.turnId === turnId)) return
+        messages = insertMessageAtEnd(messages, {
+          id: `image:${turnId}:${block.asset_id}:${blockIndex}`,
+          kind: 'image',
+          turnId,
+          sessionId: event.session_id,
+          assetId: block.asset_id,
+          filename: typeof block.filename === 'string' ? block.filename : 'generated.png',
+          mimeType: typeof block.mime_type === 'string' ? block.mime_type : 'image/png',
+        })
+      })
       const existing = messages.find((message) => message.id === assistantId)
       const content = existing?.kind === 'assistant' ? existing.content : textValue(data.content)
       if (!content) break
@@ -213,8 +248,21 @@ export function applyDebugEvent(state: DebugState, event: DebugEventEnvelope): D
       const callId = typeof rawCallId === 'string' && rawCallId ? rawCallId : undefined
       if (!callId) break
       const name = typeof data.name === 'string' ? data.name : toolMessage?.name ?? undefined
-      const content = textValue(toolMessage?.content ?? data.content ?? data.output)
+      const contentValue = toolMessage?.content ?? data.content ?? data.output
+      const content = textValue(contentValue)
       const status = data.status === 'failed' ? 'failed' : 'completed'
+      imageBlocks(contentValue).forEach((block, blockIndex) => {
+        if (messages.some((message) => message.kind === 'image' && message.assetId === block.asset_id && message.turnId === turnId)) return
+        messages = insertMessageAtEnd(messages, {
+          id: `image:${turnId}:${block.asset_id}:${blockIndex}`,
+          kind: 'image',
+          turnId,
+          sessionId: event.session_id,
+          assetId: String(block.asset_id),
+          filename: typeof block.filename === 'string' ? block.filename : 'generated.png',
+          mimeType: typeof block.mime_type === 'string' ? block.mime_type : 'image/png',
+        })
+      })
       const existing = findToolCard(messages, turnId, callId)
       if (existing?.kind === 'tool-call') {
         messages = replaceMessage(messages, existing.id, (message) => message.kind === 'tool-call' ? {
@@ -283,7 +331,7 @@ export function useDebugSession(agentId: string | undefined, token: string | nul
       if (!response.ok) throw new Error('调试历史不可用')
       const envelope: unknown = await response.json()
       if (!isRecord(envelope) || !isRecord(envelope.data) || typeof envelope.data.session_id !== 'string') throw new Error('调试历史响应无效')
-      if (active) dispatch({ type: 'restore', sessionId: envelope.data.session_id, messages: restoreDebugMessages(envelope.data.turns) })
+      if (active) dispatch({ type: 'restore', sessionId: envelope.data.session_id, messages: restoreDebugMessages(envelope.data.turns, envelope.data.session_id) })
     }).catch(() => {
       if (active) sessionStorage.removeItem(key)
     })

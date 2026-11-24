@@ -1,5 +1,7 @@
 """Execution 运行时装配对象。"""
 
+from collections.abc import Awaitable
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,9 +23,12 @@ class AgentAssembly:
     runtime: AgentRuntime
     mcp_runtimes: tuple[MCPRuntime, ...] = ()
     workspace: WorkspaceRuntime | None = None
+    close_callbacks: tuple[Callable[[], Awaitable[None]], ...] = ()
 
     async def aclose(self) -> None:
-        """释放本次装配创建的 MCP 连接。"""
+        """释放本次装配创建的外部资源。"""
+        for callback in reversed(self.close_callbacks):
+            await callback()
         for runtime in reversed(self.mcp_runtimes):
             await runtime.aclose()
 

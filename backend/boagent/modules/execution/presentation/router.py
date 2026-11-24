@@ -1,6 +1,7 @@
 """Agent turn SSE 路由。"""
 
 import asyncio
+import json
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -28,6 +29,7 @@ from boagent.modules.agents.application.service import AgentService
 from boagent.modules.agents.presentation.deps import get_agent_service
 from boagent.modules.execution.application.debug_session_service import DebugSessionService
 from boagent.modules.execution.application.turn_service import TurnService
+from boagent.modules.execution.application.image_generation import ImageGenerationContext
 from boagent.modules.execution.infrastructure.spec_paths import AgentSpecPaths
 from boagent.modules.execution.presentation.deps import get_turn_service
 from boagent.modules.execution.presentation.schemas import TurnEventEnvelope
@@ -43,6 +45,31 @@ from boagent.modules.shared import PublicSessionsCapability
 from boagent.modules.sessions.domain.errors import TURN_EXECUTION_FAILED
 from boagent.modules.sessions.domain.errors import error_message
 from boagent.modules.users.presentation.deps import get_current_user
+
+def _safe_image_blocks(value: Any) -> list[dict[str, str]]:
+    """从工具结果中提取平台安全的 image block。"""
+    parsed = value
+    if isinstance(parsed, str):
+        try:
+            parsed = json.loads(parsed)
+        except json.JSONDecodeError:
+            return []
+    values = parsed if isinstance(parsed, list) else [parsed]
+    blocks: list[dict[str, str]] = []
+    for item in values:
+        if not isinstance(item, Mapping) or item.get('type') != 'image':
+            continue
+        asset_id = item.get('asset_id')
+        if not isinstance(asset_id, str) or not asset_id:
+            continue
+        blocks.append({
+            'type': 'image',
+            'asset_id': asset_id,
+            'filename': str(item.get('filename') or 'generated.png'),
+            'mime_type': str(item.get('mime_type') or 'image/png'),
+        })
+    return blocks
+
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1/agents', tags=['agent-execution'])
@@ -455,6 +482,11 @@ def _stream_response(
         tool_calls: dict[str, dict[str, Any]] = {}
         message_texts: dict[str, str] = {}
         final_usage: dict[str, Any] | None = None
+        assets: list[dict[str, Any]] = []
+        image_blocks: list[dict[str, Any]] = []
+
+        def register_asset(asset: dict[str, Any]) -> None:
+            assets.append(asset)
 
         def encode(kind: str, payload: dict[str, Any]) -> str:
             nonlocal seq
@@ -474,11 +506,36 @@ def _stream_response(
 
         assembly = None
         try:
-            assembly = (
-                await turn_service.aassemble(spec, workspace=workspace)
-                if workspace is not None
-                else await turn_service.aassemble(spec)
+            image_context_factory = getattr(turn_service, 'image_generation_context', None)
+            image_context = (
+                image_context_factory(
+                    owner_id=user_id,
+                    agent_id=agent_id,
+                    register_asset=register_asset,
+                )
+                if image_context_factory is not None
+                else None
             )
+            try:
+                if workspace is not None:
+                    assembly = await turn_service.aassemble(
+                        spec,
+                        workspace=workspace,
+                        image_generation_context=image_context,
+                    )
+                else:
+                    assembly = await turn_service.aassemble(
+                        spec,
+                        image_generation_context=image_context,
+                    )
+            except TypeError as exc:
+                if 'image_generation_context' not in str(exc):
+                    raise
+                assembly = (
+                    await turn_service.aassemble(spec, workspace=workspace)
+                    if workspace is not None
+                    else await turn_service.aassemble(spec)
+                )
             yield encode(
                 'turn.started',
                 {
@@ -587,6 +644,10 @@ def _stream_response(
                         call['name'] = tool_payload['name']
                     call['result'] = tool_payload.get('content')
                     call['status'] = tool_payload.get('status', 'completed')
+                    content = tool_payload.get('content')
+                    for image_block in _safe_image_blocks(content):
+                        if not any(item.get('asset_id') == image_block['asset_id'] for item in image_blocks):
+                            image_blocks.append(image_block)
                     yield encode('tool.message', tool_payload)
                 elif runtime_event.kind == 'tool.call.started':
                     tool_call_id = payload.get('tool_call_id')
@@ -612,7 +673,10 @@ def _stream_response(
                 else:
                     yield encode(runtime_event.kind, payload)
             answer = {
-                'blocks': [{'type': 'text', 'text': answer_text}],
+                'blocks': [
+                    {'type': 'text', 'text': answer_text},
+                    *image_blocks,
+                ],
                 'tool_calls': list(tool_calls.values()),
             }
             for completed_message_id, completed_content in message_texts.items():
@@ -670,6 +734,7 @@ def _stream_response(
                     turn.turn_id,
                     status='completed',
                     answer=answer,
+                    assets=assets,
                     usage=final_usage,
                 )
                 await PublicSessionsCapability.finalize_staged_turn(
@@ -685,6 +750,7 @@ def _stream_response(
                     turn.turn_id,
                     status='completed',
                     answer=answer,
+                    assets=assets,
                 )
             yield encode('turn.completed', {'status': 'completed', 'finish_reason': 'stop'})
         except asyncio.CancelledError:

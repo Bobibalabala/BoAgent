@@ -8,7 +8,7 @@
 |------|------|------|------|
 | `model_id` | VARCHAR(32) | PK | 服务端使用 `new_id('model')` 生成 |
 | `provider` | VARCHAR(50) | NOT NULL | `openai`、`openai_compatible`、`anthropic`、`ollama` 或 `custom` |
-| `model_kind` | VARCHAR(20) | NOT NULL DEFAULT `chat` | `chat` 或 `embedding` |
+| `model_kind` | VARCHAR(20) | NOT NULL DEFAULT `chat` | `chat`、`embedding` 或 `image_generation` |
 | `base_url` | VARCHAR(1024) | NOT NULL | 模型服务地址 |
 | `model_name` | VARCHAR(255) | NOT NULL | 请求时使用的真实模型名称 |
 | `model_alias` | VARCHAR(100) | NOT NULL | 前端展示名称 |
@@ -17,7 +17,7 @@
 | `enabled` | SMALLINT | NOT NULL DEFAULT 0 | 是否对普通用户开放 |
 | `tags` | JSON | NOT NULL | 字符串数组 |
 | `probe_status` | VARCHAR(20) | NOT NULL DEFAULT `unknown` | `unknown`、`running`、`succeeded`、`partial`、`failed` |
-| `probe_result` | JSON | NULL | 最近一次文本/视觉探测结果 |
+| `probe_result` | JSON | NULL | 最近一次文本、视觉或生图探测结果 |
 | `confirmed_capabilities` | JSON | NOT NULL | 管理员确认的最终能力及确认信息 |
 | `last_probe_at` | BIGINT | NULL | 最近探测时间，Unix 毫秒 |
 | `last_probe_error` | VARCHAR(1000) | NULL | 脱敏错误摘要 |
@@ -35,7 +35,8 @@
 ```json
 {
   "text": {"status": "supported", "supported": true, "latency_ms": 420, "error": null},
-  "vision": {"status": "unsupported", "supported": false, "latency_ms": 300, "error": "image input is not supported"}
+  "vision": {"status": "unsupported", "supported": false, "latency_ms": 300, "error": "image input is not supported"},
+  "image_generation": {"status": "supported", "supported": true, "latency_ms": 1200, "error": null}
 }
 ```
 
@@ -44,7 +45,7 @@
 ```json
 {
   "operations": [
-    {"name": "chat", "input_modalities": ["text"], "output_modalities": ["text"]}
+    {"name": "image_generation", "input_modalities": ["text"], "output_modalities": ["image"]}
   ],
   "confirmed_by": "user.admin001",
   "confirmed_at": 1780000000000,

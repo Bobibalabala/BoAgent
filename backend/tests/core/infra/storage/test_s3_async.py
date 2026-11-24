@@ -156,8 +156,7 @@ class TestS3ClientAsync:
             ]
         }
 
-        result = await client.alist(prefix="async/")
-
+        result = await client.alist_objects(prefix="async/")
         assert len(result) == 1
         assert result[0]['key'] == 'async1.txt'
         assert result[0]['size'] == 500
@@ -167,8 +166,7 @@ class TestS3ClientAsync:
         mock_aioboto3_session.head_bucket.return_value = {}
         mock_aioboto3_session.list_objects_v2.return_value = {}
 
-        result = await client.alist()
-
+        result = await client.alist_objects()
         assert result == []
 
     async def test_key_normalization_on_aput(self, client, mock_aioboto3_session):

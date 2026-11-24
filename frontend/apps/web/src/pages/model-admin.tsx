@@ -1,4 +1,4 @@
-import { Copy, Eye, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Copy, Eye, Image, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -12,6 +12,10 @@ import { modelService } from '@/features/models/services'
 import { useModelStore } from '@/features/models/stores'
 import type { AdminModel, CapabilityOperation, ModelFormValues } from '@/features/models/types'
 import { useAuthStore } from '@/shared/stores/auth'
+
+function hasImageGeneration(model: AdminModel) {
+  return model.confirmed_capabilities.operations.some((item) => item.name === 'image_generation')
+}
 
 export function ModelAdminPage() {
   const token = useAuthStore((state) => state.accessToken)
@@ -29,6 +33,7 @@ export function ModelAdminPage() {
   const [probeModel, setProbeModel] = useState<AdminModel | null>(null)
   const [canUseText, setCanUseText] = useState(false)
   const [canUseVision, setCanUseVision] = useState(false)
+  const [canGenerateImage, setCanGenerateImage] = useState(false)
   const [probingId, setProbingId] = useState<string | null>(null)
 
   useEffect(() => { if (token) void fetchModels(token) }, [fetchModels, filters.keyword, token])
@@ -69,6 +74,7 @@ export function ModelAdminPage() {
     setCapabilityModel(model)
     setCanUseText(model.confirmed_capabilities.operations.some((item) => item.name === 'chat' && item.input_modalities.includes('text')))
     setCanUseVision(model.confirmed_capabilities.operations.some((item) => item.name === 'chat' && item.input_modalities.includes('image')))
+    setCanGenerateImage(model.confirmed_capabilities.operations.some((item) => item.name === 'image_generation'))
   }
 
   async function handleSaveCapabilities() {
@@ -79,6 +85,13 @@ export function ModelAdminPage() {
         name: 'chat',
         input_modalities: canUseVision ? ['text', 'image'] : ['text'],
         output_modalities: ['text'],
+      })
+    }
+    if (canGenerateImage) {
+      operations.push({
+        name: 'image_generation',
+        input_modalities: ['text'],
+        output_modalities: ['image'],
       })
     }
     setIsSubmitting(true); setActionError(null)
@@ -106,14 +119,14 @@ export function ModelAdminPage() {
       <ModelFilters filters={filters} onChange={setFilters} />
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full min-w-[760px] text-sm"><thead className="bg-muted/50 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3">模型</th><th className="px-4 py-3">供应商</th><th className="px-4 py-3">能力</th><th className="px-4 py-3">开放</th><th className="px-4 py-3 text-right">操作</th></tr></thead><tbody>
-          {models.map((model) => <tr key={model.model_id} className="border-t hover:bg-muted/30"><td className="px-4 py-3"><p className="font-medium">{model.model_alias}</p><p className="text-xs text-muted-foreground">{model.model_name}</p></td><td className="px-4 py-3"><Badge>{model.provider}</Badge></td><td className="px-4 py-3">{model.confirmed_capabilities.operations.some((item) => item.input_modalities.includes('image')) ? <Badge tone="success"><Eye className="mr-1 h-3 w-3" />视觉</Badge> : <Badge>文本</Badge>}</td><td className="px-4 py-3"><Switch checked={model.enabled} aria-label={`启用 ${model.model_alias}`} onCheckedChange={(checked) => void handleToggle(model, checked)} /></td><td className="px-4 py-3"><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" title="复制" aria-label={`复制 ${model.model_alias}`} onClick={() => setDuplicating(model)}><Copy /></Button><Button size="icon" variant="ghost" title="编辑" aria-label={`编辑 ${model.model_alias}`} onClick={() => setEditing(model)}><Pencil /></Button><Button size="icon" variant="ghost" title="重新探测" aria-label={`重新探测 ${model.model_alias}`} disabled={probingId === model.model_id} onClick={() => void handleProbe(model)}>{probingId === model.model_id ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button><Button size="sm" variant="outline" onClick={() => void handleEditCapabilities(model)}>编辑能力</Button><Button size="icon" variant="ghost" title="归档" onClick={() => void handleDelete(model)}><Trash2 /></Button></div></td></tr>)}
+          {models.map((model) => <tr key={model.model_id} className="border-t hover:bg-muted/30"><td className="px-4 py-3"><p className="font-medium">{model.model_alias}</p><p className="text-xs text-muted-foreground">{model.model_name}</p></td><td className="px-4 py-3"><Badge>{model.provider}</Badge></td><td className="px-4 py-3">{model.confirmed_capabilities.operations.some((item) => item.input_modalities.includes('image')) ? <Badge tone="success"><Eye className="mr-1 h-3 w-3" />视觉</Badge> : <Badge>文本</Badge>}{hasImageGeneration(model) && <Badge tone="success"><Image className="mr-1 h-3 w-3" />生图</Badge>}</td><td className="px-4 py-3"><Switch checked={model.enabled} aria-label={`启用 ${model.model_alias}`} onCheckedChange={(checked) => void handleToggle(model, checked)} /></td><td className="px-4 py-3"><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" title="复制" aria-label={`复制 ${model.model_alias}`} onClick={() => setDuplicating(model)}><Copy /></Button><Button size="icon" variant="ghost" title="编辑" aria-label={`编辑 ${model.model_alias}`} onClick={() => setEditing(model)}><Pencil /></Button><Button size="icon" variant="ghost" title="重新探测" aria-label={`重新探测 ${model.model_alias}`} disabled={probingId === model.model_id} onClick={() => void handleProbe(model)}>{probingId === model.model_id ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button><Button size="sm" variant="outline" onClick={() => void handleEditCapabilities(model)}>编辑能力</Button><Button size="icon" variant="ghost" title="归档" onClick={() => void handleDelete(model)}><Trash2 /></Button></div></td></tr>)}
           {!models.length && !isLoading && <tr><td colSpan={5} className="px-4 py-12 text-center text-muted-foreground">尚未登记模型</td></tr>}
         </tbody></table>
       </div>
-      <Dialog open={editing !== undefined} onOpenChange={(open) => { if (!open) setEditing(undefined) }}><DialogContent><DialogHeader><DialogTitle>{editing ? '编辑模型' : '添加模型'}</DialogTitle><DialogDescription>保存模型信息后，可从列表中手动探测文本和视觉能力。</DialogDescription></DialogHeader>{actionError && <p role="alert" className="mb-3 text-sm text-destructive">{actionError}</p>}<ModelForm model={editing ?? undefined} isSubmitting={isSubmitting} onSubmit={handleSave} onEnabledChange={editing ? (enabled) => handleToggle(editing, enabled) : undefined} onCancel={() => setEditing(undefined)} />{editing && <div className="mt-5 border-t pt-5"><ProbeResultPanel result={editing.probe_result} /></div>}</DialogContent></Dialog>
+      <Dialog open={editing !== undefined} onOpenChange={(open) => { if (!open) setEditing(undefined) }}><DialogContent><DialogHeader><DialogTitle>{editing ? '编辑模型' : '添加模型'}</DialogTitle><DialogDescription>保存模型信息后，可从列表中手动探测文本、视觉和图片生成能力。</DialogDescription></DialogHeader>{actionError && <p role="alert" className="mb-3 text-sm text-destructive">{actionError}</p>}<ModelForm model={editing ?? undefined} isSubmitting={isSubmitting} onSubmit={handleSave} onEnabledChange={editing ? (enabled) => handleToggle(editing, enabled) : undefined} onCancel={() => setEditing(undefined)} />{editing && <div className="mt-5 border-t pt-5"><ProbeResultPanel result={editing.probe_result} /></div>}</DialogContent></Dialog>
       <Dialog open={duplicating !== null} onOpenChange={(open) => { if (!open) { setDuplicating(null); setActionError(null) } }}><DialogContent><DialogHeader><DialogTitle>复制模型</DialogTitle><DialogDescription>已填入原模型配置，只需修改模型名称。新副本默认禁用，需重新探测并确认能力。</DialogDescription></DialogHeader>{actionError && <p role="alert" className="mb-3 text-sm text-destructive">{actionError}</p>}{duplicating && <ModelForm key={duplicating.model_id} initialValues={{ provider: duplicating.provider as ModelFormValues['provider'], model_kind: duplicating.model_kind as ModelFormValues['model_kind'], base_url: duplicating.base_url, model_name: `${duplicating.model_name}-copy`, model_alias: `${duplicating.model_alias} 副本`, description: duplicating.description ?? '', tags: duplicating.tags, api_key: '' }} mode="duplicate" isSubmitting={isSubmitting} onSubmit={handleDuplicate} onCancel={() => setDuplicating(null)} />}</DialogContent></Dialog>
-      <Dialog open={capabilityModel !== null} onOpenChange={(open) => { if (!open) setCapabilityModel(null) }}><DialogContent><DialogHeader><DialogTitle>编辑能力</DialogTitle><DialogDescription>手动设置后，下一次探测成功会用最新探测结果覆盖这些设置。</DialogDescription></DialogHeader><div className="space-y-3"><label className="flex items-center justify-between rounded-md border p-3 text-sm"><span><span className="block font-medium">文本对话</span><span className="text-xs text-muted-foreground">支持文本输入和文本输出</span></span><Switch checked={canUseText} onCheckedChange={setCanUseText} /></label><label className="flex items-center justify-between rounded-md border p-3 text-sm"><span><span className="block font-medium">视觉理解</span><span className="text-xs text-muted-foreground">支持图片输入和文本输出</span></span><Switch checked={canUseVision} disabled={!canUseText} onCheckedChange={setCanUseVision} /></label></div><div className="mt-5 flex justify-end gap-2"><Button variant="ghost" onClick={() => setCapabilityModel(null)}>取消</Button><Button disabled={isSubmitting} onClick={() => void handleSaveCapabilities()}>保存能力</Button></div></DialogContent></Dialog>
-      <Dialog open={probeModel !== null} onOpenChange={(open) => { if (!open) setProbeModel(null) }}><DialogContent><DialogHeader><DialogTitle>探测结果</DialogTitle><DialogDescription>{probeModel?.model_alias} 的最新文本与视觉能力探测结果</DialogDescription></DialogHeader><ProbeResultPanel result={probeModel?.probe_result ?? null} /></DialogContent></Dialog>
+      <Dialog open={capabilityModel !== null} onOpenChange={(open) => { if (!open) setCapabilityModel(null) }}><DialogContent><DialogHeader><DialogTitle>编辑能力</DialogTitle><DialogDescription>手动设置后，下一次探测成功会用最新探测结果覆盖这些设置。</DialogDescription></DialogHeader><div className="space-y-3"><label className="flex items-center justify-between rounded-md border p-3 text-sm"><span><span className="block font-medium">文本对话</span><span className="text-xs text-muted-foreground">支持文本输入和文本输出</span></span><Switch checked={canUseText} onCheckedChange={setCanUseText} /></label><label className="flex items-center justify-between rounded-md border p-3 text-sm"><span><span className="block font-medium">视觉理解</span><span className="text-xs text-muted-foreground">支持图片输入和文本输出</span></span><Switch checked={canUseVision} disabled={!canUseText} onCheckedChange={setCanUseVision} /></label><label className="flex items-center justify-between rounded-md border p-3 text-sm"><span><span className="block font-medium">图片生成</span><span className="text-xs text-muted-foreground">支持文本输入和图片输出</span></span><Switch checked={canGenerateImage} onCheckedChange={setCanGenerateImage} /></label></div><div className="mt-5 flex justify-end gap-2"><Button variant="ghost" onClick={() => setCapabilityModel(null)}>取消</Button><Button disabled={isSubmitting} onClick={() => void handleSaveCapabilities()}>保存能力</Button></div></DialogContent></Dialog>
+      <Dialog open={probeModel !== null} onOpenChange={(open) => { if (!open) setProbeModel(null) }}><DialogContent><DialogHeader><DialogTitle>探测结果</DialogTitle><DialogDescription>{probeModel?.model_alias} 的最新文本、视觉和图片生成能力探测结果</DialogDescription></DialogHeader><ProbeResultPanel result={probeModel?.probe_result ?? null} /></DialogContent></Dialog>
     </section>
   )
 }

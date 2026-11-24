@@ -11,6 +11,7 @@ from boagent.core.aicore.message import AIMessage
 from boagent.core.aicore.message import HumanMessage
 from boagent.core.aicore.message import SystemMessage
 from boagent.modules.execution.application.assembler import AgentAssembler
+from boagent.modules.execution.application.assembler import _image_generation_timeout
 from boagent.modules.execution.application.context import ContextManager
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.errors import UnsupportedResourceError
@@ -51,7 +52,12 @@ def _spec() -> dict[str, Any]:
     }
 
 
-def test_assembler_decrypts_key_and_creates_runtime() -> None:
+def test_image_generation_timeout_defaults_to_slow_provider_limit() -> None:
+    assert _image_generation_timeout({'size': '1024x1024'}) == 120.0
+    assert _image_generation_timeout({'timeout': 180}) == 180.0
+    assert _image_generation_timeout({'timeout': 0}) == 120.0
+
+
     captured: dict[str, Any] = {}
     runtime = FakeRuntime()
 
@@ -80,8 +86,29 @@ def test_assembler_decrypts_key_and_creates_runtime() -> None:
     assert captured['config'].credential == 'decrypted:ciphertext'
     assert captured['config'].base_url == 'https://models.example/v1'
     assert captured['config'].temperature == 0.4
+    assert captured['config'].thinking.enabled is False
     assert captured['creator_kwargs']['tools'] == []
     assert 'system_prompt' not in captured['creator_kwargs']
+
+
+def test_assembler_preserves_explicit_thinking_configuration() -> None:
+    captured: dict[str, Any] = {}
+    spec = _spec()
+    spec['model']['config']['thinking'] = {
+        'enabled': True,
+        'effort': 'high',
+    }
+
+    assembler = AgentAssembler(
+        model_creator=lambda config: captured.setdefault('config', config) or object(),
+        agent_creator_resolver=lambda _: lambda **kwargs: FakeRuntime(),
+        decryptor=lambda value: value,
+    )
+
+    assembler.assemble(spec)
+
+    assert captured['config'].thinking.enabled is True
+    assert captured['config'].thinking.effort == 'high'
 
 
 def test_assembler_rejects_embedding_model_before_creator() -> None:

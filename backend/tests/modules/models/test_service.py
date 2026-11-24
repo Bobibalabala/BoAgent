@@ -112,6 +112,7 @@ async def test_confirm_updates_admin_capabilities(
 ) -> None:
     async with async_session_factory() as session:
         model = _stored_model()
+        model.probe_result['vision'] = {'status': 'supported', 'supported': True}
         session.add(model)
         await session.commit()
         await ModelService(session).aconfirm(
@@ -130,6 +131,30 @@ async def test_confirm_updates_admin_capabilities(
             'text',
             'image',
         ]
+
+@pytest.mark.asyncio
+async def test_confirm_rejects_unprobed_image_generation(
+    async_session_factory: async_sessionmaker,
+) -> None:
+    async with async_session_factory() as session:
+        model = _stored_model()
+        session.add(model)
+        await session.commit()
+        with pytest.raises(ConflictError) as error:
+            await ModelService(session).aconfirm(
+                model.model_id,
+                [
+                    {
+                        'name': 'image_generation',
+                        'input_modalities': ['text'],
+                        'output_modalities': ['image'],
+                    }
+                ],
+                'user.admin',
+                None,
+            )
+    assert error.value.code == 40902
+
 
 def _stored_model() -> ModelORM:
     from boagent.core.security.crypto import encrypt

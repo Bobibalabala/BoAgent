@@ -70,6 +70,7 @@ export function ModelForm({ model, initialValues, mode = model ? 'edit' : 'creat
             onChange={(event) => update('model_kind', event.target.value as ModelKind)}
           >
             <option value="chat">对话</option>
+            <option value="image_generation">图片生成</option>
             <option value="embedding">向量</option>
           </select>
         </label>

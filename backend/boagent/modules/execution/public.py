@@ -196,12 +196,32 @@ class PublicDebugSessionsCapability:
         *,
         status: str,
         answer: dict[str, Any] | None,
+        assets: list[dict[str, Any]] | None = None,
     ) -> DebugTurnRecord:
         """Persist a debug turn result in Redis."""
         return await DebugSessionService(cache).afinalize_turn(
             turn_id,
             status=status,
             answer=answer,
+            assets=assets,
+        )
+
+    @classmethod
+    async def get_generated_asset(
+        cls,
+        cache: RedisClient,
+        session_id: str,
+        *,
+        owner_id: str,
+        agent_id: str,
+        asset_id: str,
+    ) -> dict[str, Any]:
+        """在 Redis debug 会话中解析生成资产。"""
+        return await DebugSessionService(cache).aget_generated_asset(
+            session_id,
+            owner_id=owner_id,
+            agent_id=agent_id,
+            asset_id=asset_id,
         )
 
     @classmethod

@@ -10,6 +10,9 @@ from urllib.parse import urlparse
 from langchain_core.messages import HumanMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from boagent.core.aicore.media.image_generation import ImageGenerationError
+from boagent.core.aicore.media.image_generation import ImageGenerationUnsupportedError
+from boagent.core.aicore.media.image_generation import OpenAICompatibleImageGeneration
 from boagent.core.aicore.model import ModelConfig
 from boagent.core.aicore.model import create as create_runtime_model
 from boagent.core.common.clock import now_ms
@@ -25,6 +28,7 @@ from boagent.modules.models.infrastructure.repo import ModelRepository
 _MODEL_NOT_FOUND = 40401
 _MODEL_STATE_CONFLICT = 40901
 _CAPABILITY_CONFLICT = 40902
+_IMAGE_GENERATION_PROBE_TIMEOUT = 120.0
 
 
 class ModelService:
@@ -183,6 +187,7 @@ class ModelService:
             probe_result = model.probe_result or {}
             text = probe_result.get('text', {})
             vision = probe_result.get('vision', {})
+            image_generation = probe_result.get('image_generation', {})
             operations: list[dict[str, Any]] = []
             if text.get('supported'):
                 input_modalities = ['text']
@@ -193,6 +198,14 @@ class ModelService:
                         'name': 'chat',
                         'input_modalities': input_modalities,
                         'output_modalities': ['text'],
+                    }
+                )
+            if image_generation.get('supported'):
+                operations.append(
+                    {
+                        'name': 'image_generation',
+                        'input_modalities': ['text'],
+                        'output_modalities': ['image'],
                     }
                 )
             model.confirmed_capabilities = {
@@ -212,6 +225,15 @@ class ModelService:
     ) -> ModelORM:
         """确认自动探测明确支持的能力。"""
         model = await self.aget(model_id)
+        probe_result = model.probe_result or {}
+        for operation in operations:
+            if not _operation_is_supported(
+                operation,
+                probe_result.get('text', {}),
+                probe_result.get('vision', {}),
+                probe_result.get('image_generation', {}),
+            ):
+                raise ConflictError('capability was not confirmed by probe', code=_CAPABILITY_CONFLICT)
         model.confirmed_capabilities = {
             'operations': operations,
             'confirmed_by': operator_user_id,
@@ -248,9 +270,35 @@ class ModelService:
                     'latency_ms': None,
                     'error': None,
                 }
+                image_generation_result = {
+                    'status': 'skipped',
+                    'supported': None,
+                    'latency_ms': None,
+                    'error': None,
+                }
+            elif model.model_kind == 'image_generation':
+                text_result = {
+                    'status': 'skipped',
+                    'supported': None,
+                    'latency_ms': None,
+                    'error': None,
+                }
+                vision_result = {
+                    'status': 'skipped',
+                    'supported': None,
+                    'latency_ms': None,
+                    'error': None,
+                }
+                image_generation_result = await self._probe_image_generation(model)
             else:
                 text_result = await self._probe_item(model, vision=False)
                 vision_result = await self._probe_item(model, vision=True)
+                image_generation_result = {
+                    'status': 'skipped',
+                    'supported': None,
+                    'latency_ms': None,
+                    'error': None,
+                }
         except Exception as exc:
             text_result = {
                 'status': 'error',
@@ -264,15 +312,33 @@ class ModelService:
                 'latency_ms': None,
                 'error': None,
             }
-        model.probe_result = {'text': text_result, 'vision': vision_result}
-        statuses = {text_result['status'], vision_result['status']}
+            image_generation_result = {
+                'status': 'skipped',
+                'supported': None,
+                'latency_ms': None,
+                'error': None,
+            }
+        model.probe_result = {
+            'text': text_result,
+            'vision': vision_result,
+            'image_generation': image_generation_result,
+        }
+        statuses = {
+            text_result['status'],
+            vision_result['status'],
+            image_generation_result['status'],
+        }
         if text_result['status'] == 'error':
             model.probe_status = 'failed'
         elif 'error' in statuses:
             model.probe_status = 'partial'
         else:
             model.probe_status = 'succeeded'
-        errors = [item['error'] for item in (text_result, vision_result) if item.get('error')]
+        errors = [
+            item['error']
+            for item in (text_result, vision_result, image_generation_result)
+            if item.get('error')
+        ]
         model.last_probe_error = '; '.join(errors)[:1000] or None
         model.last_probe_at = now_ms()
         model.updated_at = now_ms()
@@ -339,7 +405,51 @@ class ModelService:
             'error': None,
         }
 
+    async def _probe_image_generation(self, model: ModelORM) -> dict[str, Any]:
+        """探测 OpenAI-compatible 图片生成接口。"""
+        started = now_ms()
+        adapter = OpenAICompatibleImageGeneration(
+            base_url=model.base_url,
+            model_name=model.model_name,
+            credential=decrypt(model.api_key_ciphertext)
+            if model.api_key_ciphertext
+            else None,
+            timeout=_IMAGE_GENERATION_PROBE_TIMEOUT,
+        )
+        try:
+            await adapter.agenerate('A small blue square on a white background.', size='256x256')
+        except ImageGenerationUnsupportedError as exc:
+            return {
+                'status': 'unsupported',
+                'supported': False,
+                'latency_ms': max(0, now_ms() - started),
+                'error': str(exc),
+            }
+        except ImageGenerationError as exc:
+            return {
+                'status': 'error',
+                'supported': None,
+                'latency_ms': max(0, now_ms() - started),
+                'error': _safe_error(exc),
+            }
+        except Exception as exc:
+            return {
+                'status': 'error',
+                'supported': None,
+                'latency_ms': max(0, now_ms() - started),
+                'error': _safe_error(exc),
+            }
+        finally:
+            await adapter.aclose()
+        return {
+            'status': 'supported',
+            'supported': True,
+            'latency_ms': max(0, now_ms() - started),
+            'error': None,
+        }
+
     async def _aprobe_embedding(self, model: ModelORM) -> dict[str, Any]:
+        """探测 Embedding 模型。"""
         started = now_ms()
         runtime = create_runtime_model(
             ModelConfig(
@@ -405,9 +515,17 @@ def _operation_is_supported(
     operation: Mapping[str, Any],
     text: Mapping[str, Any],
     vision: Mapping[str, Any],
+    image_generation: Mapping[str, Any],
 ) -> bool:
     """校验确认能力是否有自动探测依据。"""
-    if operation.get('name') != 'chat':
+    name = operation.get('name')
+    if name == 'image_generation':
+        return (
+            operation.get('input_modalities') == ['text']
+            and operation.get('output_modalities') == ['image']
+            and image_generation.get('status') == 'supported'
+        )
+    if name != 'chat':
         return False
     if operation.get('output_modalities') != ['text']:
         return False

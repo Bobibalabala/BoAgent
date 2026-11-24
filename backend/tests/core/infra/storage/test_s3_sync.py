@@ -159,7 +159,7 @@ class TestS3ClientSync:
             ]
         }
 
-        result = client.list(prefix="workspace/")
+        result = client.list_objects(prefix="workspace/")
 
         assert len(result) == 2
         assert result[0]['key'] == 'file1.txt'
@@ -171,7 +171,7 @@ class TestS3ClientSync:
         mock_boto3_client.head_bucket.return_value = {}
         mock_boto3_client.list_objects_v2.return_value = {}
 
-        result = client.list()
+        result = client.list_objects()
 
         assert result == []
 

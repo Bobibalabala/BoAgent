@@ -107,7 +107,7 @@ Agent 创建和更新请求中的 `tool_ids` 是编辑态绑定事实来源，�
 
 `release_note` 最多 500 个字符；省略、`null` 或仅包含空白时按 `null` 保存。发布响应、版本列表和版本详情均返回 `release_note`，历史记录没有备注时返回 `null`。只有 Agent 当前 `status` 为 `draft` 时允许发布；`published` 或 `archived` 状态返回冲突错误，不创建新版本。发布备注属于版本元数据，不写入 snapshot 或运行时 spec。
 
-发布前需要有启用且可用的 chat 模型。发布快照固化 Agent 配置、`tool_ids`、按 ID 读取的不可变工具配置快照，以及自包含的 MCP 连接快照（transport、连接字段、`tool_namespace`、`allowed_tools`、加密直接凭据）。工具与 MCP 目录之后变化不会改变历史 published spec；发布时再次校验工具与 MCP 可用、MCP 白名单工具仍存在、namespace 后暴露名跨 MCP 不冲突。回滚恢复 Agent 配置、工具 ID 与 `mcp_bindings`，并使用该发布快照中的工具与 MCP 定义重建 draft spec。
+发布前需要有启用且可用的 chat 模型。Agent 可以在 `model_config.models` 中额外配置独立的 `image_generation` 模型角色：该模型必须是 `model_kind=image_generation`、已启用、未软删除，并已确认 `image_generation` 能力；否则发布返回 `40910`。发布快照固化 Agent 配置、`tool_ids`、按 ID 读取的不可变工具配置快照，以及自包含的 MCP 连接快照。工具与 MCP 目录之后变化不会改变历史 published spec；发布时再次校验工具与 MCP 可用、MCP 白名单工具仍存在、namespace 后暴露名跨 MCP 不冲突。回滚恢复 Agent 配置、工具 ID 与 `mcp_bindings`，并使用该发布快照中的工具与 MCP 定义重建 draft spec。
 
 发布记录写入 `boagent_agent_published` 后，从该记录的 snapshot 查询模型并生成 `AI_DIR/agents/{agent_id}/published/spec.json`。该文件与 `draft/spec.json` 使用相同运行时顶层结构。成功物化后才更新 `published_version` 指针。
 
@@ -118,4 +118,15 @@ Agent 创建和更新请求中的 `tool_ids` 是编辑态绑定事实来源，�
 - Draft spec 从当前 Agent 编辑记录、当前工具目录和当前 MCP 目录构建（`mcps` 为自包含完整连接配置）；published spec 从不可变发布快照构建。
 - 模型密钥在 spec 中仍为加密密文；MCP 凭据以加密直接密文存入 `config.auth_config`，不存明文或 `auth_ref`。工具凭据明文不得写入 spec、API 响应或日志。
 
-创建和更新 body 包括 `name`、`description`、`agent_type`、`workspace_enabled`、`model_id`、`model_config`、`agent_config`、`prompt` 和资源 ID 列表。`workspace_enabled` 默认 `true`，关闭后发布执行不创建或暴露 Session workspace。服务端管理 status、enabled、published_version、owner 与时间字段。发布 snapshot 固定 workspace 配置；旧 snapshot 缺少该字段时按 `true` 兼容。
+创建和更新 body 包括 `name`、`description`、`agent_type`、`workspace_enabled`、`model_config`、`agent_config`、`prompt` 和资源 ID 列表。`model_config` 必须使用角色化结构，并且必须提供 chat 模型：
+
+```json
+{
+  "models": {
+    "chat": {"model_id": "model.chat", "config": {"temperature": 0.7}},
+    "image_generation": {"model_id": "model.image", "config": {"size": "1024x1024"}}
+  }
+}
+```
+
+创建时 chat 模型参数默认包含 `timeout=30` 秒、`retry_policy.max_retries=2`，用户显式配置会覆盖相应默认值。`temperature`、`top_p`、`max_tokens` 和 Thinking 保持未设置，避免默认值与具体模型不兼容。

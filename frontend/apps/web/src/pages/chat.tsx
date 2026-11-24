@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, CircleAlert, FilePlus2, FileText, LoaderCircle, Plus, Send, Square, X } from 'lucide-react'
+import { ArrowLeft, Bot, CircleAlert, FilePlus2, FileText, Image as ImageIcon, LoaderCircle, Plus, Send, Square, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -58,6 +58,22 @@ function PendingAttachment({ item, disabled, onRemove }: { item: { localId: stri
   </div>
 }
 
+function GeneratedImageBubble({ message, agentId, token }: { message: Extract<DebugMessage, { kind: 'image' }>; agentId?: string; token: string | null }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!agentId || !token || !message.sessionId) return
+    let active = true
+    void attachmentService.loadGeneratedImage(agentId, message.sessionId, message.assetId, token).then((nextUrl) => {
+      if (active) setUrl(nextUrl)
+      else URL.revokeObjectURL(nextUrl)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [agentId, message.assetId, message.sessionId, token])
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  return <div className="ml-11 flex min-w-0 max-w-[80%] flex-col gap-1"><div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" />生成图片</div>{url ? <img src={url} alt={message.filename} className="max-h-80 max-w-full rounded-lg border object-contain" /> : <p className="text-xs text-muted-foreground">{failed ? '图片加载失败' : '图片加载中…'}</p>}</div>
+}
+
 function MessageBubble({ message, agentId, token }: { message: DebugMessage; agentId?: string; token: string | null }) {
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
   const attachments = message.kind === 'human' && 'attachments' in message ? message.attachments ?? [] : []
@@ -86,9 +102,14 @@ function MessageBubble({ message, agentId, token }: { message: DebugMessage; age
     return <div className="flex shrink-0 gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[80%] overflow-hidden rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre"><MarkdownContent content={message.content || (message.status === 'streaming' ? '正在生成…' : '')} />{message.finishReason && <p className="mt-2 text-xs text-muted-foreground">{message.finishReason}</p>}</div></div>
   }
   if (message.kind === 'tool-call') {
-    return <details className="ml-11 rounded-lg border bg-muted/50 px-3 py-2 text-xs"><summary className="cursor-pointer text-muted-foreground">{message.name ? `工具：${message.name}` : '工具调用'}</summary><div className="mt-2 space-y-2"><div><p className="font-medium text-muted-foreground">参数</p><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{message.argumentsText || '无参数'}</pre></div>{message.result && <div><p className="font-medium text-muted-foreground">结果</p><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{message.result}</pre></div>}</div></details>
+    const isRunning = message.status === 'streaming' || message.status === 'running'
+    const statusLabel = isRunning ? '执行中' : message.status === 'failed' ? '执行失败' : '已完成'
+    return <details className="ml-11 rounded-lg border bg-muted/50 px-3 py-2 text-xs"><summary className="flex cursor-pointer list-none items-center gap-2 text-muted-foreground"><span className="flex min-w-0 flex-1 items-center gap-2">{isRunning ? <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <span className={`h-2 w-2 shrink-0 rounded-full ${message.status === 'failed' ? 'bg-destructive' : 'bg-emerald-500'}`} aria-hidden="true" />}<span className="truncate">{message.name ? `工具：${message.name}` : '工具调用'}</span></span><span className={message.status === 'failed' ? 'text-destructive' : isRunning ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>{statusLabel}</span></summary><div className="mt-2 space-y-2"><div><p className="font-medium text-muted-foreground">参数</p><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{message.argumentsText || '无参数'}</pre></div>{message.result && <div><p className="font-medium text-muted-foreground">结果</p><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{message.result}</pre></div>}</div></details>
   }
   if (message.kind === 'tool-result') return null
+  if (message.kind === 'image') {
+    return <GeneratedImageBubble message={message} agentId={agentId} token={token} />
+  }
   if (message.kind === 'reasoning') return <ReasoningMessage id={message.id} content={message.content} className="ml-11 max-w-[80%]" />
   return <div role="status" className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"><CircleAlert className="h-4 w-4" />{message.content}</div>
 }

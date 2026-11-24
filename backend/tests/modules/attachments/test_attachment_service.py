@@ -59,6 +59,24 @@ async def cache() -> RedisClient:
 
 
 @pytest.mark.asyncio
+async def test_generated_upload_uses_server_filename_and_private_key(cache: RedisClient) -> None:
+    storage = FakeStorage()
+    metadata = await AttachmentService(storage, cache).aupload_generated(
+        owner_id='user_1',
+        agent_id='agent_1',
+        session_id='session_1',
+        content=valid_png(),
+        mime_type='image/png',
+    )
+
+    assert metadata.filename == 'generated.png'
+    assert metadata.mime_type == 'image/png'
+    assert metadata.object_key == build_attachment_object_key('session_1', metadata.file_id)
+    assert metadata.public_dict()['filename'] == 'generated.png'
+    assert storage.objects[metadata.object_key] == valid_png()
+
+
+@pytest.mark.asyncio
 async def test_upload_stores_private_object_and_redis_metadata(cache: RedisClient) -> None:
     storage = FakeStorage()
     metadata = await AttachmentService(storage, cache).aupload(

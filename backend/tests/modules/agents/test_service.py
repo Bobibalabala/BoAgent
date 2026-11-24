@@ -27,8 +27,7 @@ async def test_create_agent_forces_owner_and_draft(
             name='  Assistant  ',
             description=' desc ',
             agent_type='planning',
-            model_id=None,
-            model_config={'temperature': 0.7},
+            model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {'temperature': 0.7}}}},
             agent_config={'max_iterations': 10},
             prompt={'system': 'prompt', 'developer': None},
             tool_ids=['tool.one'],
@@ -42,10 +41,58 @@ async def test_create_agent_forces_owner_and_draft(
     assert agent.status == 'draft'
     assert agent.enabled == 1
     assert agent.agent_type == 'planning'
-    assert agent.model_config == {'temperature': 0.7}
+    assert agent.model_config == {'models': {'chat': {'model_id': 'model.saved', 'config': {
+        'temperature': 0.7,
+        'timeout': 30,
+        'retry_policy': {'max_retries': 2},
+    }}}}
     spec = AgentSpecStorage(tmp_path).path_for(agent.agent_id).read_text()
     assert 'tool.one' in spec
     assert AgentSpecStorage(tmp_path).path_for(agent.agent_id).exists()
+
+
+@pytest.mark.asyncio
+async def test_create_agent_materializes_chat_role_into_runtime_spec(
+    async_session_factory: async_sessionmaker[AsyncSession],
+    tmp_path,
+) -> None:
+    async with async_session_factory() as session:
+        model = ModelORM(
+            model_id='model.chat',
+            provider='openai_compatible',
+            model_kind='chat',
+            base_url='https://example.com/v1',
+            model_name='chat-model',
+            model_alias='Chat Model',
+            api_key_ciphertext=None,
+            enabled=1,
+            tags=[],
+            probe_status='succeeded',
+            confirmed_capabilities={'operations': [{'name': 'chat'}]},
+            created_at=1,
+            updated_at=1,
+        )
+        session.add(model)
+        session.add(_tool('tool.one'))
+        agent = await AgentService(
+            session,
+            AgentSpecStorage(tmp_path),
+        ).acreate(
+            actor_id='user.one',
+            name='Assistant',
+            description=None,
+            agent_type='react',
+            model_config={'models': {'chat': {'model_id': 'model.chat', 'config': {}}}},
+            agent_config={},
+            prompt={},
+            tool_ids=['tool.one'],
+            mcp_bindings=[],
+            skill_ids=[],
+        )
+
+    spec = AgentSpecStorage(tmp_path).path_for(agent.agent_id).read_text()
+    assert '"primary_model": "chat-model"' in spec
+    assert '"model_kind": "chat"' in spec
 
 
 @pytest.mark.asyncio
@@ -104,8 +151,7 @@ async def test_create_rejects_unavailable_tool_before_saving_agent(
                 name='Assistant',
                 description=None,
                 agent_type='react',
-                model_id=None,
-                model_config={},
+                model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
                 agent_config={},
                 prompt={},
                 tool_ids=['tool.unavailable'],
@@ -156,9 +202,11 @@ async def test_duplicate_copies_configuration_for_new_owner(
     async with async_session_factory() as session:
         source = _agent('agent.saved', 'user.one')
         source.agent_type = 'planning'
-        source.model_id = 'model.one'
-        source.enabled = 0
-        source.model_config = {'temperature': 0.5}
+        source.model_config = {'models': {'chat': {'model_id': 'model.one', 'config': {
+            'temperature': 0.5,
+            'timeout': 30,
+            'retry_policy': {'max_retries': 2},
+        }}}}
         source.agent_config = {'max_iterations': 5}
         source.tool_ids = ['tool.one']
         session.add(_tool('tool.one'))
@@ -177,8 +225,11 @@ async def test_duplicate_copies_configuration_for_new_owner(
     assert duplicate.status == 'draft'
     assert duplicate.enabled == 1
     assert duplicate.agent_type == 'planning'
-    assert duplicate.model_id == 'model.one'
-    assert duplicate.model_config == {'temperature': 0.5}
+    assert duplicate.model_config == {'models': {'chat': {'model_id': 'model.one', 'config': {
+        'temperature': 0.5,
+        'timeout': 30,
+        'retry_policy': {'max_retries': 2},
+    }}}}
     assert duplicate.agent_config == {'context': {'history_turns': 10}, 'max_iterations': 5}
     assert duplicate.tool_ids == ['tool.one']
 
@@ -254,7 +305,7 @@ def _agent(
         status=status,
         enabled=1,
         agent_type='react',
-        model_config={},
+        model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
         agent_config={},
         prompt={'system': None, 'developer': None},
         tool_ids=[],

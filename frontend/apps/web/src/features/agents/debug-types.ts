@@ -21,7 +21,7 @@ export interface DebugEventData {
   role?: string
   content_delta?: string
   reasoning_delta?: string
-  content?: string
+  content?: unknown
   tool_calls?: unknown[]
   finish_reason?: string | null
   tool_call_id?: string
@@ -33,7 +33,7 @@ export interface DebugEventData {
   input?: unknown
   output?: unknown
   message?: {
-    content?: string
+    content?: unknown
     tool_call_id?: string | null
     name?: string | null
   }
@@ -106,6 +106,16 @@ export interface ReasoningDebugMessage {
   collapsed: boolean
 }
 
+export interface ImageDebugMessage {
+  id: string
+  kind: 'image'
+  turnId?: string
+  sessionId?: string
+  assetId: string
+  filename: string
+  mimeType: string
+}
+
 export interface ToolCallDebugMessage {
   id: string
   kind: 'tool-call'
@@ -142,6 +152,7 @@ export type DebugMessage =
   | HumanDebugMessage
   | AssistantDebugMessage
   | ReasoningDebugMessage
+  | ImageDebugMessage
   | ToolCallDebugMessage
   | ToolResultDebugMessage
   | StatusDebugMessage

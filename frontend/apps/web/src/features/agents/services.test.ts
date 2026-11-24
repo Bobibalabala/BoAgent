@@ -48,8 +48,7 @@ describe('agentService', () => {
     await agentService.create({
       name: 'MCP assistant',
       agent_type: 'react',
-      model_id: null,
-      model_config: {},
+      model_config: { models: { chat: { model_id: 'model.chat', config: {} } } },
       agent_config: {},
       prompt: { system: null, developer: null },
       tool_ids: [],
@@ -62,11 +61,11 @@ describe('agentService', () => {
 
   it('sends editable fields when updating', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(envelope({ agent_id: 'agent.1' }))
-    await agentService.update('agent.1', { name: 'Updated', model_config: { temperature: 0.5 } }, 'token')
+    await agentService.update('agent.1', { name: 'Updated', model_config: { models: { chat: { model_id: 'model.chat', config: { temperature: 0.5 } } } } }, 'token')
     expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/v1/agents/agent.1')
     expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
       method: 'PATCH',
-      body: JSON.stringify({ name: 'Updated', model_config: { temperature: 0.5 } }),
+      body: JSON.stringify({ name: 'Updated', model_config: { models: { chat: { model_id: 'model.chat', config: { temperature: 0.5 } } } } }),
     }))
   })
 

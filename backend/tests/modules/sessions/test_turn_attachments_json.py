@@ -131,7 +131,17 @@ async def test_prepare_turn_persists_attachment_metadata_on_turn_json(
             turn.turn_id,
             status='completed',
             answer={'blocks': [{'type': 'text', 'text': 'done'}], 'tool_calls': []},
+            assets=[{
+                'asset_id': 'asset.1',
+                'type': 'image',
+                'source': 'image_generation',
+                'owner_id': 'user_1',
+                'agent_id': 'agent_1',
+                'object_key': 'boagent/images/asset.1.png',
+                'mime_type': 'image/png',
+            }],
         )
+        assert turn.assets[0]['asset_id'] == 'asset.1'
         _, reused_turn = await PublicSessionsCapability.prepare_turn(
             session,
             owner_id='user_1',

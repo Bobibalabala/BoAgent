@@ -211,6 +211,7 @@ class DebugSessionService:
         *,
         status: str,
         answer: dict[str, Any] | None,
+        assets: list[dict[str, Any]] | None = None,
     ) -> DebugTurnRecord:
         """Persist a terminal state in Redis."""
         session_id = await self._cache.aget(_turn_key(turn_id))
@@ -223,6 +224,7 @@ class DebugSessionService:
                     return _turn_record(turn)
                 turn['status'] = status
                 turn['answer'] = answer
+                turn['assets'] = list(assets or []) or None
                 turn['completed_at'] = now_ms()
                 turn['messages'] = [
                     message
@@ -239,6 +241,30 @@ class DebugSessionService:
                 await self._save_session(session_id, payload)
                 return _turn_record(turn)
         raise NotFoundError('debug turn not found', code=_DEBUG_SESSION_NOT_FOUND)
+
+    async def aget_generated_asset(
+        self,
+        session_id: str,
+        *,
+        owner_id: str,
+        agent_id: str,
+        asset_id: str,
+    ) -> dict[str, Any]:
+        """在已授权的 Redis debug 会话中解析生成资产。"""
+        payload = await self._load_session(session_id)
+        self._validate_scope(payload, owner_id=owner_id, agent_id=agent_id)
+        for turn in payload['turns']:
+            for asset in turn.get('assets') or []:
+                if not isinstance(asset, dict) or asset.get('asset_id') != asset_id:
+                    continue
+                if (
+                    asset.get('owner_id') != owner_id
+                    or asset.get('agent_id') != agent_id
+                    or not str(asset.get('object_key', '')).startswith('boagent/images/')
+                ):
+                    raise NotFoundError('asset not found', code=40460)
+                return dict(asset)
+        raise NotFoundError('asset not found', code=40460)
 
     async def areset_session(
         self,

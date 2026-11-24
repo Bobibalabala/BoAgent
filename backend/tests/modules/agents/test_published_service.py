@@ -65,7 +65,7 @@ async def test_publish_creates_immutable_snapshot_and_advances_version(
 
         assert (first.version, second.version) == (1, 2)
         assert first.snapshot == first_snapshot
-        assert first.snapshot['model_id'] == model.model_id
+        assert first.snapshot['model_config']['models']['chat']['model_id'] == model.model_id
         assert 'api_key_ciphertext' not in first.snapshot
         assert first.snapshot['tool_ids'] == ['tool.saved']
         assert first.snapshot['tools'][0]['version'] == 4
@@ -304,8 +304,7 @@ def _agent(agent_id: str = 'agent.saved') -> AgentORM:
         status='draft',
         enabled=1,
         agent_type='react',
-        model_id='model.saved',
-        model_config={'temperature': 0.4},
+        model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {'temperature': 0.4}}}},
         agent_config={'max_iterations': 5},
         prompt={'system': 'prompt', 'developer': None},
         tool_ids=[],

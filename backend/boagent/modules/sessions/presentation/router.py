@@ -62,6 +62,14 @@ def _turn_response(turn: TurnORM) -> dict[str, object]:
         }
         for entry in turn.attachments or []
     ]
+    assets = [
+        {
+            key: entry[key]
+            for key in ('asset_id', 'type', 'source', 'filename', 'mime_type', 'size')
+            if key in entry
+        }
+        for entry in turn.assets or []
+    ]
     return TurnResponse(
         turn_id=turn.turn_id,
         agent_id=turn.agent_id,
@@ -70,6 +78,7 @@ def _turn_response(turn: TurnORM) -> dict[str, object]:
         status=turn.status,
         query=turn.query,
         attachments=attachments or None,
+        assets=assets or None,
         answer=turn.answer,
         usage=turn.usage,
         error_code=turn.error_code,

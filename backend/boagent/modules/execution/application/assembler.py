@@ -7,6 +7,7 @@ from typing import Any
 from boagent.builtin_tools.registry import get_builtin_tool_class
 from boagent.builtin_tools.registry import initialize_builtin_registry
 from boagent.core.aicore.agent import get_creator
+from boagent.core.aicore.media.image_generation import OpenAICompatibleImageGeneration
 from boagent.core.aicore.model import ModelConfig
 from boagent.core.aicore.model import ThinkingConfig
 from boagent.core.aicore.model import create as create_model
@@ -23,12 +24,25 @@ from boagent.core.aicore.tool import create_http_tool
 from boagent.core.aicore.tool import to_langchain_tool
 from boagent.core.aicore.workspace import WorkspaceRuntime
 from boagent.core.security.crypto import decrypt
+from boagent.modules.execution.application.image_generation import ImageGenerationContext
+from boagent.modules.execution.application.image_generation import ScopedImageGenerationTool
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.errors import UnsupportedResourceError
 from boagent.modules.execution.domain.runtime import AgentAssembly
 
 
 logger = logging.getLogger(__name__)
+_IMAGE_GENERATION_DEFAULT_TIMEOUT = 120.0
+
+
+def _image_generation_timeout(value: Any) -> float:
+    """解析生图角色超时，缺省值覆盖慢速图片生成接口。"""
+    if not isinstance(value, Mapping):
+        return _IMAGE_GENERATION_DEFAULT_TIMEOUT
+    timeout = value.get('timeout')
+    if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and timeout > 0:
+        return float(timeout)
+    return _IMAGE_GENERATION_DEFAULT_TIMEOUT
 
 
 def _is_secret_header(key: str) -> bool:
@@ -59,6 +73,7 @@ class AgentAssembler:
         *,
         extra_tools: list[Any] | None = None,
         workspace: WorkspaceRuntime | None = None,
+        image_generation_context: ImageGenerationContext | None = None,
     ) -> AgentAssembly:
         """创建 chat 模型并由 AICore Creator 创建 AgentRuntime。"""
         agent_info = spec['agent_info']
@@ -96,6 +111,14 @@ class AgentAssembler:
         try:
             model = self._model_creator(model_config)
             tools = self._create_tools(spec.get('tools') or [])
+            close_callbacks: list[Any] = []
+            if image_generation_context is not None:
+                image_tools, image_close_callbacks = self._create_image_generation_tools(
+                    spec,
+                    image_generation_context,
+                )
+                tools.extend(image_tools)
+                close_callbacks.extend(image_close_callbacks)
             if extra_tools:
                 tools.extend(extra_tools)
             creator = self._agent_creator_resolver(agent_type.strip())
@@ -112,6 +135,7 @@ class AgentAssembler:
             model=model,
             runtime=runtime,
             workspace=workspace,
+            close_callbacks=tuple(close_callbacks),
         )
 
     async def aassemble(
@@ -119,6 +143,7 @@ class AgentAssembler:
         spec: Mapping[str, Any],
         *,
         workspace: WorkspaceRuntime | None = None,
+        image_generation_context: ImageGenerationContext | None = None,
     ) -> AgentAssembly:
         """异步装配 MCP 工具并创建 Agent Runtime。"""
         mcps = spec.get('mcps') or []
@@ -127,7 +152,11 @@ class AgentAssembler:
         if spec.get('skills') and workspace is None:
             raise RuntimeConfigurationError('bound Skills require a materialized workspace')
         if not mcps:
-            return self.assemble(spec, workspace=workspace)
+            return self.assemble(
+                spec,
+                workspace=workspace,
+                image_generation_context=image_generation_context,
+            )
         runtimes: list[MCPRuntime] = []
         try:
             mcp_tools: list[Any] = []
@@ -167,7 +196,12 @@ class AgentAssembler:
                 mcp_tools.extend(tools)
             plain_spec = dict(spec)
             plain_spec['mcps'] = []
-            assembly = self.assemble(plain_spec, extra_tools=mcp_tools, workspace=workspace)
+            assembly = self.assemble(
+                plain_spec,
+                extra_tools=mcp_tools,
+                workspace=workspace,
+                image_generation_context=image_generation_context,
+            )
             return AgentAssembly(
                 agent_id=assembly.agent_id,
                 agent_type=assembly.agent_type,
@@ -258,6 +292,43 @@ class AgentAssembler:
         return None
 
     @staticmethod
+    def _create_image_generation_tools(
+        spec: Mapping[str, Any],
+        context: ImageGenerationContext,
+    ) -> tuple[list[Any], list[Any]]:
+        """按 runtime spec 的 image_generation 角色创建内置工具。"""
+        roles = (spec.get('model', {}) or {}).get('roles', {})
+        role = roles.get('image_generation') if isinstance(roles, Mapping) else None
+        if not isinstance(role, Mapping):
+            return [], []
+        provider = role.get('provider')
+        model_name = role.get('model_name')
+        base_url = role.get('base_url')
+        if provider != 'openai_compatible' or not all(
+            isinstance(value, str) and value for value in (model_name, base_url)
+        ):
+            raise RuntimeConfigurationError('image generation model configuration is invalid')
+        credential = role.get('api_key')
+        try:
+            credential_value = decrypt(credential) if credential else None
+        except Exception as exc:
+            raise RuntimeConfigurationError('image generation credential is invalid') from exc
+        adapter = OpenAICompatibleImageGeneration(
+            base_url=base_url,
+            model_name=model_name,
+            credential=credential_value,
+            timeout=_image_generation_timeout(role.get('config')),
+        )
+        tool = ScopedImageGenerationTool(
+            adapter=adapter,
+            storage=context.storage,
+            owner_id=context.owner_id,
+            agent_id=context.agent_id,
+            register_asset=context.register_asset,
+        )
+        return [to_langchain_tool(tool)], [adapter.aclose]
+
+    @staticmethod
     def _create_tools(tool_specs: list[Any]) -> list[Any]:
         """按工具类型创建本次 Agent 装配使用的 LangChain 工具。"""
         tools: list[Any] = []
@@ -323,7 +394,9 @@ class AgentAssembler:
         thinking = options.get('thinking')
         if isinstance(thinking, Mapping):
             thinking = ThinkingConfig(**thinking)
-        elif thinking is not None:
+        elif thinking is None:
+            thinking = ThinkingConfig(enabled=False)
+        else:
             raise RuntimeConfigurationError('thinking config must be an object')
         return ModelConfig(
             provider=provider,

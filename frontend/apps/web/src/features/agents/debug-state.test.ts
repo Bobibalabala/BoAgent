@@ -36,6 +36,41 @@ describe('debug event aggregation', () => {
   })
 
 
+  it('renders generated image blocks from tool results', () => {
+    const state = applyDebugEvent(initialDebugState, {
+      ...base,
+      kind: 'tool.message',
+      data: {
+        tool_call_id: 'call-image',
+        name: 'image_generation',
+        content: { type: 'image', asset_id: 'asset.1', filename: 'generated.png', mime_type: 'image/png' },
+      },
+    })
+    expect(state.messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'image', assetId: 'asset.1', sessionId: 'server-session' }),
+    ]))
+  })
+
+
+  it.each([
+    ['object', { type: 'image', asset_id: 'asset.2', filename: 'rabbit.png', mime_type: 'image/png' }],
+    ['json string', JSON.stringify({ type: 'image', asset_id: 'asset.2', filename: 'rabbit.png', mime_type: 'image/png' })],
+    ['content block array', [{ type: 'image', asset_id: 'asset.2', filename: 'rabbit.png', mime_type: 'image/png' }]],
+  ])('extracts generated image from tool result encoded as %s', (_format, content) => {
+    const state = applyDebugEvent(initialDebugState, {
+      ...base,
+      kind: 'tool.message',
+      data: { tool_call_id: 'call-image', name: 'image_generation', content },
+    })
+    expect(state.messages).toContainEqual(expect.objectContaining({
+      kind: 'image',
+      assetId: 'asset.2',
+      sessionId: 'server-session',
+      filename: 'rabbit.png',
+    }))
+  })
+
+
   it('merges a tool result into the existing tool message by exact id', () => {
     let state = applyDebugEvent(initialDebugState, { ...base, kind: 'message.started', data: { message_id: 'message-1' } })
     state = applyDebugEvent(state, { ...base, event_id: 'turn-1:2', event_seq: 2, kind: 'tool.call.delta', data: { message_id: 'message-1', tool_call_id: 'call-1', name: 'lookup', arguments_delta: '{"city":"Shanghai"}' } })

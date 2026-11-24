@@ -95,7 +95,7 @@ def _agent(
         description=description,
         status=status,
         agent_type='react',
-        model_config={},
+        model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
         agent_config={},
         prompt={'system': None, 'developer': None},
         tool_ids=[],

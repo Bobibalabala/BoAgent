@@ -23,6 +23,7 @@ from boagent.modules.agents.domain.dashboard import enabled_percent as calculate
 from boagent.modules.agents.domain.dashboard import normalize_status_counts
 from boagent.modules.agents.domain.mcp import agent_mcp_bindings
 from boagent.modules.agents.domain.mcp import normalize_mcp_bindings
+from boagent.modules.agents.domain.model_roles import normalize_model_roles
 from boagent.modules.agents.infrastructure.orm import AgentORM
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
@@ -158,7 +159,6 @@ class AgentService:
         name: str,
         description: str | None,
         agent_type: str,
-        model_id: str | None,
         model_config: Mapping[str, Any],
         agent_config: Mapping[str, Any],
         prompt: Mapping[str, Any],
@@ -182,8 +182,7 @@ class AgentService:
             enabled=1,
             workspace_enabled=int(workspace_enabled),
             agent_type=agent_type,
-            model_id=model_id,
-            model_config=dict(model_config),
+            model_config={'models': normalize_model_roles(model_config)},
             agent_config=normalize_agent_config(agent_config),
             prompt=dict(prompt or {'system': None, 'developer': None}),
             tool_ids=list(tool_ids),
@@ -193,9 +192,18 @@ class AgentService:
             updated_at=timestamp,
         )
         await self._agents.asave(agent)
-        model = await self._get_model(agent.model_id)
+        role_models = await self._load_model_roles(
+            normalize_model_roles(agent.model_config),
+        )
         mcps = await self._mcp_snapshots(normalized_bindings)
-        self._spec_storage.save(agent, model, tools=tools, mcps=mcps, skills=skills)
+        self._spec_storage.save(
+            agent,
+            None,
+            tools=tools,
+            mcps=mcps,
+            skills=skills,
+            model_roles=role_models,
+        )
         return agent
 
     async def aupdate(
@@ -220,7 +228,6 @@ class AgentService:
             'description',
             'agent_type',
             'workspace_enabled',
-            'model_id',
             'model_config',
             'agent_config',
             'prompt',
@@ -235,7 +242,7 @@ class AgentService:
                 value = (
                     normalize_agent_config(value)
                     if field == 'agent_config'
-                    else dict(value)
+                    else {'models': normalize_model_roles(value)}
                 )
             elif field == 'prompt':
                 value = dict(value or {'system': None, 'developer': None})
@@ -253,13 +260,21 @@ class AgentService:
         agent.mcp_bindings = normalized_bindings
         agent.status = 'draft'
         agent.updated_at = now_ms()
-        model = await self._get_model(agent.model_id)
+        model_roles = normalize_model_roles(agent.model_config)
+        role_models = await self._load_model_roles(model_roles)
         mcps = await self._mcp_snapshots(normalized_bindings)
         skills = await PublicSkillsCapability.alist_metadata(
             self._agents.session,
             list(agent.skill_ids or []),
         )
-        self._spec_storage.save(agent, model, tools=tools, mcps=mcps, skills=skills)
+        self._spec_storage.save(
+            agent,
+            None,
+            tools=tools,
+            mcps=mcps,
+            skills=skills,
+            model_roles=role_models,
+        )
         return agent
 
     async def aarchive(
@@ -332,7 +347,6 @@ class AgentService:
             enabled=1,
             workspace_enabled=int(getattr(source, 'workspace_enabled', 1)),
             agent_type=source.agent_type,
-            model_id=source.model_id,
             model_config=dict(source.model_config or {}),
             agent_config=normalize_agent_config(source.agent_config or {}),
             prompt=dict(source.prompt or {}),
@@ -343,10 +357,10 @@ class AgentService:
             updated_at=timestamp,
         )
         await self._agents.asave(copied)
-        model = await self._get_model(copied.model_id)
+        role_models = await self._load_model_roles(normalize_model_roles(copied.model_config))
         copied_bindings = agent_mcp_bindings(source)
         mcps = await self._mcp_snapshots(copied_bindings)
-        self._spec_storage.save(copied, model, tools=tools, mcps=mcps, skills=skills)
+        self._spec_storage.save(copied, None, tools=tools, mcps=mcps, model_roles=role_models)
         return copied
 
     async def adiscover_mcp(
@@ -537,14 +551,8 @@ class AgentService:
         await self._validate_mcp_bindings(normalized_bindings)
         mcp_snapshots = await self._mcp_snapshots(normalized_bindings)
         await self._validate_mcp_discovery(mcp_snapshots)
-        model = await self._get_model(agent.model_id)
-        if (
-            model is None
-            or model.deleted_at is not None
-            or model.enabled != 1
-            or model.model_kind != 'chat'
-        ):
-            raise ConflictError('a enabled chat model is required', code=40910)
+        model_roles = normalize_model_roles(agent.model_config)
+        role_models = await self._validate_model_roles(model_roles)
         tool_ids = list(agent.tool_ids or [])
         tool_snapshots = await self._tool_snapshots(tool_ids)
         skill_snapshots = await PublicSkillsCapability.alist_metadata(
@@ -567,14 +575,95 @@ class AgentService:
             published_at=now_ms(),
         )
         await self._published.asave(published)
-        self._spec_storage.save_published(agent.agent_id, snapshot, model)
+        self._spec_storage.save_published(
+            agent.agent_id,
+            snapshot,
+            None,
+            role_models,
+        )
         agent.published_version = published.version_id
         agent.status = 'published'
         agent.updated_at = now_ms()
         return published
 
+    async def _load_model_roles(
+        self,
+        roles: Mapping[str, Mapping[str, Any]],
+    ) -> dict[str, ModelORM]:
+        """读取已配置的模型角色，不在草稿保存阶段强制可用状态。"""
+        models: dict[str, ModelORM] = {}
+        for role, role_config in roles.items():
+            model = await self._get_model(str(role_config['model_id']))
+            if model is not None:
+                models[role] = model
+        return models
+
+    async def _validate_model_roles(
+        self,
+        roles: Mapping[str, Mapping[str, Any]],
+    ) -> dict[str, ModelORM]:
+        """校验 Agent 模型角色的当前状态和已确认能力。"""
+        models: dict[str, ModelORM] = {}
+        for role, role_config in roles.items():
+            model = await self._get_model(str(role_config['model_id']))
+            if model is None or model.deleted_at is not None or model.enabled != 1:
+                raise ConflictError('configured model is unavailable', code=40910)
+            expected_kind = 'chat' if role == 'chat' else 'image_generation'
+            if model.model_kind != expected_kind:
+                raise ConflictError('configured model kind is invalid', code=40910)
+            operations = (model.confirmed_capabilities or {}).get('operations', [])
+            if role == 'chat':
+                has_capability = not operations or any(
+                    item.get('name') == 'chat' for item in operations
+                )
+            else:
+                has_capability = any(item.get('name') == role for item in operations)
+            if not has_capability:
+                raise ConflictError('configured model capability is unconfirmed', code=40910)
+            models[role] = model
+        if 'chat' not in models:
+            raise ConflictError('a enabled chat model is required', code=40910)
+        return models
+
     @staticmethod
     def _tool_snapshot(tool: Any) -> dict[str, Any]:
+        """转换工具目录记录为不含秘密的发布快照。"""
+        if (
+            not tool.enabled
+            or not tool.implementation_available
+            or tool.deleted_at is not None
+        ):
+            raise ConflictError('selected tool is unavailable', code=40920)
+        config = dict(tool.config or {})
+        headers = config.get('headers')
+        if isinstance(headers, dict):
+            config['headers'] = {
+                key: value
+                for key, value in headers.items()
+                if key.lower() not in {
+                    'authorization',
+                    'proxy-authorization',
+                    'x-api-key',
+                    'api-key',
+                }
+            }
+        auth = config.pop('auth', None)
+        if isinstance(auth, dict):
+            config['auth'] = {
+                key: value
+                for key, value in auth.items()
+                if key.endswith('_ref')
+            }
+        return {
+            'tool_id': tool.tool_id,
+            'tool_type': tool.tool_type,
+            'version': tool.version,
+            'name': tool.name,
+            'description': tool.description,
+            'input_schema': dict(tool.input_schema or {}),
+            'parameters': config.pop('parameters', []),
+            'config': config,
+        }
         """转换工具目录记录为不含秘密的发布快照。"""
         if (
             not tool.enabled
@@ -661,7 +750,6 @@ class AgentService:
             'description',
             'agent_type',
             'workspace_enabled',
-            'model_id',
             'model_config',
             'agent_config',
             'prompt',
@@ -683,21 +771,20 @@ class AgentService:
         agent.mcp_bindings = restored_bindings
         agent.status = 'draft'
         agent.updated_at = now_ms()
-        model = await self._get_model(agent.model_id)
+        role_models = await self._load_model_roles(normalize_model_roles(agent.model_config))
         await self._validate_mcp_bindings(restored_bindings)
         mcps = await self._mcp_snapshots(restored_bindings)
         self._spec_storage.save(
             agent,
-            model,
+            None,
             tools=list(snapshot.get('tools') or []),
             mcps=mcps,
+            model_roles=role_models,
         )
         return agent
 
-    async def _get_model(self, model_id: str | None) -> ModelORM | None:
-        """按 Agent 关联 ID 查询模型记录。"""
-        if model_id is None:
-            return None
+    async def _get_model(self, model_id: str) -> ModelORM | None:
+        """按模型目录 ID 查询模型记录。"""
         return await ModelRepository(self._agents.session).aget_by_model_id(model_id)
 
 

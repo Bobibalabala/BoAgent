@@ -13,6 +13,7 @@ from boagent.modules.agents.domain.config import MAX_HISTORY_TURNS
 from boagent.modules.agents.domain.dashboard import DashboardStats
 from boagent.modules.agents.domain.mcp import agent_mcp_bindings
 from boagent.modules.agents.domain.mcp import normalize_mcp_bindings
+from boagent.modules.agents.domain.model_roles import normalize_model_roles
 
 AgentStatus = Literal['draft', 'published', 'archived']
 AgentType = Literal['react', 'planning']
@@ -27,8 +28,7 @@ class AgentCreateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     agent_type: AgentType = 'react'
     workspace_enabled: bool = True
-    model_id: str | None = Field(default=None, min_length=1, max_length=32)
-    model_parameters: dict[str, Any] = Field(default_factory=dict, alias='model_config')
+    model_parameters: dict[str, Any] = Field(alias='model_config')
     agent_config: dict[str, Any] = Field(default_factory=lambda: {
         'context': {'history_turns': DEFAULT_HISTORY_TURNS},
     })
@@ -42,6 +42,11 @@ class AgentCreateRequest(BaseModel):
     def validate_mcp_bindings(cls, value: list[dict[str, object]]) -> list[dict[str, object]]:
         return normalize_mcp_bindings(value)
 
+    @field_validator('model_parameters')
+    @classmethod
+    def validate_model_parameters(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return {'models': normalize_model_roles(value)}
+
 
 class AgentUpdateRequest(BaseModel):
     """更新 Agent 请求。"""
@@ -52,7 +57,6 @@ class AgentUpdateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     agent_type: AgentType | None = None
     workspace_enabled: bool | None = None
-    model_id: str | None = Field(default=None, min_length=1, max_length=32)
     model_parameters: dict[str, Any] | None = Field(default=None, alias='model_config')
     agent_config: dict[str, Any] | None = Field(default=None)
     prompt: dict[str, Any] | None = Field(default=None)
@@ -64,6 +68,13 @@ class AgentUpdateRequest(BaseModel):
     @classmethod
     def validate_mcp_bindings(cls, value: list[dict[str, object]] | None) -> list[dict[str, object]] | None:
         return None if value is None else normalize_mcp_bindings(value)
+
+    @field_validator('model_parameters')
+    @classmethod
+    def validate_model_parameters(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return {'models': normalize_model_roles(value)}
 
 
 class AgentPublishRequest(BaseModel):
@@ -123,7 +134,6 @@ class AgentResponse(BaseModel):
     published_name: str | None
     published_version_number: int | None
     agent_type: AgentType
-    model_id: str | None
     model_parameters: dict[str, Any] = Field(alias='model_config')
     agent_config: dict[str, Any]
     prompt: dict[str, Any]
@@ -208,7 +218,6 @@ def agent_to_response(agent: Any) -> AgentResponse:
             else None
         ),
         agent_type=agent.agent_type,
-        model_id=agent.model_id,
         model_config=agent.model_config or {},
         agent_config=agent.agent_config or {},
         prompt=agent.prompt or {'system': None, 'developer': None},

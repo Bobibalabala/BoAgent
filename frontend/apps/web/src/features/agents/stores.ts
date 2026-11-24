@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 import { agentService } from './services'
-import type { Agent, AgentListParams, AgentMutationValues, AgentValues } from './types'
+import type { Agent, AgentListParams, AgentModelConfig, AgentMutationValues, AgentValues } from './types'
 
 export const DEFAULT_SYSTEM_PROMPT = `你是一个可靠、专业的 AI Agent。请遵循以下原则：
 
@@ -9,6 +9,11 @@ export const DEFAULT_SYSTEM_PROMPT = `你是一个可靠、专业的 AI Agent。
 - 只陈述有依据的信息；不确定时明确说明，不要编造事实。
 - 仅在确有必要时使用工具，并简要说明关键结果。
 - 对复杂问题分步骤处理，优先给出可执行的结论。`
+
+const DEFAULT_CHAT_MODEL_CONFIG = {
+  timeout: 30,
+  retry_policy: { max_retries: 2 },
+}
 
 interface AgentState {
   agents: Agent[]
@@ -71,12 +76,21 @@ export interface AgentEditorState {
 
 export function agentToValues(agent?: Agent | null): AgentValues {
   const isNewAgent = !agent
+  const modelConfig = agent?.model_config ?? {}
+  const storedModels = modelConfig.models
+  const storedChat = storedModels?.chat
+  const models = {
+    ...storedModels,
+    chat: {
+      model_id: storedChat?.model_id ?? '',
+      config: { ...DEFAULT_CHAT_MODEL_CONFIG, ...(storedChat?.config ?? {}) },
+    },
+  }
   return {
     name: agent?.name ?? '',
     description: agent?.description ?? '',
     agent_type: agent?.agent_type ?? 'react',
-    model_id: agent?.model_id ?? '',
-    model_config: agent?.model_config ?? {},
+    model_config: { models },
     agent_config: agent?.agent_config ?? {},
     prompt: agent?.prompt ?? { system: isNewAgent ? DEFAULT_SYSTEM_PROMPT : null, developer: null },
     tool_ids: agent?.tool_ids ?? [],
@@ -89,12 +103,28 @@ export function isAgentDirty(values: AgentValues, savedValues: AgentValues) {
   return JSON.stringify(values) !== JSON.stringify(savedValues)
 }
 
+export function updateChatRoleOption<Key extends keyof AgentModelConfig>(
+  modelConfig: AgentModelConfig,
+  key: Key,
+  value: AgentModelConfig[Key],
+): AgentModelConfig {
+  const models = modelConfig.models ?? { chat: { model_id: '', config: DEFAULT_CHAT_MODEL_CONFIG } }
+  return {
+    models: {
+      ...models,
+      chat: {
+        ...models.chat,
+        config: { ...models.chat.config, [key]: value },
+      },
+    },
+  }
+}
+
 export function toAgentMutation(values: AgentValues): AgentMutationValues {
   return {
     name: values.name.trim(),
     description: values.description.trim() || null,
     agent_type: values.agent_type,
-    model_id: values.model_id.trim() || null,
     model_config: values.model_config,
     agent_config: values.agent_config,
     prompt: values.prompt,

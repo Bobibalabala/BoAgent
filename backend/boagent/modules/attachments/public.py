@@ -42,6 +42,31 @@ class PublicAttachmentsCapability:
         )
 
     @classmethod
+    async def upload_generated(
+        cls,
+        storage: S3Client,
+        cache: RedisClient,
+        *,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+        content: bytes,
+        mime_type: str,
+        ttl_seconds: int,
+        mode: AttachmentStorageMode = AttachmentStorageMode.PUBLISHED,
+    ) -> AttachmentMetadata:
+        """保存受信任的模型生成图片并缓存 pending 元数据。"""
+        return await AttachmentService(storage, cache).aupload_generated(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            session_id=session_id,
+            content=content,
+            mime_type=mime_type,
+            ttl_seconds=ttl_seconds,
+            mode=mode,
+        )
+
+    @classmethod
     async def get_content(
         cls,
         storage: S3Client,

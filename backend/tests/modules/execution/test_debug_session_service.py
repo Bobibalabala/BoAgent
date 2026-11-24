@@ -96,7 +96,40 @@ async def test_debug_session_rejects_another_owner(cache: RedisClient):
 
 
 @pytest.mark.asyncio
-async def test_reset_deletes_redis_session_state(cache: RedisClient):
+async def test_debug_generated_asset_is_resolved_from_redis(cache: RedisClient) -> None:
+    service = DebugSessionService(cache)
+    context = await service.aprepare_turn(
+        session_id=None,
+        owner_id='user_1',
+        agent_id='agent_1',
+        query={'blocks': [{'type': 'text', 'text': 'draw'}]},
+        history_turns=1,
+        attachments=[],
+    )
+    await service.afinalize_turn(
+        context.turn.turn_id,
+        status='completed',
+        answer={'blocks': [{'type': 'image', 'asset_id': 'asset.1'}]},
+        assets=[{
+            'asset_id': 'asset.1',
+            'owner_id': 'user_1',
+            'agent_id': 'agent_1',
+            'object_key': 'boagent/images/asset.1.png',
+            'mime_type': 'image/png',
+        }],
+    )
+
+    asset = await service.aget_generated_asset(
+        context.session.session_id,
+        owner_id='user_1',
+        agent_id='agent_1',
+        asset_id='asset.1',
+    )
+
+    assert asset['object_key'] == 'boagent/images/asset.1.png'
+
+
+
     service = DebugSessionService(cache)
     context = await service.aprepare_turn(
         session_id=None, owner_id='user_1', agent_id='agent_1',

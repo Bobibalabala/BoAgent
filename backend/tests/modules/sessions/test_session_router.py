@@ -59,7 +59,44 @@ def test_turn_response_projects_attachment_without_object_key() -> None:
     assert 'object_key' not in response['attachments'][0]
 
 
-def test_session_workspace_routes_require_owned_session_and_return_safe_content() -> None:
+def test_turn_response_projects_generated_assets_without_object_key() -> None:
+    turn = TurnORM(
+        turn_id='turn.asset',
+        session_id='session.1',
+        agent_id='agent.1',
+        agent_version_id='version.1',
+        turn_index=1,
+        status='completed',
+        query={'blocks': [{'type': 'text', 'text': 'draw'}]},
+        assets=[{
+            'asset_id': 'asset.1',
+            'type': 'image',
+            'source': 'image_generation',
+            'filename': 'generated.png',
+            'mime_type': 'image/png',
+            'size': 10,
+            'object_key': 'boagent/images/asset.1.png',
+            'owner_id': 'user.1',
+            'agent_id': 'agent.1',
+        }],
+        started_at=1,
+        created_at=1,
+    )
+
+    response = _turn_response(turn)
+
+    assert response['assets'] == [{
+        'asset_id': 'asset.1',
+        'type': 'image',
+        'source': 'image_generation',
+        'filename': 'generated.png',
+        'mime_type': 'image/png',
+        'size': 10,
+    }]
+    assert 'object_key' not in response['assets'][0]
+
+
+
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router)

@@ -25,7 +25,7 @@ def test_create_and_update_agent(client: TestClient) -> None:
         json={
             'name': 'Assistant',
             'agent_type': 'planning',
-            'model_config': {'temperature': 0.7},
+            'model_config': {'models': {'chat': {'model_id': 'model.saved', 'config': {'temperature': 0.7}}}},
             'prompt': {'system': '你是助手', 'developer': None},
         },
     )
@@ -51,7 +51,7 @@ def test_duplicate_agent_creates_draft_copy(client: TestClient) -> None:
     created = client.post(
         '/api/v1/agents/',
         headers=headers,
-        json={'name': 'Source Agent', 'description': 'source'},
+        json={'name': 'Source Agent', 'description': 'source', 'model_config': {'models': {'chat': {'model_id': 'model.saved', 'config': {}}}}},
     )
     assert created.status_code == 200
     source = created.json()['data']
@@ -71,7 +71,7 @@ def test_duplicate_agent_creates_draft_copy(client: TestClient) -> None:
 
 
     headers = {'Authorization': f'Bearer {_token("user.normal")}'}
-    created = client.post('/api/v1/agents/', headers=headers, json={'name': 'Toggle'})
+    created = client.post('/api/v1/agents/', headers=headers, json={'name': 'Toggle', 'model_config': {'models': {'chat': {'model_id': 'model.saved', 'config': {}}}}})
     agent_id = created.json()['data']['agent_id']
 
     response = client.post(f'/api/v1/agents/{agent_id}/disable', headers=headers)
@@ -94,7 +94,7 @@ def test_non_owner_cannot_toggle_agent(client: TestClient, db_manager) -> None:
                     status='draft',
                     enabled=1,
                     agent_type='react',
-                    model_config={},
+                    model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
                     agent_config={},
                     prompt={'system': None, 'developer': None},
                     tool_ids=[],
@@ -125,7 +125,7 @@ def test_non_owner_cannot_access_agent(client: TestClient, db_manager) -> None:
                     status='draft',
                     enabled=1,
                     agent_type='react',
-                    model_config={},
+                    model_config={'models': {'chat': {'model_id': 'model.saved', 'config': {}}}},
                     agent_config={},
                     prompt={'system': None, 'developer': None},
                     tool_ids=[],
@@ -160,7 +160,7 @@ def test_publish_route_is_reachable(client: TestClient, db_manager) -> None:
     created = client.post(
         '/api/v1/agents/',
         headers=headers,
-        json={'name': 'Publishable', 'agent_type': 'react'},
+        json={'name': 'Publishable', 'agent_type': 'react', 'model_config': {'models': {'chat': {'model_id': 'model.saved', 'config': {}}}}},
     )
     agent_id = created.json()['data']['agent_id']
 

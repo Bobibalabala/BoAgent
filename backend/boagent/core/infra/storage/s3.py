@@ -68,6 +68,7 @@ class S3Client:
             max_pool_connections=max_pool_connections,
             connect_timeout=connect_timeout,
             read_timeout=read_timeout,
+            s3={'addressing_style': 'path'},
         )
 
         # 异步 session（复用，避免重复创建）
@@ -150,19 +151,14 @@ class S3Client:
             logger.warning(f"Failed to check bucket: {e}")
 
     @asynccontextmanager
-    async def _get_async_client(self):
-        """获取异步客户端（上下文管理器）。
-
-        复用 session（在 __init__ 中创建），每次调用创建新的 client。
-        这是 aioboto3 推荐的做法：session 复用，client 每次创建。
-        """
+    async def _get_async_client(self, *, ensure_bucket: bool = False):
+        """获取异步 S3 客户端。"""
         async with self._async_session.client(
             's3',
             config=self._retry_config,
             **self._client_config
         ) as client:
-            # 异步 bucket 初始化
-            if not self._bucket_initialized:
+            if ensure_bucket and not self._bucket_initialized:
                 await self._ensure_bucket_async(client)
             yield client
 
@@ -172,7 +168,10 @@ class S3Client:
             await client.head_bucket(Bucket=self.bucket)
             logger.debug(f"Bucket exists: {self.bucket}")
             self._bucket_initialized = True
-        except Exception:
+        except Exception as exc:
+            error_code = getattr(exc, 'response', {}).get('Error', {}).get('Code')
+            if error_code not in {'404', 'NoSuchBucket', 'NotFound'}:
+                raise
             logger.info(f"Creating bucket: {self.bucket}")
             try:
                 await client.create_bucket(Bucket=self.bucket)
@@ -349,7 +348,7 @@ class S3Client:
             logger.error(f"[Storage] GET_METADATA failed: {normalized_key}, error: {e}")
             raise
 
-    def list(
+    def list_objects(
         self,
         prefix: str = "",
         delimiter: str = "",
@@ -511,7 +510,7 @@ class S3Client:
                 logger.error(f"[Storage] AGET_METADATA failed: {normalized_key}, error: {e}")
                 raise
 
-    async def alist(
+    async def alist_objects(
         self,
         prefix: str = "",
         delimiter: str = "",

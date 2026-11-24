@@ -9,6 +9,21 @@ export interface AgentPrompt {
   developer: string | null
 }
 
+export interface AgentImageGenerationConfig {
+  model_id?: string
+  config?: { size?: string; quality?: string }
+}
+
+export interface AgentChatRoleConfig {
+  model_id: string
+  config: AgentModelConfig
+}
+
+export interface AgentModelRoles {
+  chat: AgentChatRoleConfig
+  image_generation?: AgentImageGenerationConfig
+}
+
 export interface AgentModelConfig {
   temperature?: number
   top_p?: number
@@ -16,6 +31,7 @@ export interface AgentModelConfig {
   timeout?: number
   retry_policy?: { max_retries?: number }
   thinking?: { enabled?: boolean; effort?: 'low' | 'medium' | 'high' }
+  models?: AgentModelRoles
 }
 
 export interface AgentConfig {
@@ -46,7 +62,6 @@ export interface Agent {
   status: AgentStatus
   enabled: boolean
   agent_type: AgentType
-  model_id: string | null
   model_config: AgentModelConfig
   agent_config: AgentConfig
   prompt: AgentPrompt
@@ -119,7 +134,6 @@ export interface AgentValues {
   name: string
   description: string
   agent_type: AgentType
-  model_id: string
   model_config: AgentModelConfig
   agent_config: AgentConfig
   prompt: AgentPrompt
@@ -132,7 +146,6 @@ export type AgentMutationValues = {
   name?: string
   description?: string | null
   agent_type?: AgentType
-  model_id?: string | null
   model_config?: AgentModelConfig
   agent_config?: AgentConfig
   prompt?: AgentPrompt | null

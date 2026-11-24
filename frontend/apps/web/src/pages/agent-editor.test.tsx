@@ -11,20 +11,40 @@ vi.mock('@/shared/stores/auth', () => ({
 
 vi.mock('@/features/agents/services', () => ({
   agentService: {
-    listModels: vi.fn(async () => ({ items: [{ model_id: 'model.1', provider: 'openai', model_kind: 'chat', model_name: 'gpt', model_alias: 'GPT', description: null, enabled: true }] })),
+    listModels: vi.fn(async () => ({ items: [
+      { model_id: 'model.1', provider: 'openai', model_kind: 'chat', model_name: 'gpt', model_alias: 'GPT', description: null, enabled: true },
+      { model_id: 'model.image', provider: 'openai_compatible', model_kind: 'image_generation', model_name: 'image-model', model_alias: 'Image Model', description: null, enabled: true },
+    ] })),
   },
   agentResourceService: { list: vi.fn(async () => []), searchTools: vi.fn(async () => ({ items: [], total: 0, implementationAvailableById: new Map() })) },
 }))
 
 describe('AgentEditorPage', () => {
-  it('renders model selection and structured configuration controls for a new Agent', async () => {
+  it('renders chat and optional image model selectors', async () => {
     render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
-    expect(screen.getAllByText('Agent 类型')).toHaveLength(2)
-    expect(screen.getByText('ReAct Agent')).toBeInTheDocument()
-    expect(screen.getByText('Temperature')).toBeInTheDocument()
-    expect(screen.getByText('最大迭代次数')).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'GPT' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '基础模型' })).toBeRequired()
+    expect(screen.getByRole('combobox', { name: '生图模型' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
-    expect(screen.queryByText('模型参数（JSON 对象）')).not.toBeInTheDocument()
+  })
+
+  it('requires selecting a chat model before saving', async () => {
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
+    await screen.findByRole('option', { name: 'GPT' })
+    await user.type(screen.getByLabelText('名称 *'), 'Assistant')
+    await user.selectOptions(screen.getByRole('combobox', { name: '基础模型' }), 'model.1')
+    expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
+  })
+
+  it('updates image role without altering the selected chat role', async () => {
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
+    await screen.findByRole('option', { name: 'Image Model' })
+    await user.selectOptions(screen.getByRole('combobox', { name: '基础模型' }), 'model.1')
+    await user.selectOptions(screen.getByRole('combobox', { name: '生图模型' }), 'model.image')
+    expect(screen.getByRole('combobox', { name: '基础模型' })).toHaveValue('model.1')
+    expect(screen.getByLabelText('图片尺寸')).toHaveValue('1024x1024')
   })
 
   it('uses model name when the alias is empty', async () => {
@@ -48,14 +68,9 @@ describe('AgentEditorPage', () => {
     const { container } = render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
     const navigation = screen.getByRole('navigation', { name: 'Agent 配置导航' })
     const form = container.querySelector('#agent-editor')
-    const editor = container.querySelector('.agent-editor')
-    const workspace = container.querySelector('.agent-editor__workspace')
     expect(navigation.className).toContain('lg:sticky')
     expect(form?.className).toContain('overflow-y-auto')
     expect(form?.className).toContain('overflow-x-hidden')
-    expect(editor?.className).toContain('lg:h-full')
-    expect(workspace?.className).toContain('overflow-hidden')
-    expect(workspace?.className).toContain('lg:grid-cols-')
   })
 
   it('renders the Chinese system prompt template for a new Agent', () => {

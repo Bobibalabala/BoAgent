@@ -9,7 +9,7 @@ from pydantic import Field
 
 
 Provider = Literal['openai', 'openai_compatible', 'anthropic', 'ollama', 'custom']
-ModelKind = Literal['chat', 'embedding']
+ModelKind = Literal['chat', 'embedding', 'image_generation']
 ProbeItemStatus = Literal['supported', 'unsupported', 'error', 'skipped']
 ProbeStatus = Literal['unknown', 'running', 'succeeded', 'partial', 'failed']
 
@@ -87,10 +87,13 @@ class ProbeItem(BaseModel):
 
 
 class ProbeResult(BaseModel):
-    """最近一次文本和视觉探测结果。"""
+    """最近一次文本、视觉和生图探测结果。"""
 
-    text: ProbeItem
-    vision: ProbeItem
+    model_config = ConfigDict(extra='ignore')
+
+    text: ProbeItem | None = None
+    vision: ProbeItem | None = None
+    image_generation: ProbeItem | None = None
 
 
 class ConfirmedCapabilities(BaseModel):

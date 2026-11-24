@@ -5,8 +5,15 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DebugMessage } from '@/features/agents/debug-types'
 import { ChatPage } from './chat'
 
+const mockAttachmentService = vi.hoisted(() => ({
+  loadGeneratedImage: vi.fn().mockResolvedValue('blob:generated-image'),
+  upload: vi.fn(),
+  loadImage: vi.fn().mockResolvedValue('blob:attachment'),
+}))
+
 const mockPublishedSession = vi.hoisted(() => ({
   messages: [] as DebugMessage[],
+  sessionId: null as string | null,
   attachments: [] as Array<{ localId: string; file: File; isUploading: boolean; error?: string; metadata?: { file_id: string; session_id: string; filename: string; mime_type: string; size: number } }>,
   input: '',
   isRunning: false,
@@ -31,6 +38,10 @@ vi.mock('@/shared/stores/auth', () => ({
   useAuthStore: (selector: (state: { accessToken: string }) => unknown) => selector({ accessToken: 'token' }),
 }))
 
+vi.mock('@/features/agents/attachment-service', () => ({
+  attachmentService: mockAttachmentService,
+}))
+
 vi.mock('@/features/agents/services', () => ({
   agentService: {
     get: vi.fn().mockResolvedValue({
@@ -41,8 +52,7 @@ vi.mock('@/features/agents/services', () => ({
       status: 'published',
       enabled: true,
       agent_type: 'react',
-      model_id: 'model.gpt',
-      model_config: {},
+      model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } },
       agent_config: {},
       prompt: { system: null, developer: null },
       tool_ids: [],
@@ -90,7 +100,7 @@ describe('ChatPage', () => {
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockResolvedValue({
       agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
-      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
       tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
     })
     URL.revokeObjectURL ??= vi.fn()
@@ -121,7 +131,7 @@ describe('ChatPage', () => {
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockResolvedValue({
       agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
-      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
       tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
     })
     mockPublishedSession.messages = [
@@ -146,7 +156,7 @@ describe('ChatPage', () => {
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockResolvedValue({
       agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
-      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
       tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
     })
     mockPublishedSession.messages = [{ id: 'assistant.1:reasoning', kind: 'reasoning', content: '第一段', collapsed: true }]
@@ -169,7 +179,7 @@ describe('ChatPage', () => {
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockResolvedValue({
       agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
-      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
       tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
     })
     mockPublishedSession.messages = [{ id: 'assistant.1:reasoning', kind: 'reasoning', content: '', collapsed: true }]
@@ -185,7 +195,7 @@ describe('ChatPage', () => {
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockResolvedValue({
       agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
-      agent_type: 'react', model_id: 'model.gpt', model_config: {}, agent_config: {}, prompt: { system: null, developer: null },
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
       tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
     })
     const createObjectURL = vi.fn(() => 'blob:attachment-preview')
@@ -207,6 +217,61 @@ describe('ChatPage', () => {
     expect(mockPublishedSession.removeAttachment).toHaveBeenCalledWith('file.1')
     mockPublishedSession.attachments = []
   })
+
+  it('shows the running state for an in-progress tool call', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: null, status: 'published', enabled: true,
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    mockPublishedSession.messages = [{
+      id: 'tool-call:turn-1:call-1',
+      kind: 'tool-call',
+      turnId: 'turn-1',
+      callId: 'call-1',
+      name: 'image_generation',
+      argumentsText: '{"prompt":"一只兔子"}',
+      status: 'running',
+    }]
+    render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByText('执行中')).toBeInTheDocument()
+    mockPublishedSession.messages = []
+  })
+
+
+  it('renders generated image messages in the published conversation', async () => {
+    const { attachmentService } = await import('@/features/agents/attachment-service')
+    vi.mocked(attachmentService.loadGeneratedImage).mockResolvedValueOnce('blob:generated-image')
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: '处理客户问题', status: 'published', enabled: true,
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    mockPublishedSession.sessionId = 'session.1'
+    mockPublishedSession.messages = [{
+      id: 'image:turn-1:asset.1',
+      kind: 'image',
+      turnId: 'turn-1',
+      sessionId: 'session.1',
+      assetId: 'asset.1',
+      filename: 'generated.png',
+      mimeType: 'image/png',
+    }]
+    const createObjectURL = vi.fn(() => 'blob:generated-image')
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL ??= vi.fn()
+    render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByText('客服助手')).toBeInTheDocument()
+    expect(await screen.findByAltText('generated.png')).toHaveAttribute('src', 'blob:generated-image')
+    expect(screen.getByText('生成图片')).toBeInTheDocument()
+    mockPublishedSession.messages = []
+    mockPublishedSession.sessionId = null
+  })
+
 
   it('loads an unavailable Agent error without exposing private configuration', async () => {
     mockPublishedSession.messages = []

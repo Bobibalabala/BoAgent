@@ -18,6 +18,7 @@ from boagent.core.infra.cache import RedisClient
 from boagent.core.infra.storage import S3Client
 from boagent.modules.attachments.domain.models import AttachmentStorageMode
 from boagent.modules.execution.application.assembler import AgentAssembler
+from boagent.modules.execution.application.image_generation import ImageGenerationContext
 from boagent.modules.execution.application.context import ContextManager
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.runtime import AgentAssembly
@@ -432,6 +433,23 @@ class TurnService:
             for metadata, content, text, mime_type in loaded
         )
 
+    def image_generation_context(
+        self,
+        *,
+        owner_id: str,
+        agent_id: str,
+        register_asset: Any,
+    ) -> ImageGenerationContext | None:
+        """构造当前请求的生图资产上下文。"""
+        if self._storage is None:
+            return None
+        return ImageGenerationContext(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            storage=self._storage,
+            register_asset=register_asset,
+        )
+
     def assemble(
         self,
         spec: Mapping[str, Any],
@@ -446,9 +464,14 @@ class TurnService:
         spec: Mapping[str, Any],
         *,
         workspace: WorkspaceRuntime | None = None,
+        image_generation_context: ImageGenerationContext | None = None,
     ) -> AgentAssembly:
-        """异步装配 spec，按需物化 MCP 工具。"""
-        return await self._assembler.aassemble(spec, workspace=workspace)
+        """异步装配 spec，按需物化 MCP 和生图工具。"""
+        return await self._assembler.aassemble(
+            spec,
+            workspace=workspace,
+            image_generation_context=image_generation_context,
+        )
 
     async def astream(
         self,

@@ -233,6 +233,7 @@ class PublicSessionsCapability:
         *,
         status: str,
         answer: dict[str, Any] | None,
+        assets: list[dict[str, Any]] | None = None,
         usage: Mapping[str, Any] | None = None,
         error_code: str | None = None,
         error_message: str | None = None,
@@ -245,6 +246,7 @@ class PublicSessionsCapability:
             return turn
         turn.status = status
         turn.answer = answer
+        turn.assets = list(assets or []) or None
         turn.usage = dict(usage) if usage is not None else None
         turn.error_code = error_code
         turn.error_message = error_message or (error_message_for_code(error_code) if error_code else None)
@@ -316,6 +318,34 @@ class PublicSessionsCapability:
         if len(output) != len(wanted):
             raise NotFoundError('attachment not found', code=40460)
         return output
+
+    @classmethod
+    async def get_generated_asset(
+        cls,
+        session: AsyncSession,
+        *,
+        session_id: str,
+        owner_id: str,
+        agent_id: str,
+        asset_id: str,
+    ) -> dict[str, Any]:
+        """在用户可访问的 Session Turn assets 中解析生成资产。"""
+        chat_session = await SessionRepository(session).aget_owned(session_id, owner_id)
+        if chat_session is None or chat_session.agent_id != agent_id:
+            raise NotFoundError('asset not found', code=40460)
+        turns = await TurnRepository(session).alist_for_context(session_id, 10_000)
+        for turn in turns:
+            for asset in turn.assets or []:
+                if not isinstance(asset, Mapping) or asset.get('asset_id') != asset_id:
+                    continue
+                if (
+                    asset.get('owner_id') != owner_id
+                    or asset.get('agent_id') != agent_id
+                    or not str(asset.get('object_key', '')).startswith('boagent/images/')
+                ):
+                    raise NotFoundError('asset not found', code=40460)
+                return dict(asset)
+        raise NotFoundError('asset not found', code=40460)
 
     @classmethod
     async def get_session(

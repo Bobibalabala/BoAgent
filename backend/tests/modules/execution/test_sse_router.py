@@ -12,6 +12,7 @@ from boagent.core.aicore.message import ToolCallDelta
 from boagent.modules.agents.presentation.deps import get_agent_service
 from boagent.modules.execution.domain.runtime import AgentAssembly
 from boagent.modules.execution.domain.runtime import TurnContext
+from boagent.modules.execution.presentation.router import _safe_image_blocks
 from boagent.modules.execution.presentation.router import _stream_response
 from boagent.modules.execution.presentation.router import router
 from boagent.modules.execution.presentation.schemas import TurnRequest
@@ -19,6 +20,20 @@ from boagent.modules.execution.public import PublicDebugSessionsCapability
 from boagent.modules.users.presentation.deps import get_current_user
 
 
+
+def test_safe_image_blocks_extracts_serialized_image_result() -> None:
+    assert _safe_image_blocks(
+        '{"type":"image","asset_id":"asset.1","filename":"generated.png"}',
+    ) == [{
+        'type': 'image',
+        'asset_id': 'asset.1',
+        'filename': 'generated.png',
+        'mime_type': 'image/png',
+    }]
+
+
+def test_safe_image_blocks_ignores_provider_payloads_without_asset_id() -> None:
+    assert _safe_image_blocks({'type': 'image', 'url': 'https://provider/image.png'}) == []
 class FakeRuntime:
     def astream(self, messages: Any) -> AsyncIterator[RuntimeEvent]:
         async def events() -> AsyncIterator[RuntimeEvent]:

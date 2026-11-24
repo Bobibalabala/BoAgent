@@ -214,7 +214,7 @@ print(f"作者: {meta['metadata'].get('author', 'Unknown')}")
 
 **同步：**
 ```python
-storage.list(
+storage.list_objects(
     prefix: str = "",
     delimiter: str = "",
     max_keys: int = 1000
@@ -223,7 +223,7 @@ storage.list(
 
 **异步：**
 ```python
-await storage.alist(
+await storage.alist_objects(
     prefix: str = "",
     delimiter: str = "",
     max_keys: int = 1000
@@ -251,16 +251,16 @@ await storage.alist(
 **示例：**
 ```python
 # 列出所有文件
-all_files = storage.list()
+all_files = storage.list_objects()
 
 # 列出指定前缀的文件
-workspace_files = storage.list(prefix="workspace/agent-123/")
+workspace_files = storage.list_objects(prefix="workspace/agent-123/")
 
 # 使用 delimiter 实现目录效果
-top_level = storage.list(prefix="workspace/", delimiter="/")
+top_level = storage.list_objects(prefix="workspace/", delimiter="/")
 
 # 限制返回数量
-recent = storage.list(max_keys=10)
+recent = storage.list_objects(max_keys=10)
 ```
 
 ## Key 规范化

@@ -28,6 +28,26 @@ export const attachmentService = {
     return `${api.baseURL}/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(fileId)}/content${query}`
   },
 
+  imageAssetContentUrl(agentId: string, sessionId: string, assetId: string, mode: 'published' | 'debug' = 'published') {
+    const query = mode === 'debug' ? '?mode=debug' : ''
+    return `${api.baseURL}/agents/${encodeURIComponent(agentId)}/sessions/${encodeURIComponent(sessionId)}/assets/${encodeURIComponent(assetId)}/content${query}`
+  },
+
+  async loadGeneratedImage(agentId: string, sessionId: string, assetId: string, token: string, mode: 'published' | 'debug' = 'published') {
+    const delays = [0, 300, 600, 1200, 2400]
+    let lastStatus = 0
+    for (const delay of delays) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+      const response = await fetch(this.imageAssetContentUrl(agentId, sessionId, assetId, mode), {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (response.ok) return URL.createObjectURL(await response.blob())
+      lastStatus = response.status
+      if (response.status !== 404 && response.status < 500) break
+    }
+    throw new Error(`图片加载失败（${lastStatus}）`)
+  },
+
   async loadImage(agentId: string, sessionId: string, fileId: string, token: string, mode: 'published' | 'debug' = 'published') {
     const response = await fetch(this.imageContentUrl(agentId, sessionId, fileId, mode), {
       headers: { Authorization: `Bearer ${token}` },

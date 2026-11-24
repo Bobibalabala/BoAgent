@@ -24,6 +24,7 @@ from boagent.core.logging import setup_logging
 from boagent.core.middleware.request_trace import RequestTraceMiddleware
 from boagent.core.middleware.session import SessionMiddleware
 from boagent.modules.agents.application.service import AgentService
+from boagent.modules.agents.domain.model_roles import normalize_model_roles
 from boagent.modules.agents.infrastructure.published_repo import AgentPublishedRepository
 from boagent.modules.agents.infrastructure.repo import AgentRepository
 from boagent.modules.agents.infrastructure.spec_storage import AgentSpecStorage
@@ -64,13 +65,22 @@ async def lifespan(app: FastAPI):
 
     async with db.acreate_session() as session:
         agents = await AgentRepository(session).alist_runtime_agents()
-        model_ids = [agent.model_id for agent in agents if agent.model_id]
         published_ids = [agent.published_version for agent in agents if agent.published_version]
-        models = await ModelRepository(session).alist_by_model_ids(model_ids)
         published_versions = {
             version.version_id: version
             for version in await AgentPublishedRepository(session).alist_by_ids(published_ids)
         }
+        model_ids = {
+            role['model_id']
+            for agent in agents
+            for role in normalize_model_roles(agent.model_config).values()
+        }
+        for version in published_versions.values():
+            model_ids.update(
+                role['model_id']
+                for role in normalize_model_roles(version.snapshot.get('model_config') or {}).values()
+            )
+        models = await ModelRepository(session).alist_by_model_ids(sorted(model_ids))
         tools_by_agent: dict[str, list[dict[str, object]]] = {}
         mcp_snapshots_by_agent: dict[str, list[dict[str, object]]] = {}
         skill_snapshots_by_agent: dict[str, list[dict[str, object]]] = {}
@@ -103,12 +113,13 @@ async def lifespan(app: FastAPI):
         if any(agent.published_version == version.version_id for agent in agents)
     }
     for version_snapshot in snapshots_by_version.values():
-        model_id = version_snapshot.get('model_id')
-        if model_id and model_id not in model_by_id:
-            async with db.acreate_session() as session:
-                model = await ModelRepository(session).aget_by_model_id(model_id)
-            if model is not None:
-                model_by_id[model_id] = model
+        for role in normalize_model_roles(version_snapshot.get('model_config') or {}).values():
+            model_id = role['model_id']
+            if model_id not in model_by_id:
+                async with db.acreate_session() as session:
+                    model = await ModelRepository(session).aget_by_model_id(model_id)
+                if model is not None:
+                    model_by_id[model_id] = model
     storage.save_all(
         agents,
         model_by_id,

@@ -109,6 +109,39 @@ class AttachmentService:
             raise
         return metadata
 
+    async def aupload_generated(
+        self,
+        *,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+        content: bytes,
+        mime_type: str,
+        ttl_seconds: int = _PENDING_TTL_SECONDS,
+        mode: AttachmentStorageMode = AttachmentStorageMode.PUBLISHED,
+    ) -> AttachmentMetadata:
+        """保存受信任的模型生成图片为 pending 附件。"""
+        filename = {
+            'image/png': 'generated.png',
+            'image/jpeg': 'generated.jpg',
+            'image/webp': 'generated.webp',
+        }.get(mime_type)
+        if filename is None:
+            raise BadRequestError('generated image format is unsupported', code=40061)
+        return await self.aupload(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            session_id=session_id,
+            filename=filename,
+            content=content,
+            ttl_seconds=ttl_seconds,
+            mode=mode,
+        )
+
+    async def aget_private_object(self, object_key: str) -> bytes:
+        """读取已完成业务鉴权后的私有对象。"""
+        return await self._storage.aget(object_key)
+
     async def aget_metadata_batch(
         self,
         file_ids: Sequence[str],

@@ -1,4 +1,4 @@
-import { ArrowDown, Bot, CircleAlert, ChevronDown, ChevronUp, FilePlus2, FileText, LoaderCircle, RefreshCw, Send, Square, Wrench, X } from 'lucide-react'
+import { ArrowDown, Bot, CircleAlert, ChevronDown, ChevronUp, FilePlus2, FileText, Image as ImageIcon, LoaderCircle, RefreshCw, Send, Square, Wrench, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 
@@ -29,6 +29,22 @@ function messageLabel(message: DebugMessage) {
   return '运行状态'
 }
 
+function GeneratedImageMessage({ message, agentId, token }: { message: Extract<DebugMessage, { kind: 'image' }>; agentId?: string; token: string | null }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!agentId || !token || !message.sessionId) return
+    let active = true
+    void attachmentService.loadGeneratedImage(agentId, message.sessionId, message.assetId, token, 'debug').then((nextUrl) => {
+      if (active) setUrl(nextUrl)
+      else URL.revokeObjectURL(nextUrl)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [agentId, message.assetId, message.sessionId, token])
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  return <div className="ml-6 min-w-0"><div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" />生成图片</div>{url ? <img src={url} alt={message.filename} className="max-h-80 max-w-full rounded-lg border object-contain" /> : <p className="text-xs text-muted-foreground">{failed ? '图片加载失败' : '图片加载中…'}</p>}</div>
+}
+
 function MessageItem({ message, agentId, token }: { message: DebugMessage; agentId?: string; token: string | null }) {
   const [expanded, setExpanded] = useState(false)
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
@@ -57,6 +73,9 @@ function MessageItem({ message, agentId, token }: { message: DebugMessage; agent
     return <div className="flex min-w-0 items-start gap-2"><div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted"><Bot className="h-4 w-4" /></div><div className="min-w-0 flex-1 rounded-lg border bg-card px-3 py-2 text-sm"><div className="mb-1 text-[11px] font-medium text-muted-foreground">{messageLabel(message)}</div><MarkdownContent content={message.content} />{message.finishReason && message.finishReason !== 'stop' && <p className="mt-2 text-[11px] text-muted-foreground">结束原因：{message.finishReason}</p>}</div></div>
   }
   if (message.kind === 'reasoning') return <ReasoningMessage id={message.id} content={message.content} className="ml-6" />
+  if (message.kind === 'image') {
+    return <GeneratedImageMessage message={message} agentId={agentId} token={token} />
+  }
   if (message.kind === 'tool-call') {
     const contentId = `tool-details-${message.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
     const isRunning = message.status === 'streaming' || message.status === 'running'

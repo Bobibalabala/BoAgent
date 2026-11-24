@@ -17,6 +17,7 @@ export interface TurnRecord {
   status: 'running' | 'completed' | 'failed' | 'cancelled' | string
   query: { blocks: ContentBlock[] }
   attachments?: AttachmentRecord[] | null
+  assets?: GeneratedAssetRecord[] | null
   answer: { blocks?: ContentBlock[]; tool_calls?: ToolCallRecord[] } | null
   usage: Record<string, number | null> | null
   error_code: string | null
@@ -32,9 +33,19 @@ export interface AttachmentRecord {
   size: number
 }
 
+export interface GeneratedAssetRecord {
+  asset_id: string
+  type: string
+  source: string
+  filename: string
+  mime_type: string
+  size: number
+}
+
 export interface ContentBlock {
   type: string
   text?: string
+  asset_id?: string
   [key: string]: unknown
 }
 

@@ -27,6 +27,36 @@ describe('attachmentService', () => {
     expect(form.get('session_id')).toBe('session_1')
   })
 
+  it('uses an authenticated fetch for generated asset content', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['image']), { status: 200 }))
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:asset') })
+
+    await expect(attachmentService.loadGeneratedImage('agent.1', 'session.1', 'asset.1', 'token')).resolves.toBe('blob:asset')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${(await import('@/shared/utils/api')).api.baseURL}/agents/agent.1/sessions/session.1/assets/asset.1/content`,
+      { headers: { Authorization: 'Bearer token' } },
+    )
+  })
+  it('retries generated asset content while the Turn asset is being persisted', async () => {
+    vi.useFakeTimers()
+    const responses = [
+      new Response(null, { status: 404 }),
+      new Response(null, { status: 404 }),
+      new Response(new Blob(['image']), { status: 200 }),
+    ]
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => responses.shift() as Response)
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:asset-retried') })
+
+    const promise = attachmentService.loadGeneratedImage('agent.1', 'session.1', 'asset.1', 'token')
+    await vi.runAllTimersAsync()
+
+    await expect(promise).resolves.toBe('blob:asset-retried')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
+  })
+
+
   it('uses an authenticated fetch for private image content', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['image']), { status: 200 }))
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:image') })

@@ -41,6 +41,22 @@ function textFromBlocks(blocks: unknown) {
   }).join('\n')
 }
 
+function imageBlocksFromToolCalls(toolCalls: ToolCallRecord[]) {
+  return toolCalls.flatMap((call) => {
+    let value = call.result
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value) } catch { return [] }
+    }
+    const values = Array.isArray(value) ? value : [value]
+    return values.filter((item): item is { type: 'image'; asset_id: string; filename?: string; mime_type?: string } => (
+      Boolean(item)
+      && typeof item === 'object'
+      && (item as { type?: unknown }).type === 'image'
+      && typeof (item as { asset_id?: unknown }).asset_id === 'string'
+    ))
+  })
+}
+
 function jsonText(value: unknown) {
   if (typeof value === 'string') return value
   if (value === undefined || value === null) return '无'
@@ -57,22 +73,40 @@ function TurnItem({ turn, agentId, sessionId, token }: { turn: TurnRecord; agent
   const answer = textFromBlocks(turn.answer?.blocks)
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
   const attachments = turn.attachments ?? []
+  const assets = turn.assets ?? []
+  const imageBlocks = [
+    ...(turn.answer?.blocks ?? []).filter((block) => block.type === 'image' && typeof block.asset_id === 'string'),
+    ...imageBlocksFromToolCalls(toolCalls),
+  ].filter((block, index, blocks) => blocks.findIndex((item) => item.asset_id === block.asset_id) === index)
+  const allImageKeys = [...attachments.filter((item) => item.mime_type.startsWith('image/')).map((item) => `file:${item.file_id}`), ...assets.map((item) => `asset:${item.asset_id}`)]
   useEffect(() => {
     let active = true
     const urls: string[] = []
-    void Promise.all(attachments.filter((item) => item.mime_type.startsWith('image/')).map(async (item) => {
-      try {
-        const url = await attachmentService.loadImage(agentId, sessionId, item.file_id, token)
-        urls.push(url)
-        if (active) setImageUrls((current) => ({ ...current, [item.file_id]: url }))
-        else URL.revokeObjectURL(url)
-      } catch {
-        if (active) setImageUrls((current) => ({ ...current, [item.file_id]: '' }))
-      }
-    }))
+    void Promise.all([
+      ...attachments.filter((item) => item.mime_type.startsWith('image/')).map(async (item) => {
+        try {
+          const url = await attachmentService.loadImage(agentId, sessionId, item.file_id, token)
+          urls.push(url)
+          if (active) setImageUrls((current) => ({ ...current, [`file:${item.file_id}`]: url }))
+          else URL.revokeObjectURL(url)
+        } catch {
+          if (active) setImageUrls((current) => ({ ...current, [`file:${item.file_id}`]: '' }))
+        }
+      }),
+      ...assets.map(async (item) => {
+        try {
+          const url = await attachmentService.loadGeneratedImage(agentId, sessionId, item.asset_id, token)
+          urls.push(url)
+          if (active) setImageUrls((current) => ({ ...current, [`asset:${item.asset_id}`]: url }))
+          else URL.revokeObjectURL(url)
+        } catch {
+          if (active) setImageUrls((current) => ({ ...current, [`asset:${item.asset_id}`]: '' }))
+        }
+      }),
+    ])
     return () => { active = false; urls.forEach((url) => URL.revokeObjectURL?.(url)) }
-  }, [agentId, attachments.map((item) => item.file_id).join(','), sessionId, token])
-  return <article className="border-b py-5 last:border-b-0"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="flex min-w-0 items-center gap-2 truncate whitespace-nowrap text-xs font-medium text-muted-foreground"><span className="shrink-0">第 {turn.turn_index} 轮 · {formatTime(turn.started_at)}</span><span aria-hidden="true">·</span><span className="truncate font-mono text-[11px]" title={turn.turn_id}>Turn ID: {turn.turn_id}</span></h3><span className="shrink-0 rounded-md border px-2 py-1 text-xs text-muted-foreground">{turn.status}</span></div><div className="space-y-4"><div className="flex justify-end"><div className="max-w-[88%] rounded-lg bg-primary px-4 py-3 text-sm text-primary-foreground">{query ? <p className="whitespace-pre-wrap break-words">{query}</p> : <p className="text-xs opacity-80">附件消息</p>}{attachments.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{attachments.map((item) => item.mime_type.startsWith('image/') ? imageUrls[item.file_id] ? <img key={item.file_id} alt={item.filename} className="max-h-56 max-w-full rounded-md object-contain" src={imageUrls[item.file_id]} /> : <span key={item.file_id} role="status" className="rounded bg-primary-foreground/15 px-2 py-1 text-xs">图片加载中或不可用：{item.filename}</span> : <span key={item.file_id} className="flex max-w-56 items-center gap-2 rounded-md bg-primary-foreground/15 px-2 py-1 text-xs"><FileText className="h-4 w-4 shrink-0" /><span className="truncate">{item.filename}</span></span>)}</div>}</div></div><div className="flex items-start gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[88%] rounded-lg border bg-card px-4 py-3 text-sm">{answer ? <MarkdownContent content={answer} /> : <p className="text-muted-foreground">暂无回答</p>}{toolCalls.length > 0 && <section className="mt-3 space-y-2"><h4 className="text-xs font-medium text-muted-foreground">工具调用（{toolCalls.length}）</h4>{toolCalls.map((call, index) => <ToolCall key={call.call_id || `${turn.turn_id}:${index}`} call={call} />)}</section>}{turn.error_message && <p role="status" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{turn.error_message}</p>}</div></div></div></article>
+  }, [agentId, allImageKeys.join(','), sessionId, token])
+  return <article className="border-b py-5 last:border-b-0"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="flex min-w-0 items-center gap-2 truncate whitespace-nowrap text-xs font-medium text-muted-foreground"><span className="shrink-0">第 {turn.turn_index} 轮 · {formatTime(turn.started_at)}</span><span aria-hidden="true">·</span><span className="truncate font-mono text-[11px]" title={turn.turn_id}>Turn ID: {turn.turn_id}</span></h3><span className="shrink-0 rounded-md border px-2 py-1 text-xs text-muted-foreground">{turn.status}</span></div><div className="space-y-4"><div className="flex justify-end"><div className="max-w-[88%] rounded-lg bg-primary px-4 py-3 text-sm text-primary-foreground">{query ? <p className="whitespace-pre-wrap break-words">{query}</p> : <p className="text-xs opacity-80">附件消息</p>}{attachments.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{attachments.map((item) => { const key = `file:${item.file_id}`; return item.mime_type.startsWith('image/') ? imageUrls[key] ? <img key={key} alt={item.filename} className="max-h-56 max-w-full rounded-md object-contain" src={imageUrls[key]} /> : <span key={key} role="status" className="rounded bg-primary-foreground/15 px-2 py-1 text-xs">图片加载中或不可用：{item.filename}</span> : <span key={key} className="flex max-w-56 items-center gap-2 rounded-md bg-primary-foreground/15 px-2 py-1 text-xs"><FileText className="h-4 w-4 shrink-0" /><span className="truncate">{item.filename}</span></span> })}</div>}</div></div><div className="flex items-start gap-3"><div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="h-4 w-4" /></div><div className="min-w-0 max-w-[88%] rounded-lg border bg-card px-4 py-3 text-sm">{answer ? <MarkdownContent content={answer} /> : <p className="text-muted-foreground">暂无回答</p>}{imageBlocks.map((block) => { const asset = assets.find((item) => item.asset_id === block.asset_id); const key = `asset:${String(block.asset_id)}`; return <div key={key} className="mt-3">{imageUrls[key] ? <img alt={String(block.filename ?? asset?.filename ?? '生成图片')} className="max-h-72 max-w-full rounded-md object-contain" src={imageUrls[key]} /> : <span role="status" className="text-xs text-muted-foreground">图片加载中或不可用：{String(block.filename ?? asset?.filename ?? '生成图片')}</span>}</div> })}{toolCalls.length > 0 && <section className="mt-3 space-y-2"><h4 className="text-xs font-medium text-muted-foreground">工具调用（{toolCalls.length}）</h4>{toolCalls.map((call, index) => <ToolCall key={call.call_id || `${turn.turn_id}:${index}`} call={call} />)}</section>}{turn.error_message && <p role="status" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{turn.error_message}</p>}</div></div></div></article>
 }
 
 export function SessionsPage() {

@@ -119,6 +119,41 @@ describe('SessionsPage', () => {
     expect(screen.getByLabelText('工作区文件')).toBeInTheDocument()
   })
 
+  it('renders generated image assets from the Turn answer', async () => {
+    vi.mocked(sessionService.get).mockResolvedValue(detail([
+      {
+        ...turn(1),
+        assets: [{ asset_id: 'asset.1', type: 'image', source: 'image_generation', filename: 'generated.png', mime_type: 'image/png', size: 10 }],
+        answer: { blocks: [{ type: 'image', asset_id: 'asset.1', filename: 'generated.png', mime_type: 'image/png' }], tool_calls: [] },
+      },
+    ], 1))
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['image']), { status: 200 }))
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:generated') })
+    renderPage()
+    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
+    expect(await screen.findByRole('img', { name: 'generated.png' })).toHaveAttribute('src', 'blob:generated')
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/assets/asset.1/content'), expect.any(Object))
+  })
+
+  it('renders generated images from legacy tool-call results', async () => {
+    vi.mocked(sessionService.get).mockResolvedValue(detail([
+      {
+        ...turn(1),
+        assets: [{ asset_id: 'asset.legacy', type: 'image', source: 'image_generation', filename: 'legacy.png', mime_type: 'image/png', size: 10 }],
+        answer: {
+          blocks: [{ type: 'text', text: '已生成' }],
+          tool_calls: [{ call_id: 'call.legacy', name: 'image_generation', status: 'completed', result: JSON.stringify({ type: 'image', asset_id: 'asset.legacy', filename: 'legacy.png', mime_type: 'image/png' }) }],
+        },
+      },
+    ], 1))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['image']), { status: 200 }))
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:legacy') })
+    renderPage()
+    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
+    expect(await screen.findByRole('img', { name: 'legacy.png' })).toHaveAttribute('src', 'blob:legacy')
+  })
+
+
   it('loads all turn pages for a long session', async () => {
     vi.mocked(sessionService.get)
       .mockResolvedValueOnce(detail(Array.from({ length: 50 }, (_, index) => turn(index + 1)), 51))

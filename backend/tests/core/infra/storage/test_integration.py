@@ -92,7 +92,7 @@ class TestS3ClientIntegration:
         storage_client.put(f"{prefix}subdir/file3.txt", b"content3", "text/plain")
 
         # 列出所有文件
-        all_files = storage_client.list(prefix=prefix)
+        all_files = storage_client.list_objects(prefix=prefix)
         assert len(all_files) == 3
 
         keys = [obj['key'] for obj in all_files]
@@ -101,7 +101,7 @@ class TestS3ClientIntegration:
         assert f"{prefix}subdir/file3.txt" in keys
 
         # 使用 delimiter 列出目录
-        top_level = storage_client.list(prefix=prefix, delimiter="/")
+        top_level = storage_client.list_objects(prefix=prefix, delimiter="/")
         # 应该只返回 file1.txt 和 file2.txt，不包括 subdir/ 下的
         assert len(top_level) <= 3  # 取决于 S3 实现
 

@@ -99,7 +99,62 @@ async def upload_attachment(
     ).model_dump())
 
 
-@router.get('/{session_id}/attachments/{file_id}/content')
+@router.get('/{session_id}/assets/{asset_id}/content')
+async def get_generated_asset_content(
+    agent_id: str,
+    session_id: str,
+    asset_id: str,
+    request: Request,
+    mode: str = 'published',
+    user=Depends(get_current_user),
+    agents: AgentService = Depends(get_agent_service),
+    service: AttachmentService = Depends(get_attachment_service),
+) -> Response:
+    """Stream a generated image after resolving it through Turn assets."""
+    await agents.aget(
+        agent_id,
+        actor_id=user.user_id,
+        is_admin=user.role == 'admin',
+    )
+    if mode == 'debug':
+        await PublicDebugSessionsCapability.get_owned_session(
+            RedisClient(),
+            session_id,
+            owner_id=user.user_id,
+            agent_id=agent_id,
+        )
+        asset = await PublicDebugSessionsCapability.get_generated_asset(
+            RedisClient(),
+            session_id,
+            owner_id=user.user_id,
+            agent_id=agent_id,
+            asset_id=asset_id,
+        )
+    elif mode == 'published':
+        asset = await PublicSessionsCapability.get_generated_asset(
+            request.state.uow.session,
+            session_id=session_id,
+            owner_id=user.user_id,
+            agent_id=agent_id,
+            asset_id=asset_id,
+        )
+    else:
+        raise BadRequestError('unsupported asset session mode', code=40065)
+    content = await service.aget_private_object(str(asset['object_key']))
+    mime_type = str(asset.get('mime_type', ''))
+    if mime_type not in {'image/png', 'image/jpeg', 'image/webp'}:
+        raise NotFoundError('asset not found', code=40460)
+    return Response(
+        content=content,
+        media_type=mime_type,
+        headers={
+            'Cache-Control': 'private, max-age=60',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Disposition': 'inline',
+        },
+    )
+
+
 async def get_attachment_content(
     agent_id: str,
     session_id: str,

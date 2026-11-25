@@ -45,7 +45,7 @@ export function GeneratedImage({ src, filename, onDownload }: GeneratedImageProp
 
   return <div
     ref={containerRef}
-    className="group relative inline-block max-w-full outline-none"
+    className="group relative inline-block w-fit max-w-full outline-none"
     tabIndex={0}
     role="group"
     aria-label={`生成图片：${filename}`}
@@ -55,7 +55,7 @@ export function GeneratedImage({ src, filename, onDownload }: GeneratedImageProp
     <div className={`absolute inset-x-0 bottom-0 flex h-10 items-center justify-center bg-black/55 text-white transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
       <button
         type="button"
-        className="inline-flex h-full items-center justify-center gap-2 border-0 bg-transparent px-4 text-xs font-medium text-white outline-none transition-colors hover:bg-white/10 focus-visible:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/80 disabled:pointer-events-none disabled:opacity-60"
+        className="inline-flex h-full w-full items-center justify-center gap-2 border-0 bg-transparent px-4 text-xs font-medium text-white outline-none transition-colors hover:bg-white/10 focus-visible:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/80 disabled:pointer-events-none disabled:opacity-60"
         aria-label={`下载图片 ${filename}`}
         disabled={isDownloading}
         onClick={handleDownload}

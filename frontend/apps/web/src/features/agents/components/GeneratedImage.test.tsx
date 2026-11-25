@@ -26,6 +26,19 @@ describe('GeneratedImage', () => {
     expect(screen.getByText('下载')).toBeInTheDocument()
   })
 
+  it('downloads when clicking the empty area of the overlay', async () => {
+    const user = userEvent.setup()
+    const blob = new Blob(['image'], { type: 'image/png' })
+    const onDownload = vi.fn().mockResolvedValue(blob)
+    render(<GeneratedImage src="blob:image" filename="generated.png" onDownload={onDownload} />)
+
+    await user.click(screen.getByRole('group', { name: '生成图片：generated.png' }))
+    const downloadButton = screen.getByRole('button', { name: '下载图片 generated.png' })
+    await user.click(downloadButton)
+
+    await waitFor(() => expect(onDownload).toHaveBeenCalledOnce())
+  })
+
   it('downloads the Blob with the supplied filename', async () => {
     const user = userEvent.setup()
     const blob = new Blob(['image'], { type: 'image/png' })

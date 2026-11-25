@@ -11,6 +11,9 @@ export const DEFAULT_SYSTEM_PROMPT = `你是一个可靠、专业的 AI Agent。
 - 对复杂问题分步骤处理，优先给出可执行的结论。`
 
 const DEFAULT_CHAT_MODEL_CONFIG = {
+  temperature: 0.7,
+  top_p: 0.9,
+  max_tokens: 4096,
   timeout: 30,
   retry_policy: { max_retries: 2 },
 }

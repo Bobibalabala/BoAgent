@@ -23,8 +23,12 @@ describe('AgentEditorPage', () => {
   it('renders chat and optional image model selectors', async () => {
     render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
     expect(await screen.findByRole('option', { name: 'GPT' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: '基础模型' })).toBeRequired()
+    expect(screen.getByRole('combobox', { name: 'Chat 模型 *' })).toBeRequired()
     expect(screen.getByRole('combobox', { name: '生图模型' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('图片尺寸')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Temperature')).toHaveValue(0.7)
+    expect(screen.getByLabelText('Top P')).toHaveValue(0.9)
+    expect(screen.getByLabelText('最大输出 Token')).toHaveValue(4096)
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
   })
 
@@ -33,7 +37,7 @@ describe('AgentEditorPage', () => {
     render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
     await screen.findByRole('option', { name: 'GPT' })
     await user.type(screen.getByLabelText('名称 *'), 'Assistant')
-    await user.selectOptions(screen.getByRole('combobox', { name: '基础模型' }), 'model.1')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chat 模型 *' }), 'model.1')
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
   })
 
@@ -41,9 +45,9 @@ describe('AgentEditorPage', () => {
     const user = userEvent.setup()
     render(<MemoryRouter initialEntries={['/agents/new']}><AgentEditorPage /></MemoryRouter>)
     await screen.findByRole('option', { name: 'Image Model' })
-    await user.selectOptions(screen.getByRole('combobox', { name: '基础模型' }), 'model.1')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chat 模型 *' }), 'model.1')
     await user.selectOptions(screen.getByRole('combobox', { name: '生图模型' }), 'model.image')
-    expect(screen.getByRole('combobox', { name: '基础模型' })).toHaveValue('model.1')
+    expect(screen.getByRole('combobox', { name: 'Chat 模型 *' })).toHaveValue('model.1')
     expect(screen.getByLabelText('图片尺寸')).toHaveValue('1024x1024')
   })
 

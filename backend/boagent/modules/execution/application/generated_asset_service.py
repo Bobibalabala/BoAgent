@@ -1,7 +1,9 @@
 """模型生成图片资产服务。"""
 
 from dataclasses import dataclass
+from datetime import datetime
 
+from boagent.core.common.clock import now
 from boagent.core.common.ids import new_id
 from boagent.core.infra.storage import S3Client
 from boagent.modules.execution.domain.generated_assets import GeneratedAssetType
@@ -53,6 +55,19 @@ class GeneratedAssetService:
 
     def __init__(self, storage: S3Client) -> None:
         self._storage = storage
+        self._last_filename_second: datetime | None = None
+        self._filename_sequence = 0
+
+    def _next_filename(self, extension: str) -> str:
+        """为当前 UTC 秒分配递增的图片文件名。"""
+        current_second = now().replace(microsecond=0)
+        if current_second != self._last_filename_second:
+            self._last_filename_second = current_second
+            self._filename_sequence = 1
+        else:
+            self._filename_sequence += 1
+        timestamp = current_second.strftime('%Y-%m-%d_%H-%M-%S')
+        return f'image-{timestamp}-{self._filename_sequence:03d}.{extension}'
 
     async def acreate_image(
         self,
@@ -63,16 +78,16 @@ class GeneratedAssetService:
         mime_type: str,
     ) -> GeneratedAssetMetadata:
         """校验并写入生成图片。"""
-        filename = {
-            'image/png': 'generated.png',
-            'image/jpeg': 'generated.jpg',
-            'image/webp': 'generated.webp',
+        extension = {
+            'image/png': 'png',
+            'image/jpeg': 'jpg',
+            'image/webp': 'webp',
         }.get(mime_type)
-        if filename is None:
+        if extension is None:
             raise ValueError('generated image format is unsupported')
+        filename = self._next_filename(extension)
         validated = validate_attachment(filename, content)
         asset_id = new_id('asset')
-        extension = filename.rsplit('.', 1)[-1]
         object_key = build_generated_image_object_key(asset_id, extension)
         await self._storage.aput(object_key, validated.content, validated.mime_type)
         return GeneratedAssetMetadata(

@@ -1,6 +1,9 @@
 """生成图片资产服务和工具测试。"""
 
+from datetime import datetime
+from datetime import timezone
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -42,6 +45,96 @@ async def test_generated_asset_service_writes_private_image_prefix() -> None:
     assert asset.object_key.startswith('boagent/images/')
     assert asset.asset_dict(block_index=0)['object_key'] == asset.object_key
     assert storage.objects[asset.object_key] == _PNG
+
+
+@pytest.mark.asyncio
+async def test_generated_asset_filename_uses_utc_timestamp_and_sequence() -> None:
+    storage = FakeStorage()
+    service = GeneratedAssetService(storage)
+    fixed_time = datetime(2026, 11, 25, 12, 30, 10, tzinfo=timezone.utc)
+
+    with patch(
+        'boagent.modules.execution.application.generated_asset_service.now',
+        return_value=fixed_time,
+    ):
+        first = await service.acreate_image(
+            owner_id='user.1',
+            agent_id='agent.1',
+            content=_PNG,
+            mime_type='image/png',
+        )
+        second = await service.acreate_image(
+            owner_id='user.1',
+            agent_id='agent.1',
+            content=_PNG,
+            mime_type='image/png',
+        )
+
+    assert first.filename == 'image-2026-11-25_12-30-10-001.png'
+    assert second.filename == 'image-2026-11-25_12-30-10-002.png'
+
+
+@pytest.mark.asyncio
+async def test_generated_asset_filename_resets_sequence_for_new_second() -> None:
+    storage = FakeStorage()
+    service = GeneratedAssetService(storage)
+
+    with patch(
+        'boagent.modules.execution.application.generated_asset_service.now',
+        side_effect=(
+            datetime(2026, 11, 25, 12, 30, 10, 999000, tzinfo=timezone.utc),
+            datetime(2026, 11, 25, 12, 30, 11, tzinfo=timezone.utc),
+        ),
+    ):
+        first = await service.acreate_image(
+            owner_id='user.1',
+            agent_id='agent.1',
+            content=_PNG,
+            mime_type='image/png',
+        )
+        second = await service.acreate_image(
+            owner_id='user.1',
+            agent_id='agent.1',
+            content=_PNG,
+            mime_type='image/png',
+        )
+
+    assert first.filename.endswith('-001.png')
+    assert second.filename == 'image-2026-11-25_12-30-11-001.png'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ('mime_type', 'extension'),
+    [('image/png', 'png'), ('image/jpeg', 'jpg'), ('image/webp', 'webp')],
+)
+async def test_generated_asset_filename_uses_image_format_extension(
+    mime_type: str,
+    extension: str,
+) -> None:
+    storage = FakeStorage()
+    service = GeneratedAssetService(storage)
+
+    with patch(
+        'boagent.modules.execution.application.generated_asset_service.now',
+        return_value=datetime(2026, 11, 25, 12, 30, 10, tzinfo=timezone.utc),
+    ), patch(
+        'boagent.modules.execution.application.generated_asset_service.validate_attachment',
+        side_effect=lambda filename, content: SimpleNamespace(
+            filename=filename,
+            mime_type=mime_type,
+            content=content,
+            size=len(content),
+        ),
+    ):
+        asset = await service.acreate_image(
+            owner_id='user.1',
+            agent_id='agent.1',
+            content=_PNG,
+            mime_type=mime_type,
+        )
+
+    assert asset.filename == f'image-2026-11-25_12-30-10-001.{extension}'
 
 
 @pytest.mark.asyncio

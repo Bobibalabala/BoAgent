@@ -206,7 +206,6 @@ def create_app() -> FastAPI:
     @app.get('/health')
     def health(request: Request) -> Envelope:
         """Liveness probe; also the reference success envelope."""
-        logger.info('Health check endpoint called')
         return ok(
             request,
             {'status': 'ok'},

@@ -6,10 +6,11 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import model_validator
 
 
-Provider = Literal['openai', 'openai_compatible', 'anthropic', 'ollama', 'custom']
-ModelKind = Literal['chat', 'embedding', 'image_generation']
+Provider = Literal['openai', 'openai_compatible', 'anthropic', 'ollama', 'custom', 'google', 'xai']
+ModelKind = Literal['chat', 'embedding', 'image']
 ProbeItemStatus = Literal['supported', 'unsupported', 'error', 'skipped']
 ProbeStatus = Literal['unknown', 'running', 'succeeded', 'partial', 'failed']
 
@@ -21,12 +22,18 @@ class ModelCreateRequest(BaseModel):
 
     provider: Provider
     model_kind: ModelKind = 'chat'
-    base_url: str = Field(min_length=1, max_length=1024)
+    base_url: str | None = Field(default=None, max_length=1024)
     model_name: str = Field(min_length=1, max_length=255)
     model_alias: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
     api_key: str | None = Field(default=None, min_length=1)
     tags: list[str] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode='after')
+    def validate_provider_endpoint(self) -> 'ModelCreateRequest':
+        if self.provider in {'openai_compatible', 'xai'} and not self.base_url:
+            raise ValueError('base_url is required for this provider')
+        return self
 
 
 class ModelDuplicateRequest(BaseModel):
@@ -36,7 +43,7 @@ class ModelDuplicateRequest(BaseModel):
 
     provider: Provider | None = None
     model_kind: ModelKind | None = None
-    base_url: str | None = Field(default=None, min_length=1, max_length=1024)
+    base_url: str | None = Field(default=None, max_length=1024)
     model_name: str = Field(min_length=1, max_length=255)
     model_alias: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
@@ -50,7 +57,7 @@ class ModelUpdateRequest(BaseModel):
 
     provider: Provider | None = None
     model_kind: ModelKind | None = None
-    base_url: str | None = Field(default=None, min_length=1, max_length=1024)
+    base_url: str | None = Field(default=None, max_length=1024)
     model_name: str | None = Field(default=None, min_length=1, max_length=255)
     model_alias: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
@@ -94,6 +101,7 @@ class ProbeResult(BaseModel):
     text: ProbeItem | None = None
     vision: ProbeItem | None = None
     image_generation: ProbeItem | None = None
+    image_editing: ProbeItem | None = None
 
 
 class ConfirmedCapabilities(BaseModel):
@@ -139,7 +147,11 @@ def model_to_public(model: Any) -> PublicModel:
     return PublicModel(
         model_id=model.model_id,
         provider=model.provider,
-        model_kind=model.model_kind,
+        model_kind=(
+            'image'
+            if model.model_kind in {'image_generation', 'image_editing'}
+            else model.model_kind
+        ),
         model_name=model.model_name,
         model_alias=model.model_alias,
         description=model.description,

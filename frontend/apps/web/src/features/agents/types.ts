@@ -14,6 +14,10 @@ export interface AgentImageGenerationConfig {
   config?: { size?: string; quality?: string }
 }
 
+export interface AgentImageEditingConfig {
+  model_id?: string
+  config?: { size?: string; quality?: string }
+}
 export interface AgentChatRoleConfig {
   model_id: string
   config: AgentModelConfig
@@ -22,6 +26,7 @@ export interface AgentChatRoleConfig {
 export interface AgentModelRoles {
   chat: AgentChatRoleConfig
   image_generation?: AgentImageGenerationConfig
+  image_editing?: AgentImageEditingConfig
 }
 
 export interface AgentModelConfig {
@@ -48,6 +53,13 @@ export interface ModelOption {
   model_alias: string | null
   description: string | null
   enabled: boolean
+  confirmed_capabilities?: {
+    operations: Array<{
+      name: string
+      input_modalities: string[]
+      output_modalities: string[]
+    }>
+  }
 }
 
 export interface ModelListResponse {

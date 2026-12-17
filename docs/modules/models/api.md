@@ -4,7 +4,9 @@
 
 ## 当前实现状态
 
-模型目录已实现普通用户可见查询、管理员 CRUD、复制、探测、能力确认、启用/禁用和软删除。会话、记忆和 Agent 工具运行时不会直接读取模型模块的 ORM，而是通过已发布配置和运行时装配使用模型能力。
+图片模型统一使用 `model_kind: image`；生图和图片编辑分别通过 `confirmed_capabilities.operations` 中的 `image_generation`、`image_editing` operation 表示。模型记录的 provider、model name、加密 API Key 与可选 `base_url` 是连接配置唯一来源。Agent role 只绑定模型 ID。AICore `media/image` factory 根据 provider 选择 OpenAI、OpenAI-compatible、Google Gemini 或 xAI adapter。Google adapter 使用 `google-genai` 原生多模态 `generate_content`，xAI adapter 使用 xAI 专用图片请求；自定义 `base_url` 传给对应 adapter，探测和 runtime 使用相同地址。
+
+旧 `model_kind=image_generation` 与 `model_kind=image_editing` 记录在兼容期读取时映射为 `image`；新建/更新图片模型写入 `image`。本变更不在探测请求路径内隐式批量改写存量记录。
 
 
 | 方法 | 路径 | 权限 | 说明 |
@@ -47,7 +49,7 @@
 
 ## 探测和确认
 
-探测结果中 `supported=true` 表示明确支持，`false` 表示明确不支持，`null` 表示探测异常无法判断。聊天模型执行文本和视觉探测，`image_generation` 模型执行 OpenAI-compatible `/images/generations` 探测。管理员确认只能选择探测明确支持的能力；视觉或生图探测异常不能直接确认。
+探测结果中 `supported=true` 表示明确支持，`false` 表示明确不支持，`null` 表示探测异常无法判断。聊天模型执行文本和视觉探测；`image_generation` 模型分别探测生图和修图，`image_editing` 模型探测修图。OpenAI-compatible 图片模型使用 `/images/generations` 和 `/images/edits`；Google 图片模型通过 `google-genai` SDK 使用 Gemini 原生 `generate_content` 多模态请求。每项探测独立确认；其他能力探测出错时，不会清除已明确支持的能力。
 
 ```json
 {

@@ -1,7 +1,7 @@
 export type ProbeStatus = 'unknown' | 'running' | 'succeeded' | 'partial' | 'failed'
 export type ProbeItemStatus = 'supported' | 'unsupported' | 'error' | 'skipped'
-export type ModelProvider = 'openai' | 'openai_compatible' | 'anthropic' | 'ollama' | 'custom'
-export type ModelKind = 'chat' | 'embedding' | 'image_generation'
+export type ModelProvider = 'openai' | 'openai_compatible' | 'anthropic' | 'ollama' | 'custom' | 'google' | 'xai'
+export type ModelKind = 'chat' | 'embedding' | 'image'
 
 export interface CapabilityOperation {
   name: string
@@ -27,6 +27,7 @@ export interface ProbeResult {
   text: ProbeItem
   vision: ProbeItem
   image_generation?: ProbeItem
+  image_editing?: ProbeItem
 }
 
 export interface ModelSummary {
@@ -55,7 +56,7 @@ export interface AdminModel extends ModelSummary {
 export interface ModelFormValues {
   provider: ModelProvider
   model_kind: ModelKind
-  base_url: string
+  base_url?: string
   model_name: string
   model_alias: string
   description: string

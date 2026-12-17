@@ -241,6 +241,28 @@ describe('ChatPage', () => {
   })
 
 
+  it('shows the running state for an in-progress image editing tool call', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '修图助手', description: null, status: 'published', enabled: true,
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    mockPublishedSession.messages = [{
+      id: 'tool-call:turn-1:call-edit',
+      kind: 'tool-call',
+      turnId: 'turn-1',
+      callId: 'call-edit',
+      name: 'image_editing',
+      argumentsText: '{"source_image_id":"asset.1","prompt":"改成蓝色背景"}',
+      status: 'running',
+    }]
+    render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByText('执行中')).toBeInTheDocument()
+    expect(screen.getByText('工具：image_editing')).toBeInTheDocument()
+    mockPublishedSession.messages = []
+  })
   it('renders generated image messages in the published conversation', async () => {
     const { attachmentService } = await import('@/features/agents/attachment-service')
     vi.mocked(attachmentService.loadGeneratedImage).mockResolvedValueOnce('blob:generated-image')

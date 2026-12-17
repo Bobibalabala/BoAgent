@@ -1,5 +1,6 @@
 """Execution turn 编排和事件生成。"""
 
+from collections.abc import Awaitable
 from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from pathlib import Path
@@ -14,10 +15,13 @@ from boagent.core.aicore.workspace import LocalWorkspace
 from boagent.core.aicore.workspace import WorkspaceRuntime
 from boagent.core.common.ids import new_id
 from boagent.core.http.exceptions import BadRequestError
+from boagent.core.http.exceptions import NotFoundError
 from boagent.core.infra.cache import RedisClient
 from boagent.core.infra.storage import S3Client
 from boagent.modules.attachments.domain.models import AttachmentStorageMode
 from boagent.modules.execution.application.assembler import AgentAssembler
+from boagent.modules.execution.application.image_generation import EditableImage
+from boagent.modules.execution.application.image_generation import ImageEditingContext
 from boagent.modules.execution.application.image_generation import ImageGenerationContext
 from boagent.modules.execution.application.context import ContextManager
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
@@ -433,6 +437,80 @@ class TurnService:
             for metadata, content, text, mime_type in loaded
         )
 
+    async def aresolve_generated_asset(
+        self,
+        *,
+        db_session: AsyncSession | None,
+        session_id: str,
+        owner_id: str,
+        agent_id: str,
+        asset_id: str,
+        mode: str,
+    ) -> EditableImage:
+        """按资产 ID 读取当前会话中的私有生成图片。"""
+        if self._storage is None:
+            raise NotFoundError('image resource not found', code=40460)
+        if mode == 'debug':
+            asset = await PublicDebugSessionsCapability.get_generated_asset(
+                self._cache,
+                session_id,
+                owner_id=owner_id,
+                agent_id=agent_id,
+                asset_id=asset_id,
+            )
+        elif db_session is not None:
+            asset = await PublicSessionsCapability.get_generated_asset(
+                db_session,
+                session_id=session_id,
+                owner_id=owner_id,
+                agent_id=agent_id,
+                asset_id=asset_id,
+            )
+        else:
+            raise NotFoundError('image resource not found', code=40460)
+        mime_type = str(asset.get('mime_type', ''))
+        object_key = str(asset.get('object_key', ''))
+        if mime_type not in {'image/png', 'image/jpeg', 'image/webp'}:
+            raise NotFoundError('image resource not found', code=40460)
+        if not object_key.startswith('boagent/images/'):
+            raise NotFoundError('image resource not found', code=40460)
+        return EditableImage(
+            content=await self._storage.aget(object_key),
+            mime_type=mime_type,
+        )
+
+    def image_editing_context(
+        self,
+        *,
+        db_session: AsyncSession | None,
+        owner_id: str,
+        agent_id: str,
+        session_id: str,
+        mode: str,
+        register_asset: Any,
+    ) -> ImageEditingContext | None:
+        """构造按 asset_id 延迟读取图片的修图上下文。"""
+        if self._storage is None:
+            return None
+
+        async def resolve_image(asset_id: str) -> EditableImage:
+            return await self.aresolve_generated_asset(
+                db_session=db_session,
+                session_id=session_id,
+                owner_id=owner_id,
+                agent_id=agent_id,
+                asset_id=asset_id,
+                mode=mode,
+            )
+
+        return ImageEditingContext(
+            resolve_image=resolve_image,
+            storage=self._storage,
+            owner_id=owner_id,
+            agent_id=agent_id,
+            register_asset=register_asset,
+        )
+
     def image_generation_context(
         self,
         *,
@@ -465,12 +543,14 @@ class TurnService:
         *,
         workspace: WorkspaceRuntime | None = None,
         image_generation_context: ImageGenerationContext | None = None,
+        image_editing_context: ImageEditingContext | None = None,
     ) -> AgentAssembly:
         """异步装配 spec，按需物化 MCP 和生图工具。"""
         return await self._assembler.aassemble(
             spec,
             workspace=workspace,
             image_generation_context=image_generation_context,
+            image_editing_context=image_editing_context,
         )
 
     async def astream(

@@ -20,7 +20,5 @@
 
 ## 扩展规则
 
-新增音频生成、视频生成或图片编辑时，按能力新增独立协议和 adapter，例如
-`AudioGenerationProvider`、`VideoGenerationProvider` 或
-`ImageEditingProvider`。不要创建包含所有媒体能力的大一统 provider 接口。
+新增图片生成、图片编辑或供应商协议时，统一扩展 `media/image/` 下的 provider-neutral `ImageProvider` 协议和 provider adapter。生图与编辑是同一图片 provider 的两个操作，不创建互相独立且重复的图片 provider 协议；供应商差异通过 `factory.py` 和 `providers/` 下的 adapter 隔离。
 """

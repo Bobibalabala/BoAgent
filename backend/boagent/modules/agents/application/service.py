@@ -608,8 +608,13 @@ class AgentService:
             model = await self._get_model(str(role_config['model_id']))
             if model is None or model.deleted_at is not None or model.enabled != 1:
                 raise ConflictError('configured model is unavailable', code=40910)
-            expected_kind = 'chat' if role == 'chat' else 'image_generation'
-            if model.model_kind != expected_kind:
+            expected_kind = 'chat' if role == 'chat' else 'image'
+            actual_kind = (
+                'image'
+                if model.model_kind in {'image_generation', 'image_editing'}
+                else model.model_kind
+            )
+            if actual_kind != expected_kind:
                 raise ConflictError('configured model kind is invalid', code=40910)
             operations = (model.confirmed_capabilities or {}).get('operations', [])
             if role == 'chat':

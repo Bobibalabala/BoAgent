@@ -507,6 +507,7 @@ def _stream_response(
         assembly = None
         try:
             image_context_factory = getattr(turn_service, 'image_generation_context', None)
+            image_editing_context_factory = getattr(turn_service, 'image_editing_context', None)
             image_context = (
                 image_context_factory(
                     owner_id=user_id,
@@ -516,20 +517,34 @@ def _stream_response(
                 if image_context_factory is not None
                 else None
             )
+            image_editing_context = (
+                image_editing_context_factory(
+                    db_session=db_session,
+                    owner_id=user_id or '',
+                    agent_id=agent_id,
+                    session_id=turn.session_id,
+                    mode=mode,
+                    register_asset=register_asset,
+                )
+                if image_editing_context_factory is not None
+                else None
+            )
             try:
                 if workspace is not None:
                     assembly = await turn_service.aassemble(
                         spec,
                         workspace=workspace,
                         image_generation_context=image_context,
+                        image_editing_context=image_editing_context,
                     )
                 else:
                     assembly = await turn_service.aassemble(
                         spec,
                         image_generation_context=image_context,
+                        image_editing_context=image_editing_context,
                     )
             except TypeError as exc:
-                if 'image_generation_context' not in str(exc):
+                if 'image_generation_context' not in str(exc) and 'image_editing_context' not in str(exc):
                     raise
                 assembly = (
                     await turn_service.aassemble(spec, workspace=workspace)

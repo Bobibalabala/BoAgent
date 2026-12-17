@@ -2,12 +2,15 @@
 
 from collections.abc import Mapping
 import base64
+import json
 from typing import Any
 
 from boagent.core.aicore.message import AIMessage
 from boagent.core.aicore.message import HumanMessage
 from boagent.core.aicore.message import Message
 from boagent.core.aicore.message import SystemMessage
+from boagent.core.aicore.message import ToolCall
+from boagent.core.aicore.message import ToolMessage
 
 
 class ContextManager:
@@ -120,7 +123,10 @@ class ContextManager:
                 content=prior_text,
                 content_blocks=tuple(prior_blocks),
             ))
-            history_messages.append(AIMessage(content=_answer_text(turn.answer or {})))
+            history_messages.extend(_history_tool_messages(turn.answer or {}))
+            final_text = _answer_text(turn.answer or {})
+            if final_text:
+                history_messages.append(AIMessage(content=final_text))
         current_block_content = _current_content_blocks(current_blocks, current_attachments)
         current = HumanMessage(
             content=message,
@@ -183,7 +189,67 @@ def _history_content_blocks(
     return [block for _, block in sorted(indexed_blocks, key=lambda item: item[0])]
 
 
+def _history_tool_messages(answer: Mapping[str, Any]) -> list[Message]:
+    """恢复历史工具调用及其脱敏结果，不读取生成图片内容。"""
+    raw_calls = answer.get('tool_calls', [])
+    if not isinstance(raw_calls, list):
+        return []
+    messages: list[Message] = []
+    for raw_call in raw_calls:
+        if not isinstance(raw_call, Mapping):
+            continue
+        call_id = raw_call.get('call_id')
+        name = raw_call.get('name')
+        arguments = raw_call.get('arguments', {})
+        if not isinstance(call_id, str) or not call_id:
+            continue
+        if not isinstance(name, str) or not name:
+            continue
+        if not isinstance(arguments, Mapping):
+            arguments = _parse_arguments(arguments)
+        messages.append(AIMessage(
+            tool_calls=(ToolCall(
+                name=name,
+                arguments=dict(arguments),
+                call_id=call_id,
+            ),),
+        ))
+        result = _safe_tool_result(raw_call.get('result'))
+        messages.append(ToolMessage(
+            content=json.dumps(result, ensure_ascii=False, separators=(',', ':')),
+            tool_call_id=call_id,
+            name=name,
+        ))
+    return messages
+
+
+def _parse_arguments(value: Any) -> Mapping[str, Any]:
+    """解析历史中可能被序列化的工具参数。"""
+    if not isinstance(value, str):
+        return {}
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, Mapping) else {}
+
+
+def _safe_tool_result(value: Any) -> dict[str, Any] | str:
+    """保留工具结果中的可恢复 metadata，过滤敏感字段。"""
+    if isinstance(value, Mapping):
+        result: dict[str, Any] = {}
+        for key in ('type', 'asset_id', 'file_id', 'filename', 'mime_type', 'source', 'status'):
+            item = value.get(key)
+            if isinstance(item, (str, int, float, bool)) or item is None:
+                result[key] = item
+        return result
+    if isinstance(value, str):
+        return value[:4_000]
+    return {'status': 'completed'}
+
+
 def _query_text(query: Mapping[str, Any]) -> str:
+    """提取查询中的文本块。"""
     blocks = query.get('blocks', [])
     if not isinstance(blocks, list):
         return ''

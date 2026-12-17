@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, Eye, Image, MessageSquareText } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Eye, Image, MessageSquareText, WandSparkles } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 
@@ -41,6 +41,7 @@ export function ProbeResultPanel({ result }: ProbeResultPanelProps) {
       <ProbeRow icon={<MessageSquareText className="h-4 w-4" />} label="文本响应" item={result.text} />
       <ProbeRow icon={<Eye className="h-4 w-4" />} label="图片理解" item={result.vision} />
       {result.image_generation && <ProbeRow icon={<Image className="h-4 w-4" />} label="图片生成" item={result.image_generation} />}
+      {result.image_editing && <ProbeRow icon={<WandSparkles className="h-4 w-4" />} label="图片编辑" item={result.image_editing} />}
       {result.text.supported && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />

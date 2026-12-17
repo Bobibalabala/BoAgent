@@ -56,6 +56,7 @@ Turn body 使用有序 query blocks，附件内容不会复制到 query：
 
 `blocks` 支持 `text`、`file`、`image`，附件块只提交 `file_id`；服务端从对象 metadata 验证 MIME 并回填 display metadata。单轮最多 5 个附件。附件可以在同一正式 Session 或 Debug session 后续 turn 重复引用；正式会话附件不跨 Debug session 共用。历史上下文只解析 Agent 配置 `history_turns` 窗口内的已完成 turn。正式与 Debug Redis session 使用统一 `turn.messages[]` 结构，user message 的有序 blocks 包含该轮附件引用，turn 同时保存附件快照；正式 turn 先 stage 到 Redis，再按请求 UoW 固化到 SQL，DB commit 失败记录 error 日志，Redis staged 消息保留。DebugSession/Turn 只缓存在 Redis TTL key 中，不创建 Debug SQL 表；正式 turn 的附件信息还保存于 `boagent_turns.attachments` JSON 字段。Redis pending metadata 会过期，但应用不自动删除任何 S3 对象；Debug reset 和正式 Session 软删除都只更新会话状态。
 
-## 安全响应头
+图片编辑工具接收 Agent 从历史工具结果中选出的生成 `asset_id`，按 owner、Agent、Session/DebugSession 查询 Turn.assets 后才读取私有图片内容；不会预加载或扫描全部历史图片。图片模型 provider 独立决定协议：OpenAI-compatible 调用 `/images/edits`，Google provider 使用官方 `google-genai` SDK 的 Gemini `generate_content` 多模态请求。找不到当前会话资产时返回 `image resource not found`，不调用图片 provider。
+
 
 图片内容接口返回经验证的 `Content-Type`、`Content-Disposition: inline`、`X-Content-Type-Options: nosniff` 和 `Cache-Control: private, max-age=60`。无权限资源以不泄露存在性的 404 响应。

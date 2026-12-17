@@ -58,6 +58,40 @@ def test_image_generation_timeout_defaults_to_slow_provider_limit() -> None:
     assert _image_generation_timeout({'timeout': 0}) == 120.0
 
 
+def test_google_image_role_uses_google_adapter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_google_adapter(
+        role: Mapping[str, Any],
+        *,
+        error_prefix: str,
+    ) -> object:
+        captured['role'] = role
+        captured['error_prefix'] = error_prefix
+        return object()
+
+    monkeypatch.setattr(
+        AgentAssembler,
+        '_create_image_adapter',
+        staticmethod(fake_google_adapter),
+    )
+    role = {
+        'provider': 'google',
+        'model_name': 'gemini-3.1-flash-image-preview',
+        'api_key': 'ciphertext',
+        'config': {},
+    }
+
+    result = AgentAssembler._create_image_adapter(role, error_prefix='image editing')
+
+    assert result is not None
+    assert captured['role'] is role
+    assert captured['error_prefix'] == 'image editing'
+
+
+def test_assembler_creates_model_and_agent() -> None:
     captured: dict[str, Any] = {}
     runtime = FakeRuntime()
 

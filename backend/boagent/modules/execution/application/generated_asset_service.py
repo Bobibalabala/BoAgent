@@ -24,6 +24,7 @@ class GeneratedAssetMetadata:
     mime_type: str
     size: int
     object_key: str
+    source_asset_id: str | None = None
 
     def block(self) -> dict[str, str]:
         """返回不暴露 object key 的答案 block。"""
@@ -47,6 +48,7 @@ class GeneratedAssetMetadata:
             'size': self.size,
             'object_key': self.object_key,
             'block_index': block_index,
+            **({'source_asset_id': self.source_asset_id} if self.source_asset_id else {}),
         }
 
 
@@ -76,8 +78,10 @@ class GeneratedAssetService:
         agent_id: str,
         content: bytes,
         mime_type: str,
+        source: str = 'image_generation',
+        source_asset_id: str | None = None,
     ) -> GeneratedAssetMetadata:
-        """校验并写入生成图片。"""
+        """校验并写入生成或编辑图片。"""
         extension = {
             'image/png': 'png',
             'image/jpeg': 'jpg',
@@ -93,7 +97,8 @@ class GeneratedAssetService:
         return GeneratedAssetMetadata(
             asset_id=asset_id,
             asset_type=GeneratedAssetType.IMAGE,
-            source='image_generation',
+            source=source,
+            source_asset_id=source_asset_id,
             owner_id=owner_id,
             agent_id=agent_id,
             filename=validated.filename,

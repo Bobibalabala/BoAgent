@@ -18,7 +18,7 @@ interface ModelFormProps {
   onCancel: () => void
 }
 
-const providers: ModelProvider[] = ['openai', 'openai_compatible', 'anthropic', 'ollama', 'custom']
+const providers: ModelProvider[] = ['openai', 'openai_compatible', 'anthropic', 'ollama', 'custom', 'google', 'xai']
 
 export function ModelForm({ model, initialValues, mode = model ? 'edit' : 'create', isSubmitting, onSubmit, onEnabledChange, onCancel }: ModelFormProps) {
   const [values, setValues] = useState<ModelFormValues>({
@@ -46,7 +46,7 @@ export function ModelForm({ model, initialValues, mode = model ? 'edit' : 'creat
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await onSubmit({ ...values, tags: values.tags, api_key: values.api_key })
+    await onSubmit({ ...values, base_url: values.base_url?.trim() || undefined, tags: values.tags, api_key: values.api_key })
   }
 
   return (
@@ -70,14 +70,14 @@ export function ModelForm({ model, initialValues, mode = model ? 'edit' : 'creat
             onChange={(event) => update('model_kind', event.target.value as ModelKind)}
           >
             <option value="chat">对话</option>
-            <option value="image_generation">图片生成</option>
+            <option value="image">图像模型（生图 / 编辑）</option>
             <option value="embedding">向量</option>
           </select>
         </label>
       </div>
       <label className="block space-y-2 text-sm font-medium">
-        Base URL
-        <Input required type="url" value={values.base_url} onChange={(event) => update('base_url', event.target.value)} />
+        Base URL {values.provider === 'openai_compatible' ? '(OpenAI-compatible 必填)' : '(可选；留空使用官方默认地址)'}
+        <Input required={values.provider === 'openai_compatible'} type="url" value={values.base_url ?? ''} onChange={(event) => update('base_url', event.target.value)} />
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-2 text-sm font-medium">

@@ -133,6 +133,235 @@ async def test_confirm_updates_admin_capabilities(
         ]
 
 @pytest.mark.asyncio
+async def test_probe_persists_supported_and_unsupported_capabilities(
+    async_session_factory: async_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_probe(_self: ModelService, model: ModelORM) -> None:
+        model.probe_status = 'partial'
+        model.probe_result = {
+            'text': {'status': 'supported', 'supported': True},
+            'vision': {'status': 'skipped', 'supported': None},
+            'image_generation': {'status': 'unsupported', 'supported': False},
+            'image_editing': {'status': 'error', 'supported': None},
+        }
+
+    monkeypatch.setattr(ModelService, '_aprobe', fake_probe)
+    async with async_session_factory() as session:
+        model = _stored_model()
+        model.confirmed_capabilities = {'operations': []}
+        session.add(model)
+        await session.commit()
+        result = await ModelService(session).aprobe(model.model_id)
+        await session.commit()
+        assert result.confirmed_capabilities['operations'] == [{
+            'name': 'chat',
+            'input_modalities': ['text'],
+            'output_modalities': ['text'],
+        }]
+
+    async with async_session_factory() as session:
+        persisted = await ModelService(session).aget(model.model_id)
+        assert persisted.probe_result['image_generation']['supported'] is False
+        assert persisted.confirmed_capabilities['operations'][0]['name'] == 'chat'
+@pytest.mark.asyncio
+async def test_google_image_provider_is_created_from_model_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from boagent.modules.models.application import service as model_service_module
+
+    captured: dict[str, object] = {}
+
+    def fake_factory(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(model_service_module, 'create_image_provider', fake_factory)
+    model = _stored_model()
+    model.provider = 'google'
+    model.model_kind = 'image'
+    model.base_url = 'https://gemini-proxy.example/v1beta'
+    model.model_name = 'gemini-3.1-flash-image-preview'
+
+    adapter = model_service_module.create_image_provider(
+        provider=model.provider,
+        model_name=model.model_name,
+        api_key='api-key',
+        base_url=model.base_url,
+        timeout=45,
+    )
+
+    assert adapter is not None
+    assert captured == {
+        'provider': 'google',
+        'model_name': 'gemini-3.1-flash-image-preview',
+        'api_key': 'api-key',
+        'base_url': 'https://gemini-proxy.example/v1beta',
+        'timeout': 45,
+    }
+
+
+@pytest.mark.asyncio
+async def test_google_image_model_probe_uses_provider_factory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from boagent.modules.models.application import service as model_service_module
+
+    calls: list[dict[str, object]] = []
+
+    class FakeProvider:
+        def __init__(self, config: dict[str, object]) -> None:
+            self.config = config
+
+        async def agenerate(self, prompt: str, **kwargs: object) -> object:
+            calls.append({'operation': 'image_generation', 'config': self.config, 'prompt': prompt})
+            return object()
+
+        async def aedit(self, *args: object, **kwargs: object) -> object:
+            calls.append({'operation': 'image_editing', 'config': self.config, 'args': args})
+            return object()
+
+        async def aclose(self) -> None:
+            return None
+
+    def fake_factory(**kwargs: object) -> FakeProvider:
+        return FakeProvider(kwargs)
+
+    monkeypatch.setattr(model_service_module, 'create_image_provider', fake_factory)
+    model = _stored_model()
+    model.provider = 'google'
+    model.model_kind = 'image'
+    model.model_name = 'gemini-3.1-flash-image-preview'
+    model.base_url = 'https://gemini-proxy.example/v1beta'
+    generation = await ModelService(None)._probe_image_generation(model)  # type: ignore[arg-type]
+    editing = await ModelService(None)._probe_image_editing(model)  # type: ignore[arg-type]
+
+    assert generation['supported'] is True
+    assert editing['supported'] is True
+    assert [call['operation'] for call in calls] == ['image_generation', 'image_editing']
+    assert all(call['config']['provider'] == 'google' for call in calls)
+    assert all(call['config']['base_url'] == model.base_url for call in calls)
+
+
+@pytest.mark.asyncio
+async def test_probe_image_generation_model_also_probes_editing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    async def fake_generation(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        calls.append('generation')
+        return {'status': 'supported', 'supported': True}
+
+    async def fake_editing(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        calls.append('editing')
+        return {'status': 'supported', 'supported': True}
+
+    monkeypatch.setattr(ModelService, '_probe_image_generation', fake_generation)
+    monkeypatch.setattr(ModelService, '_probe_image_editing', fake_editing)
+    model = _stored_model()
+    model.model_kind = 'image'
+
+    await ModelService(None)._aprobe(model)  # type: ignore[arg-type]
+
+    assert calls == ['generation', 'editing']
+    assert model.probe_result['image_generation']['supported'] is True
+    assert model.probe_result['image_editing']['supported'] is True
+@pytest.mark.asyncio
+async def test_probe_image_generation_model_records_success_when_editing_fails(
+    async_session_factory: async_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_generation(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        return {'status': 'supported', 'supported': True, 'latency_ms': 5, 'error': None}
+
+    async def fake_editing(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        return {'status': 'error', 'supported': None, 'latency_ms': 7, 'error': 'HTTP 403'}
+
+    monkeypatch.setattr(ModelService, '_probe_image_generation', fake_generation)
+    monkeypatch.setattr(ModelService, '_probe_image_editing', fake_editing)
+    async with async_session_factory() as session:
+        model = _stored_model()
+        model.model_kind = 'image'
+        session.add(model)
+        await session.commit()
+        probed = await ModelService(session).aprobe(model.model_id)
+
+    assert probed.probe_status == 'partial'
+    assert probed.probe_result['image_generation']['supported'] is True
+    assert probed.probe_result['image_editing']['status'] == 'error'
+    assert probed.confirmed_capabilities['operations'] == [
+        {
+            'name': 'chat',
+            'input_modalities': ['text'],
+            'output_modalities': ['text'],
+        },
+        {
+            'name': 'image_generation',
+            'input_modalities': ['text'],
+            'output_modalities': ['image'],
+        },
+    ]
+@pytest.mark.asyncio
+async def test_probe_error_removes_previously_confirmed_image_generation(
+    async_session_factory: async_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_generation(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        return {'status': 'error', 'supported': None, 'latency_ms': None, 'error': 'network error'}
+
+    async def fake_editing(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        return {'status': 'error', 'supported': None, 'latency_ms': None, 'error': 'network error'}
+
+    monkeypatch.setattr(ModelService, '_probe_image_generation', fake_generation)
+    monkeypatch.setattr(ModelService, '_probe_image_editing', fake_editing)
+    async with async_session_factory() as session:
+        model = _stored_model()
+        model.model_kind = 'image'
+        model.confirmed_capabilities = {
+            'operations': [{
+                'name': 'image_generation',
+                'input_modalities': ['text'],
+                'output_modalities': ['image'],
+            }],
+        }
+        session.add(model)
+        await session.commit()
+        probed = await ModelService(session).aprobe(model.model_id)
+
+    assert probed.probe_status == 'partial'
+    assert probed.confirmed_capabilities['operations'] == []
+@pytest.mark.asyncio
+async def test_image_probe_clears_editing_capability_when_edit_probe_fails(
+    async_session_factory: async_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_generation(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        return {'status': 'supported', 'supported': True, 'latency_ms': 4, 'error': None}
+
+    async def fake_editing(_self: ModelService, _model: ModelORM) -> dict[str, object]:
+        return {'status': 'error', 'supported': None, 'latency_ms': 8, 'error': 'temporary upstream failure'}
+
+    monkeypatch.setattr(ModelService, '_probe_image_generation', fake_generation)
+    monkeypatch.setattr(ModelService, '_probe_image_editing', fake_editing)
+    async with async_session_factory() as session:
+        model = _stored_model()
+        model.model_kind = 'image'
+        model.confirmed_capabilities = {
+            'operations': [
+                {'name': 'image_generation', 'input_modalities': ['text'], 'output_modalities': ['image']},
+                {'name': 'image_editing', 'input_modalities': ['text', 'image'], 'output_modalities': ['image']},
+            ],
+        }
+        session.add(model)
+        await session.commit()
+        probed = await ModelService(session).aprobe(model.model_id)
+
+    assert probed.probe_status == 'partial'
+    assert [operation['name'] for operation in probed.confirmed_capabilities['operations']] == [
+        'image_generation',
+    ]
+@pytest.mark.asyncio
 async def test_confirm_rejects_unprobed_image_generation(
     async_session_factory: async_sessionmaker,
 ) -> None:

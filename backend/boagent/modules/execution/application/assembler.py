@@ -7,7 +7,8 @@ from typing import Any
 from boagent.builtin_tools.registry import get_builtin_tool_class
 from boagent.builtin_tools.registry import initialize_builtin_registry
 from boagent.core.aicore.agent import get_creator
-from boagent.core.aicore.media.image_generation import OpenAICompatibleImageGeneration
+from boagent.core.aicore.media.image.factory import create_image_provider
+from boagent.core.aicore.media.image.types import ImageProvider
 from boagent.core.aicore.model import ModelConfig
 from boagent.core.aicore.model import ThinkingConfig
 from boagent.core.aicore.model import create as create_model
@@ -24,7 +25,9 @@ from boagent.core.aicore.tool import create_http_tool
 from boagent.core.aicore.tool import to_langchain_tool
 from boagent.core.aicore.workspace import WorkspaceRuntime
 from boagent.core.security.crypto import decrypt
+from boagent.modules.execution.application.image_generation import ImageEditingContext
 from boagent.modules.execution.application.image_generation import ImageGenerationContext
+from boagent.modules.execution.application.image_generation import ScopedImageEditingTool
 from boagent.modules.execution.application.image_generation import ScopedImageGenerationTool
 from boagent.modules.execution.domain.errors import RuntimeConfigurationError
 from boagent.modules.execution.domain.errors import UnsupportedResourceError
@@ -74,6 +77,7 @@ class AgentAssembler:
         extra_tools: list[Any] | None = None,
         workspace: WorkspaceRuntime | None = None,
         image_generation_context: ImageGenerationContext | None = None,
+        image_editing_context: ImageEditingContext | None = None,
     ) -> AgentAssembly:
         """创建 chat 模型并由 AICore Creator 创建 AgentRuntime。"""
         agent_info = spec['agent_info']
@@ -112,10 +116,11 @@ class AgentAssembler:
             model = self._model_creator(model_config)
             tools = self._create_tools(spec.get('tools') or [])
             close_callbacks: list[Any] = []
-            if image_generation_context is not None:
+            if image_generation_context is not None or image_editing_context is not None:
                 image_tools, image_close_callbacks = self._create_image_generation_tools(
                     spec,
                     image_generation_context,
+                    image_editing_context,
                 )
                 tools.extend(image_tools)
                 close_callbacks.extend(image_close_callbacks)
@@ -144,6 +149,7 @@ class AgentAssembler:
         *,
         workspace: WorkspaceRuntime | None = None,
         image_generation_context: ImageGenerationContext | None = None,
+        image_editing_context: ImageEditingContext | None = None,
     ) -> AgentAssembly:
         """异步装配 MCP 工具并创建 Agent Runtime。"""
         mcps = spec.get('mcps') or []
@@ -156,6 +162,7 @@ class AgentAssembler:
                 spec,
                 workspace=workspace,
                 image_generation_context=image_generation_context,
+                image_editing_context=image_editing_context,
             )
         runtimes: list[MCPRuntime] = []
         try:
@@ -201,6 +208,7 @@ class AgentAssembler:
                 extra_tools=mcp_tools,
                 workspace=workspace,
                 image_generation_context=image_generation_context,
+                image_editing_context=image_editing_context,
             )
             return AgentAssembly(
                 agent_id=assembly.agent_id,
@@ -294,39 +302,72 @@ class AgentAssembler:
     @staticmethod
     def _create_image_generation_tools(
         spec: Mapping[str, Any],
-        context: ImageGenerationContext,
+        context: ImageGenerationContext | None,
+        editing_context: ImageEditingContext | None = None,
     ) -> tuple[list[Any], list[Any]]:
         """按 runtime spec 的 image_generation 角色创建内置工具。"""
         roles = (spec.get('model', {}) or {}).get('roles', {})
-        role = roles.get('image_generation') if isinstance(roles, Mapping) else None
-        if not isinstance(role, Mapping):
-            return [], []
+        generation_role = roles.get('image_generation') if isinstance(roles, Mapping) else None
+        editing_role = roles.get('image_editing') if isinstance(roles, Mapping) else None
+        tools: list[Any] = []
+        close_callbacks: list[Any] = []
+        if isinstance(generation_role, Mapping):
+            if context is None:
+                raise RuntimeConfigurationError('image generation context is unavailable')
+            adapter = AgentAssembler._create_image_adapter(
+                generation_role,
+                error_prefix='image generation',
+            )
+            tools.append(to_langchain_tool(ScopedImageGenerationTool(
+                adapter=adapter,
+                storage=context.storage,
+                owner_id=context.owner_id,
+                agent_id=context.agent_id,
+                register_asset=context.register_asset,
+            )))
+            close_callbacks.append(adapter.aclose)
+        if editing_context is not None and isinstance(editing_role, Mapping):
+            editing_adapter = AgentAssembler._create_image_adapter(
+                editing_role,
+                error_prefix='image editing',
+            )
+            tools.append(to_langchain_tool(ScopedImageEditingTool(
+                adapter=editing_adapter,
+                context=editing_context,
+            )))
+            close_callbacks.append(editing_adapter.aclose)
+        return tools, close_callbacks
+
+    @staticmethod
+    def _create_image_adapter(
+        role: Mapping[str, Any],
+        *,
+        error_prefix: str,
+    ) -> ImageProvider:
+        """从模型管理解析出的 role 配置创建 AICore image provider。"""
         provider = role.get('provider')
         model_name = role.get('model_name')
-        base_url = role.get('base_url')
-        if provider != 'openai_compatible' or not all(
-            isinstance(value, str) and value for value in (model_name, base_url)
-        ):
-            raise RuntimeConfigurationError('image generation model configuration is invalid')
         credential = role.get('api_key')
+        base_url = role.get('base_url')
+        if not isinstance(provider, str) or not isinstance(model_name, str) or not model_name:
+            raise RuntimeConfigurationError(f'{error_prefix} model configuration is invalid')
+        if credential is not None and not isinstance(credential, str):
+            raise RuntimeConfigurationError(f'{error_prefix} credential is invalid')
+        if base_url is not None and not isinstance(base_url, str):
+            raise RuntimeConfigurationError(f'{error_prefix} base URL is invalid')
         try:
-            credential_value = decrypt(credential) if credential else None
+            decrypted_credential = decrypt(credential) if credential else None
+            return create_image_provider(
+                provider=provider,
+                model_name=model_name,
+                api_key=decrypted_credential,
+                base_url=base_url or None,
+                timeout=_image_generation_timeout(role.get('config')),
+            )
         except Exception as exc:
-            raise RuntimeConfigurationError('image generation credential is invalid') from exc
-        adapter = OpenAICompatibleImageGeneration(
-            base_url=base_url,
-            model_name=model_name,
-            credential=credential_value,
-            timeout=_image_generation_timeout(role.get('config')),
-        )
-        tool = ScopedImageGenerationTool(
-            adapter=adapter,
-            storage=context.storage,
-            owner_id=context.owner_id,
-            agent_id=context.agent_id,
-            register_asset=context.register_asset,
-        )
-        return [to_langchain_tool(tool)], [adapter.aclose]
+            raise RuntimeConfigurationError(
+                f'{error_prefix} provider configuration is invalid'
+            ) from exc
 
     @staticmethod
     def _create_tools(tool_specs: list[Any]) -> list[Any]:

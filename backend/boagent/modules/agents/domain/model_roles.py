@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-_MODEL_ROLES = {'chat', 'image_generation'}
+_MODEL_ROLES = {'chat', 'image_generation', 'image_editing'}
 _DEFAULT_CHAT_CONFIG: dict[str, Any] = {
     'timeout': 30,
     'retry_policy': {'max_retries': 2},

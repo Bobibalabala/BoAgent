@@ -35,7 +35,7 @@ vi.mock('@/features/models/stores', () => ({
       probe_status: 'succeeded',
       probe_result: null,
       last_probe_error: null,
-      confirmed_capabilities: { operations: [] },
+      confirmed_capabilities: { operations: [{ name: 'chat', input_modalities: ['text', 'image'], output_modalities: ['text'] }] },
     }],
     filters: {},
     isLoading: false,
@@ -86,5 +86,13 @@ describe('ModelAdminPage duplicate flow', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('复制失败')
     expect(screen.getByDisplayValue('source-model-copy')).toBeInTheDocument()
+  })
+})
+
+describe('ModelAdminPage capability display', () => {
+  it('shows text and vision when chat supports both modalities', () => {
+    render(<ModelAdminPage />)
+    expect(screen.getByText('文本')).toBeInTheDocument()
+    expect(screen.getByText('视觉')).toBeInTheDocument()
   })
 })

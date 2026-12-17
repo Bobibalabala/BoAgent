@@ -109,7 +109,16 @@ async def test_debug_generated_asset_is_resolved_from_redis(cache: RedisClient) 
     await service.afinalize_turn(
         context.turn.turn_id,
         status='completed',
-        answer={'blocks': [{'type': 'image', 'asset_id': 'asset.1'}]},
+        answer={
+            'blocks': [{'type': 'image', 'asset_id': 'asset.1'}],
+            'tool_calls': [{
+                'call_id': 'call.1',
+                'name': 'image_generation',
+                'arguments': {'prompt': 'draw'},
+                'result': {'type': 'image', 'asset_id': 'asset.1'},
+                'status': 'completed',
+            }],
+        },
         assets=[{
             'asset_id': 'asset.1',
             'owner_id': 'user_1',
@@ -126,7 +135,10 @@ async def test_debug_generated_asset_is_resolved_from_redis(cache: RedisClient) 
         asset_id='asset.1',
     )
 
-    assert asset['object_key'] == 'boagent/images/asset.1.png'
+    raw = await cache.aget(f'agent:debug:session:{context.session.session_id}')
+    stored = json.loads(raw)
+    assert stored['turns'][0]['answer']['tool_calls'][0]['result']['asset_id'] == 'asset.1'
+    assert stored['turns'][0]['messages'][-1]['blocks'][0]['asset_id'] == 'asset.1'
 
 
 

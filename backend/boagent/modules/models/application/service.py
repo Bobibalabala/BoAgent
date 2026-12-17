@@ -10,9 +10,9 @@ from urllib.parse import urlparse
 from langchain_core.messages import HumanMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from boagent.core.aicore.media.image_generation import ImageGenerationError
-from boagent.core.aicore.media.image_generation import ImageGenerationUnsupportedError
-from boagent.core.aicore.media.image_generation import OpenAICompatibleImageGeneration
+from boagent.core.aicore.media.image.factory import create_image_provider
+from boagent.core.aicore.media.image.types import ImageProviderError
+from boagent.core.aicore.media.image.types import ImageProviderUnsupportedError
 from boagent.core.aicore.model import ModelConfig
 from boagent.core.aicore.model import create as create_runtime_model
 from boagent.core.common.clock import now_ms
@@ -29,6 +29,7 @@ _MODEL_NOT_FOUND = 40401
 _MODEL_STATE_CONFLICT = 40901
 _CAPABILITY_CONFLICT = 40902
 _IMAGE_GENERATION_PROBE_TIMEOUT = 120.0
+_IMAGE_EDITING_PROBE_TIMEOUT = 120.0
 
 
 class ModelService:
@@ -81,7 +82,7 @@ class ModelService:
         *,
         provider: str,
         model_kind: str,
-        base_url: str,
+        base_url: str | None,
         model_name: str,
         model_alias: str,
         description: str | None,
@@ -89,13 +90,14 @@ class ModelService:
         tags: list[str],
     ) -> ModelORM:
         """创建模型，不依赖供应商探测成功与否。"""
-        _validate_base_url(base_url)
+        normalized_kind = _normalize_model_kind(model_kind)
+        _validate_provider_endpoint(provider, base_url or None)
         timestamp = now_ms()
         model = ModelORM(
             model_id=new_id('model'),
             provider=provider,
-            model_kind=model_kind,
-            base_url=base_url.rstrip('/'),
+            model_kind=normalized_kind,
+            base_url=base_url.rstrip('/') if base_url else '',
             model_name=model_name.strip(),
             model_alias=model_alias.strip(),
             description=description.strip() if description else None,
@@ -128,8 +130,8 @@ class ModelService:
         copied = ModelORM(
             model_id=new_id('model'),
             provider=provider or source.provider,
-            model_kind=model_kind or source.model_kind,
-            base_url=(base_url or source.base_url).rstrip('/'),
+            model_kind=_normalize_model_kind(model_kind or source.model_kind),
+            base_url=(base_url if base_url is not None else source.base_url or '').rstrip('/'),
             model_name=model_name.strip(),
             model_alias=(model_alias or source.model_alias).strip(),
             description=(description if description is not None else source.description),
@@ -145,7 +147,7 @@ class ModelService:
             updated_at=timestamp,
             deleted_at=None,
         )
-        _validate_base_url(copied.base_url)
+        _validate_provider_endpoint(copied.provider, copied.base_url or None)
         await self._models.asave(copied)
         return copied
 
@@ -156,6 +158,9 @@ class ModelService:
             api_key = changes.pop('api_key')
             if api_key:
                 model.api_key_ciphertext = encrypt(api_key)
+        target_provider = changes.get('provider', model.provider)
+        target_base_url = changes.get('base_url', model.base_url)
+        _validate_provider_endpoint(target_provider, target_base_url or None)
         for field in (
             'provider',
             'model_kind',
@@ -168,9 +173,10 @@ class ModelService:
             if field not in changes or changes[field] is None:
                 continue
             value = changes[field]
-            if field == 'base_url':
-                _validate_base_url(value)
-                value = value.rstrip('/')
+            if field == 'model_kind':
+                value = _normalize_model_kind(value)
+            elif field == 'base_url':
+                value = value.rstrip('/') if value else ''
             elif field == 'tags':
                 value = _normalize_tags(value)
             elif isinstance(value, str):
@@ -183,36 +189,65 @@ class ModelService:
         """手动重新探测模型。"""
         model = await self.aget(model_id)
         await self._aprobe(model)
-        if model.probe_status == 'succeeded':
-            probe_result = model.probe_result or {}
-            text = probe_result.get('text', {})
-            vision = probe_result.get('vision', {})
-            image_generation = probe_result.get('image_generation', {})
-            operations: list[dict[str, Any]] = []
-            if text.get('supported'):
-                input_modalities = ['text']
-                if vision.get('supported'):
-                    input_modalities.append('image')
-                operations.append(
-                    {
-                        'name': 'chat',
-                        'input_modalities': input_modalities,
-                        'output_modalities': ['text'],
-                    }
+        if model.probe_result is not None:
+            probe_result = model.probe_result
+            operations = list((model.confirmed_capabilities or {}).get('operations', []))
+            operations = _merge_confirmed_operation(
+                operations,
+                name='chat',
+                probe=probe_result.get('text', {}),
+                input_modalities=['text'],
+                output_modalities=['text'],
+            )
+            vision_result = probe_result.get('vision', {})
+            if vision_result.get('supported') is True:
+                operations = _merge_confirmed_operation(
+                    operations,
+                    name='chat',
+                    probe={'status': 'supported', 'supported': True},
+                    input_modalities=['text', 'image'],
+                    output_modalities=['text'],
                 )
-            if image_generation.get('supported'):
-                operations.append(
-                    {
-                        'name': 'image_generation',
-                        'input_modalities': ['text'],
-                        'output_modalities': ['image'],
-                    }
+            elif vision_result.get('status') == 'unsupported':
+                operations = _remove_chat_vision(operations)
+            image_generation_probe = probe_result.get('image_generation', {})
+            image_editing_probe = probe_result.get('image_editing', {})
+            if _normalize_model_kind(model.model_kind) == 'image':
+                operations = _replace_image_operation(
+                    operations,
+                    name='image_generation',
+                    probe=image_generation_probe,
+                    input_modalities=['text'],
+                    output_modalities=['image'],
+                )
+                operations = _replace_image_operation(
+                    operations,
+                    name='image_editing',
+                    probe=image_editing_probe,
+                    input_modalities=['text', 'image'],
+                    output_modalities=['image'],
+                )
+            else:
+                operations = _merge_confirmed_operation(
+                    operations,
+                    name='image_generation',
+                    probe=image_generation_probe,
+                    input_modalities=['text'],
+                    output_modalities=['image'],
+                )
+                operations = _merge_confirmed_operation(
+                    operations,
+                    name='image_editing',
+                    probe=image_editing_probe,
+                    input_modalities=['text', 'image'],
+                    output_modalities=['image'],
                 )
             model.confirmed_capabilities = {
+                **(model.confirmed_capabilities or {}),
                 'operations': operations,
                 'confirmed_by': None,
-                'confirmed_at': None,
-                'confirmation_note': '从最新探测结果自动更新',
+                'confirmed_at': now_ms(),
+                'confirmation_note': '按最新探测结果更新能力；图片 operation 仅在明确支持时保留',
             }
         return model
 
@@ -232,6 +267,7 @@ class ModelService:
                 probe_result.get('text', {}),
                 probe_result.get('vision', {}),
                 probe_result.get('image_generation', {}),
+                probe_result.get('image_editing', {}),
             ):
                 raise ConflictError('capability was not confirmed by probe', code=_CAPABILITY_CONFLICT)
         model.confirmed_capabilities = {
@@ -261,72 +297,33 @@ class ModelService:
     async def _aprobe(self, model: ModelORM) -> None:
         model.probe_status = 'running'
         model.last_probe_error = None
-        try:
-            if model.model_kind == 'embedding':
-                text_result = await self._aprobe_embedding(model)
-                vision_result = {
-                    'status': 'skipped',
-                    'supported': None,
-                    'latency_ms': None,
-                    'error': None,
-                }
-                image_generation_result = {
-                    'status': 'skipped',
-                    'supported': None,
-                    'latency_ms': None,
-                    'error': None,
-                }
-            elif model.model_kind == 'image_generation':
-                text_result = {
-                    'status': 'skipped',
-                    'supported': None,
-                    'latency_ms': None,
-                    'error': None,
-                }
-                vision_result = {
-                    'status': 'skipped',
-                    'supported': None,
-                    'latency_ms': None,
-                    'error': None,
-                }
-                image_generation_result = await self._probe_image_generation(model)
-            else:
-                text_result = await self._probe_item(model, vision=False)
-                vision_result = await self._probe_item(model, vision=True)
-                image_generation_result = {
-                    'status': 'skipped',
-                    'supported': None,
-                    'latency_ms': None,
-                    'error': None,
-                }
-        except Exception as exc:
-            text_result = {
-                'status': 'error',
-                'supported': None,
-                'latency_ms': None,
-                'error': _safe_error(exc),
-            }
-            vision_result = {
-                'status': 'skipped',
-                'supported': None,
-                'latency_ms': None,
-                'error': None,
-            }
-            image_generation_result = {
-                'status': 'skipped',
-                'supported': None,
-                'latency_ms': None,
-                'error': None,
-            }
+        model_kind = _normalize_model_kind(model.model_kind)
+        if model_kind == 'embedding':
+            text_result = await self._aprobe_embedding(model)
+            vision_result = _skipped_probe()
+            image_generation_result = _skipped_probe()
+            image_editing_result = _skipped_probe()
+        elif model_kind == 'image':
+            text_result = _skipped_probe()
+            vision_result = _skipped_probe()
+            image_generation_result = await self._probe_image_generation(model)
+            image_editing_result = await self._probe_image_editing(model)
+        else:
+            text_result = await self._probe_item(model, vision=False)
+            vision_result = await self._probe_item(model, vision=True)
+            image_generation_result = _skipped_probe()
+            image_editing_result = _skipped_probe()
         model.probe_result = {
             'text': text_result,
             'vision': vision_result,
             'image_generation': image_generation_result,
+            'image_editing': image_editing_result,
         }
         statuses = {
             text_result['status'],
             vision_result['status'],
             image_generation_result['status'],
+            image_editing_result['status'],
         }
         if text_result['status'] == 'error':
             model.probe_status = 'failed'
@@ -336,7 +333,12 @@ class ModelService:
             model.probe_status = 'succeeded'
         errors = [
             item['error']
-            for item in (text_result, vision_result, image_generation_result)
+            for item in (
+                text_result,
+                vision_result,
+                image_generation_result,
+                image_editing_result,
+            )
             if item.get('error')
         ]
         model.last_probe_error = '; '.join(errors)[:1000] or None
@@ -405,27 +407,62 @@ class ModelService:
             'error': None,
         }
 
+    async def _probe_image_editing(self, model: ModelORM) -> dict[str, Any]:
+        """按 provider adapter 探测图片编辑 operation。"""
+        return await self._probe_image_operation(
+            model,
+            operation='image_editing',
+            timeout=_IMAGE_EDITING_PROBE_TIMEOUT,
+        )
+
     async def _probe_image_generation(self, model: ModelORM) -> dict[str, Any]:
-        """探测 OpenAI-compatible 图片生成接口。"""
-        started = now_ms()
-        adapter = OpenAICompatibleImageGeneration(
-            base_url=model.base_url,
-            model_name=model.model_name,
-            credential=decrypt(model.api_key_ciphertext)
-            if model.api_key_ciphertext
-            else None,
+        """按 provider adapter 探测图片生成 operation。"""
+        return await self._probe_image_operation(
+            model,
+            operation='image_generation',
             timeout=_IMAGE_GENERATION_PROBE_TIMEOUT,
         )
+
+    async def _probe_image_operation(
+        self,
+        model: ModelORM,
+        *,
+        operation: str,
+        timeout: float,
+    ) -> dict[str, Any]:
+        """独立探测一项 image operation，避免一个失败跳过其他 operation。"""
+        started = now_ms()
+        adapter = None
         try:
-            await adapter.agenerate('A small blue square on a white background.', size='256x256')
-        except ImageGenerationUnsupportedError as exc:
+            credential = decrypt(model.api_key_ciphertext) if model.api_key_ciphertext else None
+            adapter = create_image_provider(
+                provider=model.provider,
+                model_name=model.model_name,
+                api_key=credential,
+                base_url=model.base_url or None,
+                timeout=timeout,
+            )
+            if operation == 'image_generation':
+                await adapter.agenerate(
+                    'A small blue square on a white background.',
+                    size='256x256',
+                )
+            else:
+                probe_image = (
+                    b'\x89PNG\r\n\x1a\n'
+                    b'\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
+                    b'\x08\x04\x00\x00\x00\xb5\x1c\x0c\x02'
+                    b'\x00\x00\x00\x00IEND\xaeB`\x82'
+                )
+                await adapter.aedit(probe_image, 'image/png', 'Return the same image.')
+        except ImageProviderUnsupportedError as exc:
             return {
                 'status': 'unsupported',
                 'supported': False,
                 'latency_ms': max(0, now_ms() - started),
-                'error': str(exc),
+                'error': _safe_error(exc),
             }
-        except ImageGenerationError as exc:
+        except ImageProviderError as exc:
             return {
                 'status': 'error',
                 'supported': None,
@@ -440,13 +477,15 @@ class ModelService:
                 'error': _safe_error(exc),
             }
         finally:
-            await adapter.aclose()
+            if adapter is not None:
+                await adapter.aclose()
         return {
             'status': 'supported',
             'supported': True,
             'latency_ms': max(0, now_ms() - started),
             'error': None,
         }
+
 
     async def _aprobe_embedding(self, model: ModelORM) -> dict[str, Any]:
         """探测 Embedding 模型。"""
@@ -511,19 +550,107 @@ def _normalize_tags(tags: list[str]) -> list[str]:
     return result
 
 
+def _normalize_model_kind(model_kind: str) -> str:
+    """将历史图像 model kind 映射为统一 image kind。"""
+    if model_kind in {'image_generation', 'image_editing'}:
+        return 'image'
+    return model_kind
+
+
+def _validate_provider_endpoint(provider: str, base_url: str | None) -> None:
+    """按 provider 要求校验可选 endpoint。"""
+    if provider in {'openai_compatible', 'xai'} and not base_url:
+        raise ValueError('base_url is required for this provider')
+    if base_url:
+        _validate_base_url(base_url)
+
+
+def _skipped_probe() -> dict[str, Any]:
+    """构造未适用于当前 model kind 的探测结果。"""
+    return {
+        'status': 'skipped',
+        'supported': None,
+        'latency_ms': None,
+        'error': None,
+    }
+
+
+def _replace_image_operation(
+    operations: list[dict[str, Any]],
+    *,
+    name: str,
+    probe: Mapping[str, Any],
+    input_modalities: list[str],
+    output_modalities: list[str],
+) -> list[dict[str, Any]]:
+    """用本次探测结果覆盖单项图像能力；只有 supported 才保留。"""
+    operations = [item for item in operations if item.get('name') != name]
+    if probe.get('status') == 'supported' and probe.get('supported') is True:
+        operations.append({
+            'name': name,
+            'input_modalities': input_modalities,
+            'output_modalities': output_modalities,
+        })
+    return operations
+def _merge_confirmed_operation(
+    operations: list[dict[str, Any]],
+    *,
+    name: str,
+    probe: Mapping[str, Any],
+    input_modalities: list[str],
+    output_modalities: list[str],
+) -> list[dict[str, Any]]:
+    """按探测状态合并能力；error/skipped 保留既有确认。"""
+    status = probe.get('status')
+    supported = probe.get('supported')
+    if status not in {'supported', 'unsupported'} or supported is None:
+        return operations
+    operations = [item for item in operations if item.get('name') != name]
+    if status == 'supported' and supported is True:
+        operations.append({
+            'name': name,
+            'input_modalities': input_modalities,
+            'output_modalities': output_modalities,
+        })
+    return operations
+
+
+def _remove_chat_vision(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """移除 Chat 的视觉输入确认，同时保留文本能力。"""
+    updated: list[dict[str, Any]] = []
+    for operation in operations:
+        if operation.get('name') != 'chat':
+            updated.append(operation)
+        elif operation.get('input_modalities') == ['text', 'image']:
+            updated.append({
+                **operation,
+                'input_modalities': ['text'],
+            })
+        else:
+            updated.append(operation)
+    return updated
+
+
 def _operation_is_supported(
     operation: Mapping[str, Any],
     text: Mapping[str, Any],
     vision: Mapping[str, Any],
     image_generation: Mapping[str, Any],
+    image_editing: Mapping[str, Any],
 ) -> bool:
     """校验确认能力是否有自动探测依据。"""
     name = operation.get('name')
-    if name == 'image_generation':
+    if name in {'image_generation', 'image_editing'}:
         return (
-            operation.get('input_modalities') == ['text']
+            operation.get('input_modalities') == (
+                ['text'] if name == 'image_generation' else ['text', 'image']
+            )
             and operation.get('output_modalities') == ['image']
-            and image_generation.get('status') == 'supported'
+            and (
+                image_generation.get('status') == 'supported'
+                if name == 'image_generation'
+                else image_editing.get('status') == 'supported'
+            )
         )
     if name != 'chat':
         return False

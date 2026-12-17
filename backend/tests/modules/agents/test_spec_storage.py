@@ -38,7 +38,10 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
             'model_kind': 'chat',
             'base_url': 'https://example.com/v1',
             'api_key': 'ciphertext',
-            'config': {},
+            'config': {
+                'timeout': 30,
+                'retry_policy': {'max_retries': 2},
+            },
             'roles': {
                 'chat': {
                     'provider': 'openai_compatible',
@@ -46,7 +49,10 @@ def test_save_writes_runtime_payload_and_excludes_management_fields(
                     'model_kind': 'chat',
                     'base_url': 'https://example.com/v1',
                     'api_key': 'ciphertext',
-                    'config': {},
+                    'config': {
+                        'timeout': 30,
+                        'retry_policy': {'max_retries': 2},
+                    },
                 },
             },
         },
@@ -80,7 +86,7 @@ def test_published_spec_projects_chat_role_to_primary_model(tmp_path: Path) -> N
     image = ModelORM(
         model_id='model.image',
         provider='openai_compatible',
-        model_kind='image_generation',
+        model_kind='image',
         base_url='https://images.example/v1',
         model_name='image-model',
         model_alias='Image Model',
@@ -104,7 +110,7 @@ def test_published_spec_projects_chat_role_to_primary_model(tmp_path: Path) -> N
 
     assert payload['model']['model_kind'] == 'chat'
     assert payload['model']['primary_model'] == 'model-a'
-    assert payload['model']['roles']['image_generation']['model_kind'] == 'image_generation'
+    assert payload['model']['roles']['image_generation']['model_kind'] == 'image'
 
 
     agent = _agent()
@@ -119,7 +125,59 @@ def test_published_spec_projects_chat_role_to_primary_model(tmp_path: Path) -> N
     assert list(path.parent.glob('.spec-*.tmp')) == []
 
 
-def test_save_copies_encrypted_api_key_without_plaintext(tmp_path: Path) -> None:
+def test_published_spec_preserves_both_image_roles_from_model_records(tmp_path: Path) -> None:
+    snapshot = {
+        'name': 'Image Agent',
+        'agent_type': 'react',
+        'model_config': {
+            'models': {
+                'chat': {'model_id': 'model.chat', 'config': {}},
+                'image_generation': {'model_id': 'model.image', 'config': {}},
+                'image_editing': {'model_id': 'model.image', 'config': {}},
+            },
+        },
+        'agent_config': {},
+        'prompt': {},
+    }
+    chat = _model()
+    chat.model_id = 'model.chat'
+    image = ModelORM(
+        model_id='model.image',
+        provider='google',
+        model_kind='image',
+        base_url='https://gemini.example/v1beta',
+        model_name='gemini-image',
+        model_alias='Gemini Image',
+        api_key_ciphertext='ciphertext-image',
+        enabled=1,
+        tags=[],
+        probe_status='succeeded',
+        confirmed_capabilities={
+            'operations': [
+                {'name': 'image_generation'},
+                {'name': 'image_editing'},
+            ],
+        },
+        created_at=1,
+        updated_at=1,
+    )
+
+    AgentSpecStorage(tmp_path).save_published(
+        'agent.image',
+        snapshot,
+        model_roles={'chat': chat, 'image_generation': image, 'image_editing': image},
+    )
+    payload = json.loads(
+        AgentSpecStorage(tmp_path).path_for('agent.image', 'published').read_text(),
+    )
+
+    assert payload['model']['roles']['image_generation']['provider'] == 'google'
+    assert payload['model']['roles']['image_editing']['provider'] == 'google'
+    assert payload['model']['roles']['image_editing']['base_url'] == 'https://gemini.example/v1beta'
+    assert payload['model']['roles']['image_editing']['api_key'] == 'ciphertext-image'
+    assert payload['model']['roles']['image_editing']['model_kind'] == 'image'
+
+
     agent = _agent()
     model = _model()
     storage = AgentSpecStorage(tmp_path)

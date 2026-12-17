@@ -28,7 +28,7 @@ describe('ModelForm duplicate mode', () => {
     expect(screen.getByDisplayValue('source-copy')).toBeInTheDocument()
     expect(screen.getByText('复制时由服务端沿用已配置密钥，无需重新输入。')).toBeInTheDocument()
     expect(screen.getByText('副本默认禁用，需要重新探测并确认能力后才能开放。')).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: '图片生成' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: '图像模型（生图 / 编辑）' })).toBeInTheDocument()
     fireEvent.change(screen.getByDisplayValue('source-copy'), { target: { value: 'new-model-name' } })
     fireEvent.click(screen.getByRole('button', { name: /保存/ }))
 

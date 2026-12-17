@@ -13,7 +13,7 @@ vi.mock('@/features/agents/services', () => ({
   agentService: {
     listModels: vi.fn(async () => ({ items: [
       { model_id: 'model.1', provider: 'openai', model_kind: 'chat', model_name: 'gpt', model_alias: 'GPT', description: null, enabled: true },
-      { model_id: 'model.image', provider: 'openai_compatible', model_kind: 'image_generation', model_name: 'image-model', model_alias: 'Image Model', description: null, enabled: true },
+      { model_id: 'model.image', provider: 'openai_compatible', model_kind: 'image', model_name: 'image-model', model_alias: 'Image Model', description: null, enabled: true, confirmed_capabilities: { operations: [{ name: 'image_generation', input_modalities: ['text'], output_modalities: ['image'] }] } },
     ] })),
   },
   agentResourceService: { list: vi.fn(async () => []), searchTools: vi.fn(async () => ({ items: [], total: 0, implementationAvailableById: new Map() })) },

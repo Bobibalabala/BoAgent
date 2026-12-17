@@ -7,9 +7,9 @@
 | 字段 | 类型 | 约束 | 说明 |
 |------|------|------|------|
 | `model_id` | VARCHAR(32) | PK | 服务端使用 `new_id('model')` 生成 |
-| `provider` | VARCHAR(50) | NOT NULL | `openai`、`openai_compatible`、`anthropic`、`ollama` 或 `custom` |
-| `model_kind` | VARCHAR(20) | NOT NULL DEFAULT `chat` | `chat`、`embedding` 或 `image_generation` |
-| `base_url` | VARCHAR(1024) | NOT NULL | 模型服务地址 |
+| `provider` | VARCHAR(50) | NOT NULL | `openai`、`openai_compatible`、`google` 或其它已注册 provider |
+| `model_kind` | VARCHAR(20) | NOT NULL DEFAULT `chat` | `chat`、`embedding` 或 `image`；旧图片 kind 兼容读取 |
+| `base_url` | VARCHAR(1024) | NOT NULL | 模型服务地址；官方 OpenAI/Google 可为空并使用 SDK 默认地址 |
 | `model_name` | VARCHAR(255) | NOT NULL | 请求时使用的真实模型名称 |
 | `model_alias` | VARCHAR(100) | NOT NULL | 前端展示名称 |
 | `description` | VARCHAR(500) | NULL | 管理员描述 |
@@ -25,7 +25,12 @@
 | `updated_at` | BIGINT | NOT NULL | 更新时间 |
 | `deleted_at` | BIGINT | NULL | 软删除时间 |
 
-### 当前实现状态
+## 图像模型目标语义
+
+图像模型统一使用 `model_kind=image`；生图和编辑属于 `confirmed_capabilities.operations` 内独立的 `image_generation`、`image_editing` operation。模型记录保存 provider、model name、加密 API Key 和可选 `base_url`，作为图片探测和 runtime adapter 创建的唯一连接配置来源。Agent 只保存绑定的 `model_id` 与角色级参数。
+
+旧 `image_generation` / `image_editing` `model_kind` 在兼容期按 `image` 处理；新写入使用 `image`。现有数据库迁移策略由 `add-agent-image-editing` change 定义，完成实现前此节描述目标合同，不表示当前 schema 已迁移。
+
 
 当前模型表与 ORM、迁移一致。API Key 使用加密密文保存，探测结果只保留最近一次；供应商、标签和探测历史没有拆分为独立表。
 

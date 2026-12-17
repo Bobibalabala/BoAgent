@@ -1,17 +1,15 @@
-"""AICore 多媒体适配器。"""
+"""AICore 多媒体 provider-neutral 能力。"""
 
-from boagent.core.aicore.media.image_generation import GeneratedImage
-from boagent.core.aicore.media.image_generation import ImageGenerationError
-from boagent.core.aicore.media.image_generation import ImageGenerationUnsupportedError
-from boagent.core.aicore.media.image_generation import OpenAICompatibleImageGeneration
-from boagent.core.aicore.media.protocol import ImageGenerationProvider
-from boagent.core.aicore.media.types import GeneratedMedia
+from boagent.core.aicore.media.image.factory import create_image_provider
+from boagent.core.aicore.media.image.types import GeneratedImage
+from boagent.core.aicore.media.image.types import ImageProvider
+from boagent.core.aicore.media.image.types import ImageProviderError
+from boagent.core.aicore.media.image.types import ImageProviderUnsupportedError
 
 __all__ = [
     'GeneratedImage',
-    'GeneratedMedia',
-    'ImageGenerationError',
-    'ImageGenerationProvider',
-    'ImageGenerationUnsupportedError',
-    'OpenAICompatibleImageGeneration',
+    'ImageProvider',
+    'ImageProviderError',
+    'ImageProviderUnsupportedError',
+    'create_image_provider',
 ]

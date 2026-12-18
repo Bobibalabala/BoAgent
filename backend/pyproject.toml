@@ -20,6 +20,7 @@ dependencies = [
     "pydantic-settings",
     "pyjwt",
     "pymilvus>=2.3.0",
+    "pillow>=11.0.0",
     "python-jose[cryptography]",
     "pyyaml>=6.0.0",
     "redis>=5.0.0",

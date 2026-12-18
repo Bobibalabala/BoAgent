@@ -51,6 +51,8 @@
 
 探测结果中 `supported=true` 表示明确支持，`false` 表示明确不支持，`null` 表示探测异常无法判断。聊天模型执行文本和视觉探测；`image_generation` 模型分别探测生图和修图，`image_editing` 模型探测修图。OpenAI-compatible 图片模型使用 `/images/generations` 和 `/images/edits`；Google 图片模型通过 `google-genai` SDK 使用 Gemini 原生 `generate_content` 多模态请求。每项探测独立确认；其他能力探测出错时，不会清除已明确支持的能力。
 
+图片编辑探测会真实调用供应商接口，使用服务端内存生成的 512×512 非透明纯白 PNG，并要求模型将整张图片修改为纯黑色。只有返回 PNG、JPEG 或 WebP、能够正常解码且平均亮度低于探测阈值时，才记录为 `supported=true`；输入尺寸固定为 512×512，但不强制供应商输出尺寸与输入一致，因为 provider 可能按自身默认规格重采样。返回无效图片或内容未明显变暗时记录为 `status=error`、`supported=null`。该请求可能按供应商规则产生图片编辑费用，管理员应在确认能力前考虑探测成本。
+
 ```json
 {
   "operations": [

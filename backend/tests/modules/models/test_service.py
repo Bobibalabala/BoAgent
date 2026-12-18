@@ -1,11 +1,16 @@
 """模型应用服务测试。"""
 
+from io import BytesIO
+
 import pytest
+from PIL import Image
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from boagent.core.aicore.media.image.types import GeneratedImage
 from boagent.core.http.exceptions import ConflictError
 from boagent.core.http.exceptions import NotFoundError
 from boagent.core.security.crypto import decrypt
+from boagent.modules.models.application import service as service_module
 from boagent.modules.models.application.service import ModelService
 from boagent.modules.models.infrastructure.orm import ModelORM
 
@@ -217,9 +222,11 @@ async def test_google_image_model_probe_uses_provider_factory(
             calls.append({'operation': 'image_generation', 'config': self.config, 'prompt': prompt})
             return object()
 
-        async def aedit(self, *args: object, **kwargs: object) -> object:
+        async def aedit(self, *args: object, **kwargs: object) -> GeneratedImage:
             calls.append({'operation': 'image_editing', 'config': self.config, 'args': args})
-            return object()
+            output = BytesIO()
+            Image.new('RGB', (512, 512), color='black').save(output, format='PNG')
+            return GeneratedImage(content=output.getvalue(), mime_type='image/png')
 
         async def aclose(self) -> None:
             return None
@@ -241,6 +248,147 @@ async def test_google_image_model_probe_uses_provider_factory(
     assert [call['operation'] for call in calls] == ['image_generation', 'image_editing']
     assert all(call['config']['provider'] == 'google' for call in calls)
     assert all(call['config']['base_url'] == model.base_url for call in calls)
+
+
+@pytest.mark.asyncio
+async def test_image_editing_probe_sends_512_white_png_and_black_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[bytes, str, str, dict[str, object]]] = []
+
+    class Provider:
+        async def agenerate(self, prompt: str, **kwargs: object) -> object:
+            return object()
+
+        async def aedit(
+            self,
+            image: bytes,
+            image_mime_type: str,
+            prompt: str,
+            **kwargs: object,
+        ) -> GeneratedImage:
+            calls.append((image, image_mime_type, prompt, kwargs))
+            output = BytesIO()
+            Image.new('RGB', (512, 512), color='black').save(output, format='PNG')
+            return GeneratedImage(content=output.getvalue(), mime_type='image/png')
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr(service_module, 'create_image_provider', lambda **kwargs: Provider())
+    result = await ModelService(None)._probe_image_editing(_stored_model())  # type: ignore[arg-type]
+
+    assert result['supported'] is True
+    image, mime_type, prompt, kwargs = calls[0]
+    with Image.open(BytesIO(image)) as source:
+        assert source.size == (512, 512)
+        assert source.getpixel((0, 0)) == (255, 255, 255)
+    assert mime_type == 'image/png'
+    assert 'pure black' in prompt
+    assert kwargs == {}
+
+
+@pytest.mark.parametrize(
+    ('color', 'size', 'expected_error'),
+    [
+        ('white', (512, 512), 'not materially darkened'),
+    ],
+)
+@pytest.mark.asyncio
+async def test_image_editing_probe_rejects_invalid_edit_result(
+    monkeypatch: pytest.MonkeyPatch,
+    color: str,
+    size: tuple[int, int],
+    expected_error: str,
+) -> None:
+    class Provider:
+        async def agenerate(self, prompt: str, **kwargs: object) -> object:
+            return object()
+
+        async def aedit(self, *args: object, **kwargs: object) -> GeneratedImage:
+            output = BytesIO()
+            Image.new('RGB', size, color=color).save(output, format='PNG')
+            return GeneratedImage(content=output.getvalue(), mime_type='image/png')
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr(service_module, 'create_image_provider', lambda **kwargs: Provider())
+    result = await ModelService(None)._probe_image_editing(_stored_model())  # type: ignore[arg-type]
+
+    assert result['status'] == 'error'
+    assert result['supported'] is None
+    assert expected_error in result['error']
+
+
+@pytest.mark.parametrize('size', [(256, 256), (1024, 1024)])
+@pytest.mark.asyncio
+async def test_image_editing_probe_accepts_provider_output_size(
+    monkeypatch: pytest.MonkeyPatch,
+    size: tuple[int, int],
+) -> None:
+    class Provider:
+        async def agenerate(self, prompt: str, **kwargs: object) -> object:
+            return object()
+
+        async def aedit(self, *args: object, **kwargs: object) -> GeneratedImage:
+            output = BytesIO()
+            Image.new('RGB', size, color='black').save(output, format='PNG')
+            return GeneratedImage(content=output.getvalue(), mime_type='image/png')
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr(service_module, 'create_image_provider', lambda **kwargs: Provider())
+    result = await ModelService(None)._probe_image_editing(_stored_model())  # type: ignore[arg-type]
+
+    assert result['status'] == 'supported'
+    assert result['supported'] is True
+
+
+@pytest.mark.asyncio
+async def test_image_editing_probe_closes_provider_after_validation_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closed = False
+
+    class Provider:
+        async def agenerate(self, prompt: str, **kwargs: object) -> object:
+            return object()
+
+        async def aedit(self, *args: object, **kwargs: object) -> GeneratedImage:
+            return GeneratedImage(content=b'not-an-image', mime_type='image/png')
+
+        async def aclose(self) -> None:
+            nonlocal closed
+            closed = True
+
+    monkeypatch.setattr(service_module, 'create_image_provider', lambda **kwargs: Provider())
+    result = await ModelService(None)._probe_image_editing(_stored_model())  # type: ignore[arg-type]
+
+    assert result['status'] == 'error'
+    assert closed is True
+
+
+@pytest.mark.asyncio
+async def test_image_editing_probe_keeps_unsupported_semantics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Provider:
+        async def agenerate(self, prompt: str, **kwargs: object) -> object:
+            return object()
+
+        async def aedit(self, *args: object, **kwargs: object) -> GeneratedImage:
+            raise service_module.ImageProviderUnsupportedError('editing is unsupported')
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr(service_module, 'create_image_provider', lambda **kwargs: Provider())
+    result = await ModelService(None)._probe_image_editing(_stored_model())  # type: ignore[arg-type]
+
+    assert result['status'] == 'unsupported'
+    assert result['supported'] is False
 
 
 @pytest.mark.asyncio

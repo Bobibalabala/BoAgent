@@ -4,10 +4,13 @@ import asyncio
 import ipaddress
 import socket
 from collections.abc import Mapping
+from io import BytesIO
 from typing import Any
 from urllib.parse import urlparse
 
 from langchain_core.messages import HumanMessage
+from PIL import Image
+from PIL import ImageStat
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from boagent.core.aicore.media.image.factory import create_image_provider
@@ -30,6 +33,44 @@ _MODEL_STATE_CONFLICT = 40901
 _CAPABILITY_CONFLICT = 40902
 _IMAGE_GENERATION_PROBE_TIMEOUT = 120.0
 _IMAGE_EDITING_PROBE_TIMEOUT = 120.0
+_IMAGE_EDITING_PROBE_SIZE = (512, 512)
+_IMAGE_EDITING_PROBE_BRIGHTNESS_THRESHOLD = 128.0
+_IMAGE_EDITING_PROBE_PROMPT = (
+    'Turn the entire image pure black. Do not add any other content or change the image size.'
+)
+
+
+def _build_image_editing_probe_image() -> bytes:
+    """Build the in-memory 512×512 white PNG used by editing probes."""
+    image = Image.new('RGB', _IMAGE_EDITING_PROBE_SIZE, color='white')
+    output = BytesIO()
+    image.save(output, format='PNG')
+    return output.getvalue()
+
+
+def _validate_image_editing_probe_result(
+    content: bytes,
+    mime_type: str,
+) -> None:
+    """Validate that an image-editing probe materially darkened the source image."""
+    if mime_type not in {'image/png', 'image/jpeg', 'image/webp'}:
+        raise ImageProviderError(
+            'image editing probe result validation failed: unsupported image format'
+        )
+    try:
+        with Image.open(BytesIO(content)) as image:
+            image.load()
+            brightness = sum(ImageStat.Stat(image.convert('RGB')).mean) / 3
+    except ImageProviderError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise ImageProviderError(
+            'image editing probe result validation failed: invalid image'
+        ) from exc
+    if brightness >= _IMAGE_EDITING_PROBE_BRIGHTNESS_THRESHOLD:
+        raise ImageProviderError(
+            'image editing probe result validation failed: image was not materially darkened'
+        )
 
 
 class ModelService:
@@ -448,13 +489,13 @@ class ModelService:
                     size='256x256',
                 )
             else:
-                probe_image = (
-                    b'\x89PNG\r\n\x1a\n'
-                    b'\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
-                    b'\x08\x04\x00\x00\x00\xb5\x1c\x0c\x02'
-                    b'\x00\x00\x00\x00IEND\xaeB`\x82'
+                probe_image = _build_image_editing_probe_image()
+                result = await adapter.aedit(
+                    probe_image,
+                    'image/png',
+                    _IMAGE_EDITING_PROBE_PROMPT,
                 )
-                await adapter.aedit(probe_image, 'image/png', 'Return the same image.')
+                _validate_image_editing_probe_result(result.content, result.mime_type)
         except ImageProviderUnsupportedError as exc:
             return {
                 'status': 'unsupported',

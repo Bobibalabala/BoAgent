@@ -119,6 +119,22 @@ describe('SessionsPage', () => {
     expect(screen.getByLabelText('工作区文件')).toBeInTheDocument()
   })
 
+  it('renders uploaded image attachments from published history', async () => {
+    vi.mocked(sessionService.get).mockResolvedValue(detail([{
+      ...turn(1),
+      attachments: [{ file_id: 'file.1', filename: 'photo.png', mime_type: 'image/png', size: 10 }],
+      query: { blocks: [{ type: 'image', file_id: 'file.1' }] },
+    }], 1))
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['image']), { status: 200 }))
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:uploaded-history') })
+    renderPage()
+    fireEvent.click(await screen.findByRole('row', { name: /首轮问题 session\.1 51 助手 A/ }))
+
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toHaveAttribute('src', 'blob:uploaded-history')
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/attachments/file.1/content'), expect.any(Object))
+  })
+
+
   it('renders generated image assets from the Turn answer', async () => {
     vi.mocked(sessionService.get).mockResolvedValue(detail([
       {

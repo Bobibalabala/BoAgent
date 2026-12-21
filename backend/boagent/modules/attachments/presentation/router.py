@@ -155,6 +155,8 @@ async def get_generated_asset_content(
     )
 
 
+
+@router.get('/{session_id}/attachments/{file_id}/content')
 async def get_attachment_content(
     agent_id: str,
     session_id: str,

@@ -30,6 +30,36 @@ function messageLabel(message: DebugMessage) {
   return '运行状态'
 }
 
+function PendingAttachment({ item, disabled, onRemove }: { item: { localId: string; file: File; isUploading: boolean; error?: string }; disabled: boolean; onRemove: (localId: string) => void }) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const isImage = item.file.type.startsWith('image/')
+
+  useEffect(() => {
+    if (!isImage) {
+      setPreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(item.file)
+    setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [isImage, item.file])
+
+  if (isImage) {
+    return <div className="flex w-28 shrink-0 flex-col gap-1.5 rounded-md border bg-background p-1.5 text-xs">
+      <div className="relative">
+        {previewUrl && <img alt={`待发送图片：${item.file.name}`} className="h-24 w-full rounded object-cover" src={previewUrl} />}
+        <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1 h-7 w-7 bg-background/90" aria-label={`移除 ${item.file.name}`} disabled={disabled} onClick={() => onRemove(item.localId)}><X className="h-4 w-4" /></Button>
+      </div>
+      <div className="min-w-0 px-0.5">
+        <p className="truncate font-medium" title={item.file.name}>{item.file.name}</p>
+        <p className={item.error ? 'text-destructive' : 'text-muted-foreground'}>{item.isUploading ? '上传中…' : item.error ? '上传失败' : `${Math.ceil(item.file.size / 1024)} KB`}</p>
+      </div>
+    </div>
+  }
+
+  return <div className="flex min-w-0 items-center gap-2 rounded-md border bg-background px-2 py-1 text-xs"><FileText className="h-3.5 w-3.5 shrink-0" /><span className="max-w-44 truncate" title={item.file.name}>{item.file.name}</span>{item.isUploading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-label="上传中" /> : item.error ? <span role="alert" className="text-destructive">上传失败</span> : <span className="text-muted-foreground">{Math.ceil(item.file.size / 1024)} KB</span>}<Button type="button" size="icon" variant="ghost" className="h-6 w-6 shrink-0" aria-label={`移除 ${item.file.name}`} disabled={disabled} onClick={() => onRemove(item.localId)}><X className="h-3.5 w-3.5" /></Button></div>
+}
+
 function GeneratedImageMessage({ message, agentId, token }: { message: Extract<DebugMessage, { kind: 'image' }>; agentId?: string; token: string | null }) {
   const [url, setUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -170,7 +200,7 @@ export function DebugPanel({ agentId, token, disabled = false, isDirty = false }
       {activeView === 'conversation' && session.usage && <div className="flex shrink-0 items-center gap-3 border-t px-4 py-2 text-[11px] text-muted-foreground"><span>Token</span><span>输入 {session.usage.input_tokens ?? '-'}</span><span>输出 {session.usage.output_tokens ?? '-'}</span><span>总计 {session.usage.total_tokens ?? '-'}</span></div>}
       {activeView === 'conversation' && session.error && <div role="alert" className="flex shrink-0 items-center gap-2 border-t bg-destructive/10 px-4 py-2 text-xs text-destructive"><CircleAlert className="h-4 w-4" />{session.error}</div>}
       {activeView === 'conversation' && <div className="shrink-0 border-t p-3">
-        <div className="mb-2 flex flex-wrap gap-2">{session.attachments.map((item) => <div key={item.localId} className="flex min-w-0 items-center gap-2 rounded-md border bg-background px-2 py-1 text-xs"><span className="max-w-44 truncate" title={item.file.name}>{item.file.name}</span>{item.isUploading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-label="上传中" /> : item.error ? <span role="alert" className="text-destructive">上传失败</span> : <span className="text-muted-foreground">{Math.ceil(item.file.size / 1024)} KB</span>}<Button type="button" size="icon" variant="ghost" className="h-6 w-6" aria-label={`移除 ${item.file.name}`} disabled={session.isRunning} onClick={() => session.removeAttachment(item.localId)}><X className="h-3.5 w-3.5" /></Button></div>)}</div>
+        <div className="mb-2 flex flex-wrap gap-2">{session.attachments.map((item) => <PendingAttachment key={item.localId} item={item} disabled={session.isRunning} onRemove={session.removeAttachment} />)}</div>
         <form className="flex shrink-0 items-center gap-2" onSubmit={submit}>
           <input ref={fileInputRef} className="sr-only" type="file" multiple accept=".txt,.md,.csv,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,text/csv,image/png,image/jpeg,image/webp" onChange={handleFileSelection} />
           <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label="添加调试附件" title={`添加附件（最多 5 个，当前 ${session.attachments.length} 个）`} disabled={disabled || !agentId || !token || session.isRunning || session.attachments.length >= 5} onClick={() => fileInputRef.current?.click()}><FilePlus2 /></Button>

@@ -218,6 +218,31 @@ describe('ChatPage', () => {
     mockPublishedSession.attachments = []
   })
 
+  it('loads sent uploaded images through the attachment content service', async () => {
+    const { agentService } = await import('@/features/agents/services')
+    vi.mocked(agentService.get).mockResolvedValue({
+      agent_id: 'agent.1', owner_id: 'user.1', name: '客服助手', description: null, status: 'published', enabled: true,
+      agent_type: 'react', model_config: { models: { chat: { model_id: 'model.gpt', config: {} } } }, agent_config: {}, prompt: { system: null, developer: null },
+      tool_ids: [], mcp_bindings: [], skill_ids: [], created_at: 1, updated_at: 1, published_version: 'version.1',
+    })
+    mockPublishedSession.sessionId = 'session.1'
+    mockPublishedSession.messages = [{
+      id: 'human:turn-1',
+      kind: 'human',
+      content: '图片',
+      attachments: [{ file_id: 'file.1', session_id: 'session.1', filename: 'photo.png', mime_type: 'image/png', size: 10 }],
+    }]
+    vi.mocked(mockAttachmentService.loadImage).mockResolvedValueOnce('blob:uploaded-image')
+
+    render(<MemoryRouter initialEntries={['/chat/agent.1']}><Routes><Route path="/chat/:agentId" element={<ChatPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toHaveAttribute('src', 'blob:uploaded-image')
+    expect(mockAttachmentService.loadImage).toHaveBeenCalledWith('agent.1', 'session.1', 'file.1', 'token')
+    mockPublishedSession.messages = []
+    mockPublishedSession.sessionId = null
+  })
+
+
   it('shows the running state for an in-progress tool call', async () => {
     const { agentService } = await import('@/features/agents/services')
     vi.mocked(agentService.get).mockResolvedValue({

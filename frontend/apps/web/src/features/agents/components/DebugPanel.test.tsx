@@ -75,6 +75,61 @@ describe('DebugPanel', () => {
     expect(vi.mocked(attachmentService.loadGeneratedImage)).toHaveBeenCalledWith('agent-1', 'debug-session-1', 'asset.1', 'token', 'debug')
   })
 
+  it('previews pending debug images and releases the local object URL', async () => {
+    const user = userEvent.setup()
+    const createObjectURL = vi.fn(() => 'blob:debug-preview')
+    const revokeObjectURL = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL })
+    session.attachments = [{
+      localId: 'image-1',
+      file: new File(['image'], 'diagram.png', { type: 'image/png' }),
+      isUploading: true,
+    }]
+
+    const { unmount } = render(<DebugPanel agentId="agent-1" token="token" />)
+
+    expect(await screen.findByRole('img', { name: '待发送图片：diagram.png' })).toHaveAttribute('src', 'blob:debug-preview')
+    expect(screen.getByText('上传中…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '移除 diagram.png' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '移除 diagram.png' }))
+    expect(session.removeAttachment).toHaveBeenCalledWith('image-1')
+    unmount()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:debug-preview')
+  })
+
+  it('keeps the local debug image preview when upload fails', () => {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:failed-preview') })
+    session.attachments = [{
+      localId: 'image-1',
+      file: new File(['image'], 'broken.png', { type: 'image/png' }),
+      isUploading: false,
+      error: '附件上传失败',
+    }]
+
+    render(<DebugPanel agentId="agent-1" token="token" />)
+
+    expect(screen.getByRole('img', { name: '待发送图片：broken.png' })).toHaveAttribute('src', 'blob:failed-preview')
+    expect(screen.getByText('上传失败')).toBeInTheDocument()
+  })
+
+  it('loads sent debug image attachments through the debug content route', async () => {
+    vi.mocked(attachmentService.loadImage).mockResolvedValueOnce('blob:sent-debug-image')
+    session.messages = [{
+      id: 'human:1',
+      kind: 'human',
+      content: '请看这张图',
+      attachments: [{ file_id: 'file.1', session_id: 'debug-session-1', filename: 'photo.png', mime_type: 'image/png', size: 10 }],
+    }]
+
+    render(<DebugPanel agentId="agent-1" token="token" />)
+
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toHaveAttribute('src', 'blob:sent-debug-image')
+    expect(attachmentService.loadImage).toHaveBeenCalledWith('agent-1', 'debug-session-1', 'file.1', 'token', 'debug')
+  })
+
+
   it('uses a text-only conversation/workspace selector and highlights the selected view', async () => {
     const user = userEvent.setup()
     render(<DebugPanel agentId="agent-1" token="token" />)
